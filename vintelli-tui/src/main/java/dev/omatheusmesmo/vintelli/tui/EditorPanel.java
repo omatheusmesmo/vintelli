@@ -13,6 +13,7 @@ import dev.tamboui.toolkit.elements.RichTextElement;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
+import dev.tamboui.tui.event.MouseButton;
 import dev.tamboui.tui.event.MouseEvent;
 
 import java.nio.file.Path;
@@ -82,7 +83,11 @@ final class EditorPanel {
      * @return true when the click was taken by the editor bar
      */
     boolean clicked(MouseEvent mouse) {
-        return controller.clickEditorBar(mouse.x(), mouse.y());
+        return controller.clickEditorBar(mouse.x(), mouse.y(), mouse.button() == MouseButton.MIDDLE);
+    }
+
+    boolean hover(MouseEvent mouse) {
+        return controller.hoverEditorBar(mouse.x(), mouse.y());
     }
 
     /**

@@ -37,19 +37,20 @@ final class EditorTabBarElement extends StyledElement<EditorTabBarElement> {
     record Label(Span icon, String text) {
     }
 
-    record Glyphs(String focusMark, String underline, String overflowLeft, String overflowRight) {
+    record Glyphs(String focusMark, String underline, String overflowLeft, String overflowRight, String close) {
     }
 
     private record Window(int first, int last, boolean overflowRight) {
     }
 
-    private record Slot(int index, int start, int end) {
+    private record Slot(int index, int start, int end, int closeStart, int closeEnd) {
     }
 
     private List<Label> labels = List.of();
     private int selected = -1;
+    private int hovered = -1;
     private boolean focused;
-    private Glyphs glyphs = new Glyphs(" ", "-", "<", ">");
+    private Glyphs glyphs = new Glyphs(" ", "-", "<", ">", "x");
     private int firstVisible;
     private List<Slot> slots = List.of();
     private Rect renderedArea = Rect.ZERO;
@@ -61,15 +62,44 @@ final class EditorTabBarElement extends StyledElement<EditorTabBarElement> {
     void update(List<Label> labels, int selected, boolean focused, Glyphs glyphs) {
         this.labels = List.copyOf(labels);
         this.selected = this.labels.isEmpty() ? -1 : Math.clamp(selected, 0, this.labels.size() - 1);
+        if (hovered >= this.labels.size()) {
+            hovered = -1;
+        }
         this.focused = focused;
         this.glyphs = glyphs;
     }
 
     /**
-     * The tab under a click on the label row, or -1 for the underline row, the
-     * overflow glyph, the focus column, the gaps and everything past the last tab.
+     * The tab title or icon under a click on the label row, excluding the close
+     * icon hit area and everything outside a tab.
      */
     int tabAt(int x, int y) {
+        if (renderedArea.isEmpty() || y != renderedArea.y()) {
+            return -1;
+        }
+        for (Slot slot : slots) {
+            if (x >= slot.start() && x < slot.end() && !inClose(slot, x)) {
+                return slot.index();
+            }
+        }
+        return -1;
+    }
+
+    /** The tab whose visible close icon covers {@code (x, y)}, or -1. */
+    int closeTabAt(int x, int y) {
+        if (renderedArea.isEmpty() || y != renderedArea.y()) {
+            return -1;
+        }
+        for (Slot slot : slots) {
+            if (inClose(slot, x)) {
+                return slot.index();
+            }
+        }
+        return -1;
+    }
+
+    /** Any tab (including its close icon) covering {@code (x, y)}, or -1. */
+    int anyTabAt(int x, int y) {
         if (renderedArea.isEmpty() || y != renderedArea.y()) {
             return -1;
         }
@@ -79,6 +109,20 @@ final class EditorTabBarElement extends StyledElement<EditorTabBarElement> {
             }
         }
         return -1;
+    }
+
+    /** Updates the hovered tab from a pointer move and reports whether it changed. */
+    boolean hover(int x, int y) {
+        int next = anyTabAt(x, y);
+        if (next == hovered) {
+            return false;
+        }
+        hovered = next;
+        return true;
+    }
+
+    private static boolean inClose(Slot slot, int x) {
+        return slot.closeStart() >= 0 && x >= slot.closeStart() && x < slot.closeEnd();
     }
 
     @Override
@@ -99,11 +143,13 @@ final class EditorTabBarElement extends StyledElement<EditorTabBarElement> {
 
         Style tabStyle = context.childStyle("tab");
         Style selectedStyle = context.childStyle("tab", PseudoClassState.ofSelected());
+        Style closeStyle = context.childStyle("close");
         Style underlineStyle = context.childStyle("underline");
 
+        int closeWidth = 1 + CharWidth.of(glyphs.close());
         int[] widths = new int[labels.size()];
         for (int index = 0; index < widths.length; index++) {
-            widths[index] = labelWidth(labels.get(index));
+            widths[index] = labelWidth(labels.get(index), closeWidth);
         }
         Window window = window(widths, selected, firstVisible, area.width() - LEAD);
         firstVisible = window.first();
@@ -117,14 +163,29 @@ final class EditorTabBarElement extends StyledElement<EditorTabBarElement> {
             }
             Label label = labels.get(index);
             boolean isSelected = index == selected;
+            boolean showClose = isSelected || index == hovered;
+            Style textStyle = isSelected ? selectedStyle : tabStyle;
             int start = x;
             Style iconStyle = base.patch(label.icon().style());
             x = draw(buffer, x, limit, labelRow, label.icon().content(), iconStyle);
-            x = draw(buffer, x, limit, labelRow, " " + label.text(), isSelected ? selectedStyle : tabStyle);
+            int textLimit = Math.max(x, limit - closeWidth);
+            x = draw(buffer, x, textLimit, labelRow, " " + label.text(), textStyle);
+            int closeStart = -1;
+            int closeEnd = -1;
+            if (x + closeWidth <= limit) {
+                x = draw(buffer, x, limit, labelRow, " ", textStyle);
+                if (showClose) {
+                    closeStart = x;
+                    x = draw(buffer, x, limit, labelRow, glyphs.close(), textStyle.patch(closeStyle));
+                    closeEnd = x;
+                } else {
+                    x = draw(buffer, x, limit, labelRow, " ".repeat(CharWidth.of(glyphs.close())), textStyle);
+                }
+            }
             if (isSelected && rows > 1) {
                 draw(buffer, start, limit, labelRow + 1, glyphs.underline().repeat(x - start), underlineStyle);
             }
-            visible.add(new Slot(index, start, x));
+            visible.add(new Slot(index, start, x, closeStart, closeEnd));
         }
         buffer.setStyle(new Rect(area.x(), labelRow, area.width(), 1),
                 Style.EMPTY.underlined().underlineColor(context.childStyle("header-rule").fg().orElse(null)));
@@ -143,8 +204,8 @@ final class EditorTabBarElement extends StyledElement<EditorTabBarElement> {
         return Size.of(availableWidth, labels.isEmpty() ? 0 : ROWS);
     }
 
-    private static int labelWidth(Label label) {
-        return CharWidth.of(label.icon().content()) + 1 + CharWidth.of(label.text());
+    private static int labelWidth(Label label, int closeWidth) {
+        return CharWidth.of(label.icon().content()) + 1 + CharWidth.of(label.text()) + closeWidth;
     }
 
     private static int draw(Buffer buffer, int x, int limit, int y, String text, Style style) {

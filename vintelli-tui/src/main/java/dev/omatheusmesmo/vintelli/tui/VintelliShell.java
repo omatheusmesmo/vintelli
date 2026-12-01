@@ -87,6 +87,7 @@ import dev.tamboui.toolkit.focus.FocusManager;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
+import dev.tamboui.tui.event.MouseButton;
 import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.MouseEventKind;
 import jakarta.inject.Inject;
@@ -1181,7 +1182,8 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         editorPane.addClass("tool-panel");
         editorPane.focusable();
         editorPane.add(new EditorHeader("editor-panel",
-                new PaneHeader("editor-panel", () -> "Editor", () -> themes, this::focusMark), editor, this::focusMark));
+                new PaneHeader("editor-panel", () -> "Editor", () -> themes, this::focusMark), editor, this::focusMark,
+                projectPanel::unicodeTree));
         editorPane.add(Toolkit.lazy(editorPanel::content));
         editorPane.fill();
         paneSeparatorHorizontal = separator(PaneGapElement.HORIZONTAL_SEPARATOR);
@@ -1362,13 +1364,16 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         if (splitterResult == EventResult.HANDLED) {
             return splitterResult;
         }
+        if (mouse.kind() == MouseEventKind.MOVE && editorPanel.hover(mouse)) {
+            return EventResult.HANDLED;
+        }
         if (mouse.isClick() && projectPanel.clicked(mouse)) {
             return EventResult.HANDLED;
         }
         if (mouse.isRightClick() && projectPanel.rightClicked(mouse)) {
             return EventResult.HANDLED;
         }
-        if (mouse.isClick() && editorPanel.clicked(mouse)) {
+        if ((mouse.isClick() || isMiddlePress(mouse)) && editorPanel.clicked(mouse)) {
             return EventResult.HANDLED;
         }
         if (editorPanel.pointer(mouse)) {
@@ -1399,6 +1404,10 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             }
         }
         return EventResult.UNHANDLED;
+    }
+
+    private static boolean isMiddlePress(MouseEvent mouse) {
+        return mouse.isPress() && mouse.button() == MouseButton.MIDDLE;
     }
 
     private static boolean contains(Rect area, MouseEvent mouse) {

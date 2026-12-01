@@ -295,7 +295,7 @@ With the project panel focused, `F5` refreshes the tree, `F7` creates a file,
 for confirmation before removal. Project mutations use the configured local
 file provider; names must stay within the project and rename never replaces an
 existing entry. In the editor, `Ctrl+S` saves, `Ctrl+Z`/`Ctrl+Y` undo and redo,
-`Alt+Right`/`Alt+Left` switch editor tabs, and `Ctrl+F4` closes a tab (dirty tabs ask
+`Alt+Right`/`Alt+Left` switch editor tabs, and `Ctrl+F4` (or `Ctrl+W` in the VS Code/classic keymaps, clicking a tab's `×`/`x` close icon, or middle-clicking a tab) closes a tab (dirty tabs ask
 for confirmation). `F10` opens the menus, the menu icon at the left of the
 toolbar does the same with the mouse, and long unavailable reasons can be
 scrolled with Page Up/Down.
