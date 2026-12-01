@@ -7286,6 +7286,146 @@ class VintelliShellTest {
         }
     }
 
+    @Test
+    void pilotClosesSelectedAndHoveredTabsByCloseIconAndMiddleClickAndKeepsSelection() throws Exception {
+        Path alpha = project.resolve("Alpha.java");
+        Path beta = project.resolve("Beta.java");
+        Path gamma = project.resolve("Gamma.java");
+        Files.writeString(alpha, "class Alpha {}\n");
+        Files.writeString(beta, "class Beta {}\n");
+        Files.writeString(gamma, "class Gamma {}\n");
+        ShellThemes themes = defaultThemes();
+        BuiltinEditor editor = new BuiltinEditor(project, null, themes::editorPalette);
+        assertFalse(editor.open(new OpenRequest(alpha, 0)).isFailure());
+        assertFalse(editor.open(new OpenRequest(beta, 0)).isFailure());
+        assertFalse(editor.open(new OpenRequest(gamma, 0)).isFailure());
+        List<ToolWindow> windows = new ArrayList<>(defaultWindows());
+        windows.add(editor);
+        VintelliShell shell = new VintelliShell(
+                ShellConfig.of(new ToolWindowRegistry(windows).toolWindows(), new ShellState(), themes));
+        shell.useUiWorkQueue(new UiWorkQueue());
+        shell.useUnicodeProjectTree(true);
+
+        try (MouseShellRunner test = runMouseShell(shell, WIDE)) {
+            Pilot pilot = test.pilot();
+            pilot.pause(STARTUP);
+            String initial = test.renderedFrame();
+            int tabRow = lineIndexContaining(initial, "Gamma.java");
+            String row = lineAt(initial, tabRow);
+            assertTrue(row.contains("Gamma.java x"), row);
+            assertFalse(row.contains("Alpha.java x"), row);
+
+            int alphaX = row.indexOf("Alpha.java");
+            pilot.click(alphaX, tabRow);
+            settle(pilot);
+            assertEquals(alpha.toRealPath().toString(), editor.activeDocument().orElseThrow().file().toString(),
+                    "clicking a tab title selects it");
+
+            String afterSelect = test.renderedFrame();
+            String selectedRow = lineAt(afterSelect, tabRow);
+            int betaX = selectedRow.indexOf("Beta.java");
+            test.drag(MouseEvent.move(betaX, tabRow));
+            String hovered = test.renderedFrame();
+            String hoveredRow = lineAt(hovered, tabRow);
+            assertTrue(hoveredRow.contains("Beta.java x"), hoveredRow);
+            int betaCloseX = hoveredRow.indexOf("Beta.java x") + "Beta.java ".length();
+
+            pilot.click(betaCloseX, tabRow);
+            settle(pilot);
+            assertEquals(2, editor.tabs().size(), "clicking hovered close icon closes Beta");
+            assertEquals(alpha.toRealPath().toString(), editor.activeDocument().orElseThrow().file().toString(),
+                    "closing a non-selected tab keeps the selected tab");
+
+            String afterBetaClose = test.renderedFrame();
+            int gammaX = lineAt(afterBetaClose, tabRow).indexOf("Gamma.java");
+            test.drag(MouseEvent.press(MouseButton.RIGHT, gammaX, tabRow));
+            assertEquals(2, editor.tabs().size(), "right click does not close Gamma");
+            int gammaCloseSlotX = gammaX + "Gamma.java ".length();
+            test.drag(MouseEvent.press(MouseButton.MIDDLE, gammaCloseSlotX, tabRow));
+            assertEquals(1, editor.tabs().size(), "middle click anywhere on Gamma closes it");
+            assertEquals(alpha.toRealPath().toString(), editor.activeDocument().orElseThrow().file().toString());
+
+            String afterGammaClose = test.renderedFrame();
+            String alphaRow = lineAt(afterGammaClose, tabRow);
+            int alphaCloseX = alphaRow.indexOf("Alpha.java x") + "Alpha.java ".length();
+            pilot.click(alphaCloseX, tabRow);
+            settle(pilot);
+            assertTrue(editor.tabs().isEmpty(), "clicking selected tab close icon closes Alpha");
+        }
+    }
+
+    @Test
+    void pilotDirtyTabCloseShowsPromptOverEditorAndUsesLatestGeometryAfterResize() throws Exception {
+        Path fileA = project.resolve("src/A.java");
+        Path fileB = project.resolve("src/B.java");
+        Files.createDirectories(fileA.getParent());
+        Files.writeString(fileA, "class A {}\n");
+        Files.writeString(fileB, "class B {}\n");
+        ShellThemes themes = defaultThemes();
+        BuiltinEditor editor = new BuiltinEditor(project, null, themes::editorPalette);
+        assertFalse(editor.open(new OpenRequest(fileA, 0)).isFailure());
+        assertFalse(editor.open(new OpenRequest(fileB, 0)).isFailure());
+        List<ToolWindow> windows = new ArrayList<>(defaultWindows());
+        windows.add(editor);
+        VintelliShell shell = new VintelliShell(
+                ShellConfig.of(new ToolWindowRegistry(windows).toolWindows(), new ShellState(), themes));
+        shell.useUiWorkQueue(new UiWorkQueue());
+        shell.useUnicodeProjectTree(true);
+
+        try (MouseShellRunner test = runMouseShell(shell, WIDE)) {
+            Pilot pilot = test.pilot();
+            pilot.pause(STARTUP);
+            editor.requestFocus();
+            settle(pilot);
+            editor.insert("x");
+            settle(pilot);
+
+            test.resize(pilot, new Size(72, 20));
+            String resized = test.renderedFrame();
+            int tabRow = lineIndexContaining(resized, "B.java");
+            String row = lineAt(resized, tabRow);
+            int closeX = row.indexOf("B.java * x") + "B.java * ".length();
+            assertTrue(row.contains("B.java * x"), "resize keeps close icon on the drawn tab: " + row);
+
+            pilot.click(closeX, tabRow);
+            settle(pilot);
+            assertTrue(editor.closeConfirmationPending());
+            assertEquals(2, editor.tabs().size(), "dirty tab asks before closing and keeps other tabs untouched");
+            assertTrue(shell.status().startsWith("Discard unsaved changes"), shell.status());
+            String prompted = test.renderedFrame();
+            assertTrue(prompted.contains("Unsaved Changes"), prompted);
+            assertTrue(prompted.contains("B.java"), prompted);
+            assertTrue(prompted.contains("[y/N]"), prompted);
+
+            pilot.press('n');
+            settle(pilot);
+            assertFalse(editor.closeConfirmationPending());
+            assertEquals(2, editor.tabs().size());
+
+            int titleX = lineAt(test.renderedFrame(), tabRow).indexOf("B.java");
+            test.drag(MouseEvent.press(MouseButton.MIDDLE, titleX, tabRow));
+            assertTrue(editor.closeConfirmationPending());
+            pilot.press('y');
+            settle(pilot);
+            assertEquals(1, editor.tabs().size());
+            assertEquals(fileA.toRealPath().toString(), editor.activeDocument().orElseThrow().file().toString());
+        }
+    }
+
+    private static int lineIndexContaining(String frame, String needle) {
+        String[] lines = frame.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].contains(needle)) {
+                return i;
+            }
+        }
+        throw new AssertionError("missing '" + needle + "' in frame:\n" + frame);
+    }
+
+    private static String lineAt(String frame, int index) {
+        return frame.split("\n", -1)[index];
+    }
+
     private EditorShell openQuickFixShell(String name, String text, int row, CapabilityRegistry registry)
             throws IOException {
         Path file = project.resolve(name);
