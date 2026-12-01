@@ -228,8 +228,21 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     public synchronized void renderTabBar(Frame frame, Rect area, RenderContext context, boolean focused, String focusMark) {
         element.renderTabBar(frame, area, context, focused, focusMark);
     }
+    public synchronized void renderTabBar(Frame frame, Rect area, RenderContext context, boolean focused, String focusMark,
+            boolean unicode) {
+        element.renderTabBar(frame, area, context, focused, focusMark, unicode);
+    }
     public synchronized int tabAt(int x, int y) {
         return element.tabAt(x, y);
+    }
+    public synchronized int closeTabAt(int x, int y) {
+        return element.closeTabAt(x, y);
+    }
+    public synchronized int anyTabAt(int x, int y) {
+        return element.anyTabAt(x, y);
+    }
+    public synchronized boolean hoverTabBar(int x, int y) {
+        return element.hoverTabBar(x, y);
     }
     public synchronized boolean handlePointer(MouseEvent event) {
         DiffTab diff = activeDiffTab();
@@ -1035,6 +1048,41 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         return CloseResult.CLOSED;
     }
 
+    /** Closes the tab at {@code index} without changing the selection unless it was the selected tab. */
+    public synchronized CloseResult closeTab(int index) {
+        if (index < 0 || index >= documents.size() + diffs.size()) {
+            return CloseResult.EMPTY;
+        }
+        if (index == selectedTab()) {
+            return closeActive();
+        }
+        if (index < documents.size()) {
+            EditorDocument target = documents.get(index);
+            if (target.dirty()) {
+                pendingClose = target.file();
+                focusRequest = "editor-close-confirmation";
+                status = "Discard unsaved changes to " + project.relativize(pendingClose) + "? [y/N]";
+                return CloseResult.CONFIRM_REQUIRED;
+            }
+            documents.remove(index);
+            if (index < active) {
+                active--;
+            }
+            cancelPointer();
+            status = "Tab closed";
+            persist();
+            return CloseResult.CLOSED;
+        }
+        int diffIndex = index - documents.size();
+        diffs.remove(diffIndex);
+        if (activeDiff >= 0 && diffIndex < activeDiff) {
+            activeDiff--;
+        }
+        cancelPointer();
+        status = "Tab closed";
+        return CloseResult.CLOSED;
+    }
+
     public synchronized boolean closeConfirmationPending() { return pendingClose != null; }
     public synchronized void confirmClose(boolean discard) {
         Path closing = pendingClose;
@@ -1047,9 +1095,18 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         boolean found = false;
         for (int i = 0; i < documents.size(); i++) {
             if (documents.get(i).file().equals(closing)) {
-                active = i;
-                activeDiff = -1;
-                removeActive();
+                if (activeDiff < 0 && i == active) {
+                    removeActive();
+                } else {
+                    documents.remove(i);
+                    if (i < active) {
+                        active--;
+                    }
+                    cancelPointer();
+                    focusRequest = document() != null ? TEXT_AREA_ID : activeDiff >= 0 ? DIFF_ID : null;
+                    status = "Tab closed";
+                    persist();
+                }
                 found = true;
                 break;
             }

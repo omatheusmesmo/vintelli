@@ -190,7 +190,11 @@ class EditorMarkerBarTest {
         String row = IntStream.range(0, tabs.width()).mapToObj(x -> buffer.get(x, 0).symbol())
                 .collect(Collectors.joining());
         int name = row.indexOf("Header.txt");
-        return row.substring(name + "Header.txt".length()).strip();
+        String after = row.substring(name + "Header.txt".length()).strip();
+        if (after.endsWith("×") || after.endsWith("x")) {
+            after = after.substring(0, after.length() - 1).strip();
+        }
+        return after;
     }
 
     private static List<Integer> markedCells(Buffer buffer) {

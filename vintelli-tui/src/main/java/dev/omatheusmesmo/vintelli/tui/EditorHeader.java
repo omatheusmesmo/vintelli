@@ -7,6 +7,7 @@ import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.element.RenderContext;
 import dev.tamboui.toolkit.element.Size;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -22,12 +23,15 @@ final class EditorHeader implements Element {
     private final PaneHeader paneHeader;
     private final BuiltinEditor editor;
     private final Supplier<String> focusMark;
+    private final BooleanSupplier unicode;
 
-    EditorHeader(String paneId, PaneHeader paneHeader, BuiltinEditor editor, Supplier<String> focusMark) {
+    EditorHeader(String paneId, PaneHeader paneHeader, BuiltinEditor editor, Supplier<String> focusMark,
+            BooleanSupplier unicode) {
         this.paneId = paneId;
         this.paneHeader = paneHeader;
         this.editor = editor;
         this.focusMark = focusMark;
+        this.unicode = unicode;
     }
 
     @Override
@@ -35,7 +39,7 @@ final class EditorHeader implements Element {
         if (showsTabs()) {
             boolean focused = context.isFocused(paneId) || context.isFocused(BuiltinEditor.TEXT_AREA_ID)
                     || context.isFocused(BuiltinEditor.DIFF_ID);
-            editor.renderTabBar(frame, area, context, focused, focusMark.get());
+            editor.renderTabBar(frame, area, context, focused, focusMark.get(), unicode.getAsBoolean());
         } else {
             paneHeader.render(frame, area, context);
         }

@@ -32,7 +32,9 @@ class VintelliMouseBackendTest {
                 .body("discovered", is(true))
                 .body("providerClass", is(TrackingJLineBackendProvider.class.getName()))
                 .body("providers", hasItem(TrackingJLineBackendProvider.NAME))
-                .body("transitions", contains("Button", "Any", "Off", "Any", "Off"));
+                .body("transitions", contains("Button", "Any", "Off", "Any", "Off"))
+                .body("windowsMouseButtons", contains(
+                        "PRESS:MIDDLE", "RELEASE:MIDDLE", "PRESS:RIGHT", "RELEASE:RIGHT"));
     }
 }
 

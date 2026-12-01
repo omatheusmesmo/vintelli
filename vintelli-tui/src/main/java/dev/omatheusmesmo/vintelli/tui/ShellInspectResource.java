@@ -36,12 +36,20 @@ import dev.omatheusmesmo.vintelli.tui.maven.MavenProjectReader;
 import dev.omatheusmesmo.vintelli.tui.terminal.TrackingJLineBackend;
 import dev.omatheusmesmo.vintelli.tui.terminal.TrackingJLineBackendProvider;
 import dev.tamboui.terminal.BackendProvider;
+import dev.tamboui.tui.event.Event;
+import dev.tamboui.tui.event.EventParser;
+import dev.tamboui.tui.event.MouseEvent;
+import org.jline.terminal.Size;
 import org.jline.terminal.Terminal.MouseTracking;
+import org.jline.terminal.impl.AbstractWindowsTerminal;
 import org.jline.terminal.impl.DumbTerminal;
+import org.jline.terminal.spi.SystemStream;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -389,13 +397,39 @@ public final class ShellInspectResource {
             List<String> transitions = terminal.transitions().stream()
                     .map(Enum::name)
                     .toList();
+            List<String> windowsMouseButtons = inspectWindowsMouseButtons();
             return new MouseBackendView(
                     TrackingJLineBackendProvider.NAME,
                     resolvedProvider != null,
                     resolvedProvider == null ? "" : resolvedProvider,
                     providers,
-                    transitions);
+                    transitions,
+                    windowsMouseButtons);
         }
+    }
+
+    private static List<String> inspectWindowsMouseButtons() throws IOException {
+        try (InspectWindowsTerminal terminal = new InspectWindowsTerminal();
+                TrackingJLineBackend backend = new TrackingJLineBackend(terminal)) {
+            backend.enableMouseCapture(true);
+            terminal.feedMouseEvent(0, 4, 12, 1);
+            terminal.feedMouseEvent(0, 0, 12, 1);
+            terminal.feedMouseEvent(0, 2, 14, 1);
+            terminal.feedMouseEvent(0, 0, 14, 1);
+            return List.of(
+                    readMouseButton(backend),
+                    readMouseButton(backend),
+                    readMouseButton(backend),
+                    readMouseButton(backend));
+        }
+    }
+
+    private static String readMouseButton(TrackingJLineBackend backend) throws IOException {
+        Event event = EventParser.readEvent(backend, 50);
+        if (event instanceof MouseEvent mouse) {
+            return mouse.kind().name() + ":" + mouse.button().name();
+        }
+        return String.valueOf(event);
     }
 
     private static List<String> selectors(MavenModule module) {
@@ -527,7 +561,49 @@ public final class ShellInspectResource {
      * transitions.
      */
     record MouseBackendView(String defaultBackend, boolean discovered, String providerClass,
-            List<String> providers, List<String> transitions) {
+            List<String> providers, List<String> transitions, List<String> windowsMouseButtons) {
+    }
+
+    private static final class InspectWindowsTerminal extends AbstractWindowsTerminal<Void> {
+
+        InspectWindowsTerminal() throws IOException {
+            super(null, SystemStream.Output, new StringWriter(), "windows-inspect", TYPE_WINDOWS_VTP,
+                    StandardCharsets.UTF_8, false, SignalHandler.SIG_IGN, null, 0, null, 0);
+        }
+
+        void feedMouseEvent(int type, int button, int x, int y) throws IOException {
+            processMouseEvent(type, button, x, y);
+            slaveInputPipe.flush();
+        }
+
+        @Override
+        public Size getSize() {
+            return new Size(80, 24);
+        }
+
+        @Override
+        public int getDefaultForegroundColor() {
+            return -1;
+        }
+
+        @Override
+        public int getDefaultBackgroundColor() {
+            return -1;
+        }
+
+        @Override
+        protected int getConsoleMode(Void console) {
+            return 0;
+        }
+
+        @Override
+        protected void setConsoleMode(Void console, int mode) {
+        }
+
+        @Override
+        protected boolean processConsoleInput() {
+            return false;
+        }
     }
 
     private static final class RecordingMouseTerminal extends DumbTerminal {
