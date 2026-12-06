@@ -154,14 +154,28 @@ final class EditorController {
     }
 
     /**
-     * Routes a click on the editor bar: a tab selects its document and focuses
+     * Routes a click on the editor bar: a middle click or a click on the close
+     * icon closes that tab, and a click on a tab title selects it and focuses
      * the text.
      *
-     * @return true when the click landed on a tab
+     * @return true when the click landed on a tab or its close icon
      */
-    boolean clickEditorBar(int x, int y) {
+    boolean clickEditorBar(int x, int y, boolean middleClick) {
         if (editor == null) {
             return false;
+        }
+        if (middleClick) {
+            int tab = editor.anyTabAt(x, y);
+            if (tab >= 0) {
+                closeTab(tab);
+                return true;
+            }
+            return false;
+        }
+        int closeTab = editor.closeTabAt(x, y);
+        if (closeTab >= 0) {
+            closeTab(closeTab);
+            return true;
         }
         int tab = editor.tabAt(x, y);
         if (tab >= 0) {
@@ -171,6 +185,10 @@ final class EditorController {
             return true;
         }
         return false;
+    }
+
+    boolean hoverEditorBar(int x, int y) {
+        return editor != null && editor.hoverTabBar(x, y);
     }
 
     /**
@@ -469,7 +487,18 @@ final class EditorController {
             host.status("Built-in editor unavailable");
             return;
         }
-        BuiltinEditor.CloseResult result = editor.closeActive();
+        finishClose(editor.closeActive());
+    }
+
+    private void closeTab(int index) {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        finishClose(editor.closeTab(index));
+    }
+
+    private void finishClose(BuiltinEditor.CloseResult result) {
         if (result == BuiltinEditor.CloseResult.CLOSED) {
             host.refreshDiagnostics();
         }

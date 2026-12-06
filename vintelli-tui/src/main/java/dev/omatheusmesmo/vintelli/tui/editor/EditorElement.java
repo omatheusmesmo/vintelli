@@ -38,7 +38,12 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.MouseEventKind;
+import dev.tamboui.widgets.Clear;
+import dev.tamboui.widgets.block.Block;
+import dev.tamboui.widgets.block.BorderType;
+import dev.tamboui.widgets.block.Borders;
 import dev.tamboui.widgets.input.TextAreaState;
+import dev.tamboui.widgets.paragraph.Paragraph;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -54,6 +59,8 @@ final class EditorElement implements Element {
     private static final String OVERFLOW_LEFT_ASCII = "<";
     private static final String OVERFLOW = "»";
     private static final String OVERFLOW_ASCII = ">";
+    private static final String CLOSE = "×";
+    private static final String CLOSE_ASCII = "x";
     private static final String DIRTY_MARK = "●";
     private static final String DIRTY_MARK_ASCII = "*";
     private static final String LINE_NUMBER_ROLE = "editor-line-number";
@@ -96,6 +103,10 @@ final class EditorElement implements Element {
     }
 
     void renderTabBar(Frame frame, Rect area, RenderContext context, boolean focused, String focusMark) {
+        renderTabBar(frame, area, context, focused, focusMark, true);
+    }
+
+    void renderTabBar(Frame frame, Rect area, RenderContext context, boolean focused, String focusMark, boolean unicode) {
         FileIcons icons = editor.icons();
         boolean ascii = icons.mode() == IconMode.ASCII;
         List<EditorTabBarElement.Label> labels = new ArrayList<>();
@@ -127,12 +138,25 @@ final class EditorElement implements Element {
         tabBar.update(labels, selected, focused, new EditorTabBarElement.Glyphs(focusMark,
                 ascii ? UNDERLINE_ASCII : UNDERLINE,
                 ascii ? OVERFLOW_LEFT_ASCII : OVERFLOW_LEFT,
-                ascii ? OVERFLOW_ASCII : OVERFLOW));
+                ascii ? OVERFLOW_ASCII : OVERFLOW,
+                ascii || !unicode ? CLOSE_ASCII : CLOSE));
         tabBar.render(frame, area, context);
     }
 
     int tabAt(int x, int y) {
         return tabBar.tabAt(x, y);
+    }
+
+    int closeTabAt(int x, int y) {
+        return tabBar.closeTabAt(x, y);
+    }
+
+    int anyTabAt(int x, int y) {
+        return tabBar.anyTabAt(x, y);
+    }
+
+    boolean hoverTabBar(int x, int y) {
+        return tabBar.hover(x, y);
     }
 
     private final class MenuAwareTextArea extends StyledElement<MenuAwareTextArea> {
@@ -441,6 +465,9 @@ final class EditorElement implements Element {
             }
             RenderContext renderContext = context == null ? DefaultRenderContext.createEmpty() : context;
             column.render(frame, area, renderContext);
+            if (editor.closeConfirmationPending() && !area.isEmpty()) {
+                renderCloseConfirmation(frame, area);
+            }
             if (renderContext instanceof DefaultRenderContext drc) {
                 String focusTarget = editor.consumeFocusRequest();
                 if (focusTarget != null) {
@@ -448,6 +475,60 @@ final class EditorElement implements Element {
                 }
             }
         }
+    }
+
+    private void renderCloseConfirmation(Frame frame, Rect area) {
+        String prompt = editor.status();
+        if (area.width() < 14 || area.height() < 4) {
+            Rect strip = new Rect(area.x(), area.y(), area.width(), 1);
+            frame.renderWidget(Clear.INSTANCE, strip);
+            frame.buffer().setString(area.x(), area.y(), CharWidth.substringByWidth(prompt, area.width()),
+                    Style.EMPTY.bold());
+            return;
+        }
+        int width = Math.min(Math.max(32, prompt.length() + 4), area.width() - 2);
+        int innerWidth = Math.max(1, width - 2);
+        List<Line> lines = wrapLines(prompt, innerWidth);
+        int maxLines = Math.max(1, area.height() - 2);
+        if (lines.size() > maxLines) {
+            lines = lines.subList(0, maxLines);
+        }
+        int height = lines.size() + 2;
+        Rect panel = new Rect(area.x() + (area.width() - width) / 2,
+                area.y() + Math.max(0, (area.height() - height) / 2), width, height);
+        frame.renderWidget(Clear.INSTANCE, panel);
+        BorderType border = editor.icons().mode() == IconMode.ASCII ? BorderType.PLAIN : BorderType.ROUNDED;
+        frame.renderWidget(Block.builder().title("Unsaved Changes").borders(Borders.ALL).borderType(border).build(),
+                panel);
+        Rect inner = new Rect(panel.x() + 1, panel.y() + 1, innerWidth, lines.size());
+        frame.renderWidget(Paragraph.builder().text(Text.from(lines)).build(), inner);
+    }
+
+    private static List<Line> wrapLines(String text, int width) {
+        List<Line> lines = new ArrayList<>();
+        int start = 0;
+        while (start < text.length()) {
+            String slice = CharWidth.substringByWidth(text.substring(start), width);
+            if (slice.isEmpty()) {
+                break;
+            }
+            int end = start + slice.length();
+            if (end < text.length()) {
+                int space = text.lastIndexOf(' ', end);
+                if (space > start) {
+                    end = space;
+                }
+            }
+            lines.add(Line.from(Span.styled(text.substring(start, end).stripTrailing(), Style.EMPTY.bold())));
+            start = end;
+            while (start < text.length() && text.charAt(start) == ' ') {
+                start++;
+            }
+        }
+        if (lines.isEmpty()) {
+            lines.add(Line.from(""));
+        }
+        return lines;
     }
 
     private Text gutter(EditorDocument document, int height, int width, RenderContext context) {
