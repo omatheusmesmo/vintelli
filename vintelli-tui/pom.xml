@@ -17,7 +17,7 @@
         <dependency>
             <groupId>org.aesh</groupId>
             <artifactId>terminal-detect</artifactId>
-            <version>3.19.1</version>
+            <version>3.19.2</version>
         </dependency>
         <dependency>
             <groupId>dev.omatheusmesmo</groupId>
