@@ -76,6 +76,9 @@ final class EditorElement implements Element {
     private static final String QUICK_FIX_ROLE = "editor-quick-fix";
     private static final String QUICK_FIX = "☼ ";
     private static final String QUICK_FIX_ASCII = "* ";
+    private static final String BOOKMARK_ROLE = "editor-bookmark";
+    private static final String BOOKMARK = "★";
+    private static final String BOOKMARK_ASCII = "*";
     private static final List<String> TYPING_FOCUS_IDS = List.of(BuiltinEditor.TEXT_AREA_ID, "editor-panel", "editor-content");
     private static final int WHEEL_STEP = 3;
     private static final String MARKER = "■";
@@ -622,7 +625,16 @@ final class EditorElement implements Element {
                 marker = ascii ? QUICK_FIX_ASCII : QUICK_FIX;
                 markerStyle = roleStyle(context, QUICK_FIX_ROLE);
             } else {
-                marker = diagnostic ? "! " : "  ";
+                Optional<Bookmark> bookmark = diagnostic ? Optional.empty()
+                        : editor.bookmarkAt(document.file(), document.documentRow(row));
+                if (diagnostic) {
+                    marker = "! ";
+                } else if (bookmark.isPresent()) {
+                    marker = bookmarkMarker(bookmark.get(), ascii);
+                    markerStyle = roleStyle(context, BOOKMARK_ROLE);
+                } else {
+                    marker = "  ";
+                }
             }
             boolean executing = editor.executionLine(document, document.documentRow(row));
             if (executing) marker = marker.substring(0, 1) + (ascii ? ">" : "▶");
@@ -637,6 +649,13 @@ final class EditorElement implements Element {
                     Span.styled(bar, barStyle)));
         }
         return Text.from(lines);
+    }
+
+    private static String bookmarkMarker(Bookmark bookmark, boolean ascii) {
+        if (bookmark.hasMnemonic()) {
+            return bookmark.mnemonic() + " ";
+        }
+        return (ascii ? BOOKMARK_ASCII : BOOKMARK) + " ";
     }
 
     private static boolean suggestsFix(Diagnostic value) {

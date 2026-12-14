@@ -10,6 +10,8 @@ import dev.omatheusmesmo.vintelli.api.capability.EditorBridge.OpenRequest;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.api.capability.TypeHierarchyCapability;
 import dev.omatheusmesmo.vintelli.tui.editor.BreakpointsModel;
+import dev.omatheusmesmo.vintelli.tui.editor.Bookmark;
+import dev.omatheusmesmo.vintelli.tui.editor.BookmarksModel;
 import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
 import dev.omatheusmesmo.vintelli.tui.editor.RecentLocationsModel;
 import dev.omatheusmesmo.vintelli.tui.editor.SelectionCursor;
@@ -77,6 +79,8 @@ final class EditorController {
 
         /** Shows the View Breakpoints popup as the top overlay, after the opener sets its rows. */
         void openBreakpoints(Runnable opener);
+        /** Shows the Bookmarks popup as the top overlay, after the opener sets its bookmarks. */
+        void openBookmarks(Runnable opener);
 
         /**
          * Shows the usages in the Find tool window.
@@ -112,6 +116,7 @@ final class EditorController {
     private final NavigationTargets navigationTargets = new NavigationTargets();
     private final RecentLocationsModel recentLocations = new RecentLocationsModel();
     private final BreakpointsModel breakpoints = new BreakpointsModel();
+    private final BookmarksModel bookmarks = new BookmarksModel();
     private final NavigationTargetBuilder targetBuilder;
     private volatile ShellHighlightTarget highlight;
     private volatile ShellUnifiedDiff diff;
@@ -148,6 +153,10 @@ final class EditorController {
     /** Routes a click on the View Breakpoints popup: a click on a row opens that breakpoint. */
     void pointBreakpoints(int x, int y, boolean click, int scroll) {
         breakpoints.pointer(x, y, click, scroll).ifPresent(row -> openRevealed(row.file(), row.line()));
+    }
+
+    BookmarksModel bookmarks() {
+        return bookmarks;
     }
 
     /**
@@ -739,6 +748,74 @@ final class EditorController {
         }).orElse(List.of());
     }
 
+    void openBookmarks() {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        List<BookmarksModel.Row> rows = bookmarkRows();
+        if (rows.isEmpty()) {
+            host.status("No bookmark yet; F11 toggles one on the caret line");
+            return;
+        }
+        host.openBookmarks(() -> bookmarks.open(rows));
+        host.status("Bookmarks: type to filter, F2 edits the description, Delete removes, Enter opens");
+    }
+
+    /** Applies what the Bookmarks popup confirmed: Enter opens the bookmark, Delete removes it, F2 saves its text. */
+    void bookmarkChoice(BookmarksModel.Choice choice) {
+        if (editor == null) {
+            return;
+        }
+        BookmarksModel.Row row = choice.row();
+        switch (choice.command()) {
+            case OPEN -> openRevealed(row.file(), row.line());
+            case REMOVE -> {
+                editor.removeBookmark(row.file(), row.line());
+                bookmarks.replaceRows(bookmarkRows());
+                host.status(editor.status());
+            }
+            case DESCRIBE -> {
+                editor.describeBookmark(row.file(), row.line(), choice.text());
+                bookmarks.replaceRows(bookmarkRows());
+                host.status(editor.status());
+            }
+        }
+    }
+
+    private void toggleBookmark(boolean withMnemonic) {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        editor.toggleBookmarkAtCaret(withMnemonic);
+        host.status(editor.status());
+    }
+
+    private List<BookmarksModel.Row> bookmarkRows() {
+        List<BookmarksModel.Row> rows = new ArrayList<>();
+        for (Bookmark bookmark : editor.bookmarks()) {
+            if (Files.isRegularFile(bookmark.file())) {
+                rows.add(new BookmarksModel.Row(bookmark.file(), bookmark.line(), bookmark.mnemonic(),
+                        bookmark.description(), location(bookmark.file(), bookmark.line()),
+                        sourceLine(bookmark.file(), bookmark.line())));
+            }
+        }
+        return rows;
+    }
+
+    private String location(Path file, int line) {
+        String shown = file.startsWith(projectRoot) ? projectRoot.relativize(file).toString() : file.toString();
+        return shown + ":" + (line + 1);
+    }
+
+    private String sourceLine(Path file, int line) {
+        return sourceText(file).map(text -> {
+            String[] lines = text.split("\n", -1);
+            return line < lines.length ? lines[line].strip() : "";
+        }).orElse("");
+    }
+
     void selectEditorTab(boolean next) {
         if (editor == null || !editor.hasOpenTab() && editor.tabs().isEmpty()) {
             host.status("No editor tab is open");
@@ -1069,6 +1146,21 @@ final class EditorController {
             case KeyActions.SHRINK_SELECTION -> {
                 closeOverlays.run();
                 shrinkSelection();
+                yield true;
+            }
+            case KeyActions.TOGGLE_BOOKMARK -> {
+                closeOverlays.run();
+                toggleBookmark(false);
+                yield true;
+            }
+            case KeyActions.TOGGLE_BOOKMARK_WITH_MNEMONIC -> {
+                closeOverlays.run();
+                toggleBookmark(true);
+                yield true;
+            }
+            case KeyActions.SHOW_BOOKMARKS -> {
+                closeOverlays.run();
+                openBookmarks();
                 yield true;
             }
             default -> false;

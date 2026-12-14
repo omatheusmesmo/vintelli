@@ -233,6 +233,10 @@ EditorTabBarElement-overflow {
   color: $editor-comment;
 }
 
+.editor-bookmark {
+  color: $editor-number;
+}
+
 .editor-execution-line {
   color: $editor-number;
   text-style: bold;

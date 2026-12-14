@@ -4,10 +4,12 @@ import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.DebugCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnostic;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Severity;
+import dev.omatheusmesmo.vintelli.api.capability.EditorBridge.OpenRequest;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability.Location;
 import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
 import dev.omatheusmesmo.vintelli.tui.editor.BreakpointsModel;
+import dev.omatheusmesmo.vintelli.tui.editor.Bookmark;
 import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
 import dev.omatheusmesmo.vintelli.tui.editor.DebugProviderFixture;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcons;
@@ -535,6 +537,93 @@ class EditorControllerTest {
         assertEquals("disabled", shown.stateLabel());
     }
 
+    @Test
+    void theBookmarkKeyTogglesTheCaretLineAndTheMnemonicToggleGivesTheFirstFreeMnemonic() throws IOException {
+        Files.writeString(project.resolve("src/Main.java"), "class Main {\n\n\n\n\n\n}\n");
+        controller.openFile(project.resolve("src/Main.java"), 4);
+
+        assertTrue(controller.handle(KeyActions.TOGGLE_BOOKMARK, () -> { }));
+        assertEquals(List.of(4), bookmarkLines());
+        assertEquals("Bookmark added at line 5", lastStatus());
+
+        controller.openFile(project.resolve("src/Main.java"), 2);
+        assertTrue(controller.handle(KeyActions.TOGGLE_BOOKMARK_WITH_MNEMONIC, () -> { }));
+        assertEquals(List.of(2, 4), bookmarkLines());
+        assertEquals(List.of("0", ""), editor.bookmarks().stream().map(Bookmark::mnemonic).toList());
+
+        controller.openFile(project.resolve("src/Main.java"), 4);
+        assertTrue(controller.handle(KeyActions.TOGGLE_BOOKMARK, () -> { }));
+        assertEquals(List.of(2), bookmarkLines());
+    }
+
+    @Test
+    void theBookmarksPopupEnterOpensTheChosenFileAndLineAndDeleteRemovesTheSelectedBookmark() throws IOException {
+        Files.writeString(project.resolve("src/Main.java"), "class Main {\n\n\n\n\n\n}\n");
+        controller.openFile(project.resolve("src/Main.java"), 4);
+        controller.handle(KeyActions.TOGGLE_BOOKMARK, () -> { });
+        controller.openFile(project.resolve("src/Util.java"), 0);
+        controller.handle(KeyActions.TOGGLE_BOOKMARK, () -> { });
+
+        assertTrue(controller.handle(KeyActions.SHOW_BOOKMARKS, () -> { }));
+        assertTrue(controller.bookmarks().isOpen());
+        controller.bookmarks().press(OverlayKey.ENTER, 0).ifPresent(controller::bookmarkChoice);
+
+        BuiltinEditor.DocumentView opened = editor.activeDocument().orElseThrow();
+        assertEquals("Main.java", Path.of(opened.file()).getFileName().toString());
+        assertEquals(4, opened.line());
+
+        controller.handle(KeyActions.SHOW_BOOKMARKS, () -> { });
+        controller.bookmarks().press(OverlayKey.DOWN, 0);
+        controller.bookmarks().remove().ifPresent(controller::bookmarkChoice);
+
+        assertEquals(List.of(4), bookmarkLines());
+        assertEquals("Main.java", editor.bookmarks().get(0).file().getFileName().toString());
+    }
+
+    @Test
+    void aBookmarkFollowsTheLinesInsertedAboveIt() throws IOException {
+        Files.writeString(project.resolve("src/Main.java"), "class Main {\n\n\n\n\n\n}\n");
+        controller.openFile(project.resolve("src/Main.java"), 4);
+        controller.handle(KeyActions.TOGGLE_BOOKMARK, () -> { });
+        controller.openFile(project.resolve("src/Main.java"), 0);
+
+        editor.insert("\n");
+
+        assertEquals(List.of(5), bookmarkLines());
+    }
+
+    @Test
+    void undoBringsABookmarkBackToTheLineItHadBeforeTheEditThatMovedIt() throws IOException {
+        Files.writeString(project.resolve("src/Main.java"), "class Main {\n\n\n\n\n\n}\n");
+        controller.openFile(project.resolve("src/Main.java"), 4);
+        controller.handle(KeyActions.TOGGLE_BOOKMARK, () -> { });
+        controller.openFile(project.resolve("src/Main.java"), 0);
+        editor.insert("\n");
+        assertEquals(List.of(5), bookmarkLines());
+
+        assertTrue(editor.undo());
+
+        assertEquals(List.of(4), bookmarkLines());
+    }
+
+    @Test
+    void theBookmarksAreRestoredByANewEditorOnTheSameSessionFile() throws IOException {
+        Files.writeString(project.resolve("src/Main.java"), "class Main {\n\n\n\n\n\n}\n");
+        Path session = tempDir.resolve("session.properties");
+        BuiltinEditor first = new BuiltinEditor(project, session, () -> null);
+        first.open(new OpenRequest(project.resolve("src/Main.java"), 4));
+        first.toggleBookmarkAtCaret(false);
+
+        BuiltinEditor restarted = new BuiltinEditor(project, session, () -> null);
+        restarted.restoreSession();
+
+        assertEquals(List.of(4), restarted.bookmarks().stream().map(Bookmark::line).toList());
+    }
+
+    private List<Integer> bookmarkLines() {
+        return editor.bookmarks().stream().map(Bookmark::line).toList();
+    }
+
     private EditorController.Host host() {
         return new EditorController.Host() {
             @Override
@@ -596,6 +685,11 @@ class EditorControllerTest {
 
             @Override
             public void openBreakpoints(Runnable opener) {
+                opener.run();
+            }
+
+            @Override
+            public void openBookmarks(Runnable opener) {
                 opener.run();
             }
 
