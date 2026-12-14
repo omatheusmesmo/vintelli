@@ -86,9 +86,13 @@ and variables are read again, so values that depend on the new one update. An
 adapter error, for example a type mismatch, appears in the window status and the
 old value stays. `F2` is Next Problem in the editor and works as Set Value only
 while the Debug window holds the keyboard; **Set Value of Selected Variable** in
-the palette starts the same input. The request carries the stop it was typed
-for, so a resumed or advanced session never applies it. An adapter that does not
-advertise `supportsSetVariable` reports that setting a value is not supported.
+the palette starts the same input and is listed only while a variable row is
+selected, so without one it is hidden. The request carries the stop it was typed
+for, so a resumed or advanced session never applies it: when the debuggee resumes
+or stops elsewhere before the adapter answers, the window reports
+`Value not set: the debugger moved on` instead of staying on `Setting <name>...`.
+An adapter that does not advertise `supportsSetVariable` reports that setting a
+value is not supported.
 
 ## Conditions, logpoints and hit counts
 

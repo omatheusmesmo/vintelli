@@ -2316,6 +2316,30 @@ class VintelliShellTest {
     }
 
     @Test
+    void setValueIsNotListedInThePaletteWithoutASelectedVariable() throws Exception {
+        ShellThemes themes = defaultThemes();
+        RunToolWindow run = new RunToolWindow(() -> themes);
+        DebugToolWindow debug = new DebugToolWindow(() -> themes, run, new UiWorkQueue());
+        ToolWindowRegistry registry = new ToolWindowRegistry(List.of(run, new TerminalToolWindow(() -> themes),
+                new ProblemsToolWindow(() -> themes), debug));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(registry.toolWindows(), new ShellState(), themes));
+        try (ToolkitTestRunner test = runShell(shell)) {
+            Pilot pilot = test.pilot();
+            pilot.pause(STARTUP);
+
+            press(pilot, 'p', KeyModifiers.CTRL);
+            type(pilot, "debug.set-value");
+            settle(pilot);
+            pressCtrlC(pilot);
+        }
+
+        String palette = helpText(offlineFrame(shell));
+        assertTrue(palette.contains("no matching action"), palette);
+        assertFalse(palette.contains("Set Value of Selected Variable"),
+                "Set Value needs a selected variable row, so the palette hides it: " + palette);
+    }
+
+    @Test
     void vimProfileNavigatesTheProjectPanelWithJAndK() throws Exception {
         ShellThemes themes = defaultThemes();
         VintelliShell vimShell = new VintelliShell(ShellConfig.of(defaultWindows(), new ShellState(), themes)

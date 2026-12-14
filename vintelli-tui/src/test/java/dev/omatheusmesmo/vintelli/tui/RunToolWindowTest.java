@@ -801,6 +801,76 @@ class RunToolWindowTest {
         }
     }
 
+    @Test
+    void setValueAnsweredAfterTheStopMovedOnReportsThatTheValueWasNotSet() throws Exception {
+        ShellThemes themes = themes();
+        UiWorkQueue uiWork = new UiWorkQueue();
+        FakeDebugProvider debugProvider = new FakeDebugProvider();
+        debugProvider.releaseFirstScopes.countDown();
+        RunToolWindow run = launchDebugSession(themes, uiWork, debugProvider);
+        DebugToolWindow debug = new DebugToolWindow(() -> themes, run, uiWork);
+        selectAnswerVariable(debug, uiWork);
+
+        debug.handleKey(KeyEvent.ofKey(KeyCode.F2));
+        debug.handleKey(KeyEvent.ofKey(KeyCode.ENTER));
+        assertTrue(debugProvider.setVariableStarted.await(5, TimeUnit.SECONDS));
+        assertEquals("Setting answer...", debug.statusMessage());
+
+        debugProvider.inspectionGeneration.incrementAndGet();
+        debugProvider.releaseSetVariable.countDown();
+        awaitUi(uiWork, () -> debug.statusMessage().equals("Value not set: the debugger moved on"));
+    }
+
+    @Test
+    void setValueIsOfferedToThePaletteOnlyWhileAVariableRowIsSelected() throws Exception {
+        ShellThemes themes = themes();
+        UiWorkQueue uiWork = new UiWorkQueue();
+        FakeDebugProvider debugProvider = new FakeDebugProvider();
+        debugProvider.releaseFirstScopes.countDown();
+        RunToolWindow run = launchDebugSession(themes, uiWork, debugProvider);
+        DebugToolWindow debug = new DebugToolWindow(() -> themes, run, uiWork);
+        assertFalse(debug.actionAvailable(KeyActions.DEBUG_SET_VALUE), "nothing is inspected yet");
+
+        debug.handleKey(KeyEvent.ofChar('r'));
+        awaitUi(uiWork, () -> debug.statusMessage().equals("Scopes loaded"));
+        assertFalse(debug.actionAvailable(KeyActions.DEBUG_SET_VALUE), "the thread row is selected");
+        debug.handleKey(KeyEvent.ofKey(KeyCode.DOWN));
+        debug.handleKey(KeyEvent.ofKey(KeyCode.DOWN));
+        assertFalse(debug.actionAvailable(KeyActions.DEBUG_SET_VALUE), "the scope row is not a variable");
+        debug.handleKey(KeyEvent.ofKey(KeyCode.ENTER));
+        awaitUi(uiWork, () -> debug.statusMessage().equals("Variables loaded"));
+        debug.handleKey(KeyEvent.ofKey(KeyCode.DOWN));
+
+        assertTrue(debug.actionAvailable(KeyActions.DEBUG_SET_VALUE), "a variable row is selected");
+        assertTrue(debug.actionAvailable(KeyActions.DEBUG_RESUME), "other actions stay listed");
+    }
+
+    private static RunToolWindow launchDebugSession(ShellThemes themes, UiWorkQueue uiWork,
+            FakeDebugProvider debugProvider) throws Exception {
+        FakeRunProvider runProvider = new FakeRunProvider();
+        FakeRegistry registry = new FakeRegistry(runProvider);
+        registry.debugProvider = debugProvider;
+        RunToolWindow run = new RunToolWindow(() -> themes, registry, uiWork, ".");
+        run.refreshConfigurations();
+        assertTrue(runProvider.listed.await(5, TimeUnit.SECONDS));
+        awaitUi(uiWork, () -> run.configurations().size() == 2);
+        assertTrue(run.performAction(KeyActions.RUN_DEBUG));
+        assertTrue(runProvider.started.await(5, TimeUnit.SECONDS));
+        awaitUi(uiWork, () -> run.debugging());
+        awaitUi(uiWork, () -> run.activeDebugSession() != null);
+        return run;
+    }
+
+    private static void selectAnswerVariable(DebugToolWindow debug, UiWorkQueue uiWork) throws Exception {
+        debug.handleKey(KeyEvent.ofChar('r'));
+        awaitUi(uiWork, () -> debug.statusMessage().equals("Scopes loaded"));
+        debug.handleKey(KeyEvent.ofKey(KeyCode.DOWN));
+        debug.handleKey(KeyEvent.ofKey(KeyCode.DOWN));
+        debug.handleKey(KeyEvent.ofKey(KeyCode.ENTER));
+        awaitUi(uiWork, () -> debug.statusMessage().equals("Variables loaded"));
+        debug.handleKey(KeyEvent.ofKey(KeyCode.DOWN));
+    }
+
     private static final class FakeDebugProvider implements DebugCapability {
         private final AtomicReference<Integer> attachedPort = new AtomicReference<>();
         private final AtomicReference<List<Integer>> synchronizedLines = new AtomicReference<>(List.of());
@@ -808,6 +878,8 @@ class RunToolWindowTest {
         private final CountDownLatch firstScopesStarted = new CountDownLatch(1);
         private final CountDownLatch firstScopesReturned = new CountDownLatch(1);
         private final CountDownLatch releaseFirstScopes = new CountDownLatch(1);
+        private final CountDownLatch setVariableStarted = new CountDownLatch(1);
+        private final CountDownLatch releaseSetVariable = new CountDownLatch(1);
         private final AtomicLong inspectionGeneration = new AtomicLong();
         private final AtomicLong inspectionCalls = new AtomicLong();
         private final java.util.concurrent.atomic.AtomicBoolean pauseFirstScopes = new java.util.concurrent.atomic.AtomicBoolean(true);
@@ -876,6 +948,13 @@ class RunToolWindowTest {
                             new DebugVariable("nested", "7", "int", 0, false),
                             new DebugVariable("self", "{}", "Object", 23, true)));
                     return CapabilityResult.ok(List.copyOf(values));
+                }
+                @Override public CapabilityResult<DebugVariable> setVariable(int variablesReference, String name,
+                        String value, long expectedInspectionGeneration) {
+                    setVariableStarted.countDown();
+                    try { releaseSetVariable.await(5, TimeUnit.SECONDS); }
+                    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return CapabilityResult.failed(new CapabilityFailure("Interrupted", "")); }
+                    return CapabilityResult.ok(new DebugVariable(name, value, "int", 0, false));
                 }
                 @Override public CapabilityResult<Boolean> disconnect() {
                     disconnected.countDown();
