@@ -566,6 +566,23 @@ walk the caret places the editor has left, as IntelliJ does:
 - The line of a stored place follows the edits of its file while the file is
   open, as breakpoints do.
 
+## Recent Locations and Last Edit Location
+
+`Recent Locations` (`Ctrl+Shift+E`) lists the places the caret arrived at by a
+far jump and the lines that were edited, newest first, with a header naming
+the file and the method and the three lines around each place:
+
+- Typing filters the list by the header or the snippet text, `Tab` shows the
+  changed places only (marked with `*`), and Enter opens the selected place.
+- The list keeps 50 places per project in memory. Edits follow the line shifts
+  of the file, as the Back and Forward places do.
+
+`Last Edit Location` (`Ctrl+Shift+Backspace`) jumps to the newest edit, across
+files, and reopens the file when its tab was closed. Repeated presses walk the
+older edits. Its Kitty chord is not sent by terminals without the keyboard
+protocol, so `Alt+Backspace` is the fallback there. Both actions are in the
+palette and the Navigate menu.
+
 ## Focus Editor
 
 `Focus Editor` (`Ctrl+F11` in both profiles, and the View menu or the command
@@ -739,6 +756,8 @@ adding it to that test on purpose.
 | navigation_goToSymbol | Ctrl+Alt+Shift+N | Ctrl+Alt+Shift+N | same | Go to Symbol with the IntelliJ chord, which needs the Kitty keyboard protocol; tmux and ghostty may intercept it, and the palette and the Navigate menu reach it (docs/keymap.md) |
 | navigation_back | Ctrl+Alt+Left | Ctrl+Alt+Left | same | Navigate Back with the IntelliJ chord, which needs the Kitty keyboard protocol; tmux may intercept it, and the palette and the Navigate menu reach it (docs/keymap.md) |
 | navigation_forward | Ctrl+Alt+Right | Ctrl+Alt+Right | same | Navigate Forward with the IntelliJ chord, which needs the Kitty keyboard protocol; tmux may intercept it, and the palette and the Navigate menu reach it (docs/keymap.md) |
+| navigation_recentLocations | Ctrl+Shift+E | Ctrl+Shift+E | same | Recent Locations with the IntelliJ chord, which needs the Kitty keyboard protocol; the palette and the Navigate menu reach it (docs/keymap.md) |
+| navigation_lastEditLocation | Alt+Backspace \| Ctrl+Shift+Backspace | Ctrl+Shift+Backspace | different | Last Edit Location is Ctrl+Shift+Backspace in IntelliJ, which needs the Kitty keyboard protocol; Alt+Backspace is the fallback for terminals without it (docs/keymap.md) |
 | layout_project_wider | Alt+= | - | vintelli-only | Widens the project panel; no IntelliJ chord confirmed |
 | layout_project_narrower | Alt+- | - | vintelli-only | Narrows the project panel; no IntelliJ chord confirmed |
 | layout_bottom_taller | Alt+. | - | vintelli-only | Grows the bottom tool window; no IntelliJ chord confirmed |

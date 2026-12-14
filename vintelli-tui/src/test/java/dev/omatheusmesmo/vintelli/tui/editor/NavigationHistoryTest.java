@@ -115,4 +115,63 @@ class NavigationHistoryTest {
 
         assertEquals(Optional.of(new NavigationHistory.Place(A, 12, 0)), history.back(target, ALL_FILES));
     }
+
+    @Test
+    void anEditRecordsAChangedEntryThatLastEditLocationFinds() {
+        NavigationHistory history = new NavigationHistory();
+        NavigationHistory.Place edit = new NavigationHistory.Place(A, 10, 4);
+
+        history.edited(edit);
+
+        assertEquals(List.of(new NavigationHistory.Visit(edit, true)), history.recent());
+        assertEquals(Optional.of(edit), history.lastEdit(null, ALL_FILES));
+    }
+
+    @Test
+    void aSmallCaretMoveRecordsNeitherAVisitNorAnEdit() {
+        NavigationHistory history = new NavigationHistory();
+
+        history.jumped(new NavigationHistory.Place(A, 10, 0), new NavigationHistory.Place(A, 13, 0));
+
+        assertTrue(history.recent().isEmpty());
+        assertEquals(Optional.empty(), history.lastEdit(null, ALL_FILES));
+    }
+
+    @Test
+    void aFarJumpRecordsTheArrivalAsAVisitThatIsNotAnEdit() {
+        NavigationHistory history = new NavigationHistory();
+        NavigationHistory.Place target = new NavigationHistory.Place(B, 1, 0);
+
+        history.jumped(new NavigationHistory.Place(A, 10, 0), target);
+
+        assertEquals(List.of(new NavigationHistory.Visit(target, false)), history.recent());
+        assertEquals(Optional.empty(), history.lastEdit(null, ALL_FILES));
+    }
+
+    @Test
+    void lineShiftingMovesTheEditedLinesOfThatFile() {
+        NavigationHistory history = new NavigationHistory();
+        history.edited(new NavigationHistory.Place(A, 10, 0));
+
+        history.shift(A, line -> line + 2);
+
+        assertEquals(Optional.of(new NavigationHistory.Place(A, 12, 0)), history.lastEdit(null, ALL_FILES));
+    }
+
+    @Test
+    void repeatedLastEditCallsWalkFromTheNewestEditToTheOlderOnes() {
+        NavigationHistory history = new NavigationHistory();
+        NavigationHistory.Place first = new NavigationHistory.Place(A, 10, 0);
+        NavigationHistory.Place second = new NavigationHistory.Place(B, 1, 0);
+        NavigationHistory.Place third = new NavigationHistory.Place(A, 20, 0);
+        history.edited(first);
+        history.edited(second);
+        history.edited(third);
+
+        Optional<NavigationHistory.Place> secondNewest = history.lastEdit(third, ALL_FILES);
+        Optional<NavigationHistory.Place> oldest = history.lastEdit(secondNewest.orElseThrow(), ALL_FILES);
+
+        assertEquals(Optional.of(second), secondNewest);
+        assertEquals(Optional.of(first), oldest);
+    }
 }

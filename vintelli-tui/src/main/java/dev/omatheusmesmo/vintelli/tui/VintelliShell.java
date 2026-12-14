@@ -20,6 +20,7 @@ import dev.omatheusmesmo.vintelli.tui.editor.CompletionOverlay;
 import dev.omatheusmesmo.vintelli.tui.editor.CompletionSite;
 import dev.omatheusmesmo.vintelli.tui.editor.QuickDocumentationController;
 import dev.omatheusmesmo.vintelli.tui.editor.QuickDocumentationOverlay;
+import dev.omatheusmesmo.vintelli.tui.editor.RecentLocationsOverlay;
 import dev.omatheusmesmo.vintelli.tui.editor.UsageHighlightController;
 import dev.omatheusmesmo.vintelli.tui.editor.GoToLine;
 import dev.omatheusmesmo.vintelli.tui.editor.BreakpointEditorOverlay;
@@ -168,7 +169,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             MenuPopup menuPopup, ProjectSearchModel searchModel, ProjectSearchOverlay searchOverlay,
             SymbolSearchModel symbolSearch, SymbolSearchOverlay symbolSearchOverlay,
             OverlayStack stack, RunConfigurationChooser runConfigurations, GoToLineOverlay goToLine,
-            BreakpointEditorOverlay breakpointEditor, RenameOverlay rename) {
+            BreakpointEditorOverlay breakpointEditor, RenameOverlay rename, RecentLocationsOverlay recentLocations) {
     }
 
     private final ShellThemes themes;
@@ -467,13 +468,15 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         SymbolSearchModel symbolSearch = new SymbolSearchModel(this::workspaceSymbols);
         SymbolSearchOverlay symbolSearchOverlay = new SymbolSearchOverlay(symbolSearch);
         OverlayStack stack = new OverlayStack();
+        RecentLocationsOverlay recentLocationsOverlay = new RecentLocationsOverlay(editorController.recentLocations(),
+                themes::editorPalette);
         GoToLineOverlay goToLine = new GoToLineOverlay();
         BreakpointEditorOverlay breakpointEditor = new BreakpointEditorOverlay();
         RunConfigurationChooser runConfigurations = new RunConfigurationChooser(
                 () -> runWindow == null ? List.of() : runWindow.configurations());
         KeymapParts built = new KeymapParts(keymap, commandPalette, keymapHelp, menuPopup, searchModel,
                 searchOverlay, symbolSearch, symbolSearchOverlay, stack, runConfigurations, goToLine,
-                breakpointEditor, renameOverlay);
+                breakpointEditor, renameOverlay, recentLocationsOverlay);
         stack.registerOverlay(Kind.COMMAND_PALETTE, commandPalette::isOpen, commandPalette::close);
         stack.registerOverlay(Kind.KEYMAP_HELP, keymapHelp::isOpen, keymapHelp::close);
         stack.registerOverlay(Kind.MENU, menuPopup::isOpen, () -> closeMenu(built));
@@ -491,6 +494,8 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             stack.registerOverlay(Kind.PROJECT_SEARCH, searchModel::isOpen, searchModel::close);
         }
         stack.registerOverlay(Kind.SYMBOL_SEARCH, symbolSearch::isOpen, symbolSearch::close);
+        stack.registerOverlay(Kind.RECENT_LOCATIONS, editorController.recentLocations()::isOpen,
+                editorController.recentLocations()::close);
         stack.registerPrompt(Kind.PROJECT_DELETE, projects::deletePending);
         if (editor != null) {
             stack.registerPrompt(Kind.EDITOR_CLOSE, editor::closeConfirmationPending);
@@ -1109,6 +1114,12 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             }
 
             @Override
+            public void openRecentLocations(Runnable opener) {
+                inputCaptured = false;
+                overlays().stack().open(Kind.RECENT_LOCATIONS, opener);
+            }
+
+            @Override
             public boolean showUsages(UsageSearch search) {
                 return VintelliShell.this.showUsages(search);
             }
@@ -1237,6 +1248,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                     (frame, area) -> parts.runConfigurations().render(frame, area, mainToolbar.configurationColumn()));
             case PROJECT_SEARCH -> new OverlayElement("project-search", parts.searchOverlay()::render);
             case SYMBOL_SEARCH -> new OverlayElement("symbol-search", parts.symbolSearchOverlay()::render);
+            case RECENT_LOCATIONS -> new OverlayElement("recent-locations", parts.recentLocations()::render);
             case GO_TO_LINE -> new OverlayElement("go-to-line", parts.goToLine()::render);
             case BREAKPOINT_EDITOR -> new OverlayElement("breakpoint-editor", parts.breakpointEditor()::render);
             case RENAME -> new OverlayElement("rename", parts.rename()::render);
@@ -1296,7 +1308,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             return EventResult.HANDLED;
         }
         if (top == Kind.GO_TO_LINE || top == Kind.BREAKPOINT_EDITOR || top == Kind.SYMBOL_SEARCH
-                || top == Kind.RENAME) {
+                || top == Kind.RENAME || top == Kind.RECENT_LOCATIONS) {
             return EventResult.HANDLED;
         }
         if (top == Kind.QUICK_DOCUMENTATION) {
@@ -1478,6 +1490,8 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             case QUICK_FIX -> handleQuickFixKey(key);
             case GENERATE -> handleGenerateKey(key);
             case NAVIGATION_TARGETS -> handleNavigationTargetsKey(key);
+            case RECENT_LOCATIONS -> parts.recentLocations().handleKey(key)
+                    .ifPresent(row -> editorController.openRevealed(row.file(), row.line()));
             case QUICK_DOCUMENTATION -> handleQuickDocumentationKey(key);
             case RENAME -> handleRenameKey(parts, key);
             default -> throw new IllegalStateException("Not a drawn overlay: " + overlay);

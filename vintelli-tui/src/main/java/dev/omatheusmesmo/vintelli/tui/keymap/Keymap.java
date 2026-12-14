@@ -344,6 +344,8 @@ public final class Keymap {
                 builder.bind(new CtrlAltShiftKeyTrigger('n'), KeyActions.GO_TO_SYMBOL);
                 builder.bind(KeyTrigger.key(KeyCode.LEFT, true, true, false), KeyActions.NAVIGATION_BACK);
                 builder.bind(KeyTrigger.key(KeyCode.RIGHT, true, true, false), KeyActions.NAVIGATION_FORWARD);
+                builder.bind(new ShiftedKeyTrigger(KeyTrigger.ctrl('e')), KeyActions.RECENT_LOCATIONS);
+                builder.bind(KeyTrigger.key(KeyCode.BACKSPACE, true, false, true), KeyActions.LAST_EDIT_LOCATION);
                 builder.bind(new ShiftedKeyTrigger(KeyTrigger.ctrl('f')), KeyActions.FIND_IN_FILES);
                 builder.bind(new ShiftedKeyTrigger(KeyTrigger.ctrl('z')), KeyActions.REDO);
                 builder.bind(KeyTrigger.key(KeyCode.KP_ADD, true, false, true), KeyActions.PROJECT_EXPAND_ALL);
@@ -373,6 +375,7 @@ public final class Keymap {
                 builder.bind(KeyTrigger.key(KeyCode.RIGHT, false, true, false), KeyActions.NEXT_TAB);
                 builder.bind(KeyTrigger.key(KeyCode.LEFT, false, true, false), KeyActions.PREVIOUS_TAB);
                 builder.bind(KeyTrigger.ctrl('b'), KeyActions.DEFINITION);
+                builder.bind(KeyTrigger.key(KeyCode.BACKSPACE, false, true, false), KeyActions.LAST_EDIT_LOCATION);
                 builder.bind(KeyTrigger.key(KeyCode.F8, true, false, false), KeyActions.TOGGLE_BREAKPOINT);
                 builder.bind(KeyTrigger.key(KeyCode.F8, false, true, false), KeyActions.EDIT_BREAKPOINT_CONDITION);
                 builder.bind(KeyTrigger.key(KeyCode.F7, false, true, false), KeyActions.USAGES);

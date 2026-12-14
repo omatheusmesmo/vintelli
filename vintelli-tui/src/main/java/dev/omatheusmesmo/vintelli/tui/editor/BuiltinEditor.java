@@ -74,6 +74,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     public enum CloseResult { CLOSED, CONFIRM_REQUIRED, EMPTY }
     public record TabView(String file, boolean dirty, boolean active) {}
     public record DocumentView(String file, String text, int line, int column, boolean dirty) {}
+    public record RecentLocation(Path file, int line, boolean changed) {}
     public enum PointerGesture { PRESS, DRAG, RELEASE, SCROLL_UP, SCROLL_DOWN }
     /**
      * Caret, selection and viewport after pointer input. Line and column are document positions;
@@ -574,6 +575,24 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         return walkHistory(false);
     }
 
+    /** Goes to the newest edit whose line the caret is not on; false when no edit is left to go to. */
+    public synchronized boolean navigateLastEdit() {
+        ensureSession();
+        Optional<NavigationHistory.Place> target = navigationHistory.lastEdit(caretPlace(), file -> Files.isRegularFile(file));
+        if (target.isEmpty()) {
+            status = "No edit to go to";
+            return false;
+        }
+        return revealPlace(target.get(), "Last edit: ");
+    }
+
+    /** The recent places, the newest first: the places a jump arrived at and the lines that were edited. */
+    public synchronized List<RecentLocation> recentLocations() {
+        return navigationHistory.recent().stream()
+                .map(visit -> new RecentLocation(visit.place().file(), visit.place().line(), visit.changed()))
+                .toList();
+    }
+
     private boolean walkHistory(boolean back) {
         ensureSession();
         NavigationHistory.Place current = caretPlace();
@@ -584,13 +603,15 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
             status = back ? "No place to go back to" : "No place to go forward to";
             return false;
         }
-        NavigationHistory.Place place = target.get();
+        return revealPlace(target.get(), back ? "Back to " : "Forward to ");
+    }
+
+    private boolean revealPlace(NavigationHistory.Place place, String prefix) {
         if (openFile(new OpenRequest(place.file(), place.line()), true).isFailure()) {
             return false;
         }
         document().goTo(place.line(), place.column());
-        status = (back ? "Back to " : "Forward to ") + project.relativize(document().file()) + ":"
-                + (document().row() + 1);
+        status = prefix + project.relativize(document().file()) + ":" + (document().row() + 1);
         return true;
     }
 
@@ -1430,6 +1451,10 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
                         int moved = shift.map(line);
                         return moved >= 0 ? moved : shift.prefix();
                     });
+                    EditorDocument active = document();
+                    if (active != null && file.equals(active.file())) {
+                        navigationHistory.edited(caretPlace());
+                    }
                 }
             }
         };

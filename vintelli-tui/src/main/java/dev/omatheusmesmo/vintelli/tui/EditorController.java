@@ -7,6 +7,7 @@ import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnosti
 import dev.omatheusmesmo.vintelli.api.capability.EditorBridge.OpenRequest;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
+import dev.omatheusmesmo.vintelli.tui.editor.RecentLocationsModel;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcons;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyActions;
 import dev.omatheusmesmo.vintelli.tui.navigation.NavigationTarget;
@@ -17,7 +18,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -64,6 +67,9 @@ final class EditorController {
          */
         void openNavigationTargets(Runnable opener);
 
+        /** Shows the Recent Locations popup as the top overlay, after the opener sets its places. */
+        void openRecentLocations(Runnable opener);
+
         /**
          * Shows the usages in the Find tool window.
          *
@@ -78,6 +84,7 @@ final class EditorController {
     private final Host host;
     private final FileIcons icons;
     private final NavigationTargets navigationTargets = new NavigationTargets();
+    private final RecentLocationsModel recentLocations = new RecentLocationsModel();
     private final NavigationTargetBuilder targetBuilder;
     private volatile ShellHighlightTarget highlight;
     private volatile ShellUnifiedDiff diff;
@@ -101,6 +108,10 @@ final class EditorController {
     /** The popup that lists several targets; the shell draws it and routes its keys and clicks here. */
     NavigationTargets navigationTargets() {
         return navigationTargets;
+    }
+
+    RecentLocationsModel recentLocations() {
+        return recentLocations;
     }
 
     /**
@@ -491,6 +502,78 @@ final class EditorController {
         host.status(editor.status());
     }
 
+    void navigateLastEdit() {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        boolean moved = editor.navigateLastEdit();
+        if (moved) {
+            editor.activeDocument().ifPresent(document -> revealFile(Path.of(document.file())));
+            host.refreshVcs();
+            host.refreshDiagnostics();
+        }
+        host.status(editor.status());
+    }
+
+    void openRecentLocations() {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        List<RecentLocationsModel.Row> rows = recentRows();
+        if (rows.isEmpty()) {
+            host.status("No recent location yet");
+            return;
+        }
+        host.openRecentLocations(() -> recentLocations.open(rows));
+        host.status("Recent Locations: type to filter, Tab shows changed only, Enter opens");
+    }
+
+    private List<RecentLocationsModel.Row> recentRows() {
+        Map<Path, List<NavigationCapability.DocumentSymbol>> symbolsByFile = new HashMap<>();
+        List<RecentLocationsModel.Row> rows = new ArrayList<>();
+        for (BuiltinEditor.RecentLocation location : editor.recentLocations()) {
+            Path file = location.file();
+            if (!Files.isRegularFile(file)) {
+                continue;
+            }
+            List<NavigationCapability.DocumentSymbol> containing = new ArrayList<>();
+            collectContainingSymbols(symbolsByFile.computeIfAbsent(file, this::documentSymbolsOf),
+                    location.line(), containing);
+            String method = containing.isEmpty() ? "" : containing.getLast().name();
+            String header = file.getFileName() + (method.isEmpty() ? "" : " · " + method);
+            rows.add(new RecentLocationsModel.Row(file, location.line(), location.changed(), header,
+                    snippetAround(file, location.line())));
+        }
+        return rows;
+    }
+
+    private List<NavigationCapability.DocumentSymbol> documentSymbolsOf(Path file) {
+        NavigationCapability provider = host.navigationProvider();
+        if (provider == null) {
+            return List.of();
+        }
+        try {
+            CapabilityResult<List<NavigationCapability.DocumentSymbol>> result = provider.documentSymbols(file);
+            return result instanceof CapabilityResult.Ok<List<NavigationCapability.DocumentSymbol>> ok
+                    ? ok.value() : List.of();
+        } catch (RuntimeException unavailable) {
+            return List.of();
+        }
+    }
+
+    private List<String> snippetAround(Path file, int line) {
+        return sourceText(file).map(text -> {
+            String[] lines = text.split("\n", -1);
+            List<String> snippet = new ArrayList<>();
+            for (int index = Math.max(0, line - 1); index <= Math.min(lines.length - 1, line + 1); index++) {
+                snippet.add(lines[index]);
+            }
+            return List.copyOf(snippet);
+        }).orElse(List.of());
+    }
+
     void selectEditorTab(boolean next) {
         if (editor == null || !editor.hasOpenTab() && editor.tabs().isEmpty()) {
             host.status("No editor tab is open");
@@ -684,6 +767,16 @@ final class EditorController {
             case KeyActions.NAVIGATION_FORWARD -> {
                 closeOverlays.run();
                 navigateHistory(false);
+                yield true;
+            }
+            case KeyActions.RECENT_LOCATIONS -> {
+                closeOverlays.run();
+                openRecentLocations();
+                yield true;
+            }
+            case KeyActions.LAST_EDIT_LOCATION -> {
+                closeOverlays.run();
+                navigateLastEdit();
                 yield true;
             }
             case KeyActions.TOGGLE_IMPORT_FOLD -> {
