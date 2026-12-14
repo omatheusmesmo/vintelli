@@ -58,6 +58,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -111,6 +112,8 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private DebugCapability.ExceptionBreakpoints exceptionBreakpoints = DebugCapability.ExceptionBreakpoints.DEFAULT;
     private boolean exceptionBreakpointsLoaded;
     private final Map<Path, Map<Integer, DebugCapability.SourceBreakpoint>> breakpoints = new HashMap<>();
+    private BookmarkStore bookmarkStore;
+    private final Map<Path, NavigableMap<Integer, Bookmark>> bookmarks = new HashMap<>();
     private final Map<Path, Integer> executionLines = new HashMap<>();
     private final Map<Path, Object> breakpointSyncLocks = new HashMap<>();
     private long breakpointGeneration;
@@ -154,6 +157,8 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
             sessionStore = new EditorSessionStore(config.resolve("vintelli/editor-tabs").resolve(projectKey(project) + ".properties"));
             breakpointStore = new BreakpointStore(config.resolve("vintelli/editor-tabs")
                     .resolve(projectKey(project) + ".breakpoints.properties"));
+            bookmarkStore = new BookmarkStore(config.resolve("vintelli/editor-tabs")
+                    .resolve(projectKey(project) + ".bookmarks.properties"));
             exceptionBreakpointStore = new ExceptionBreakpointStore(config.resolve("vintelli/editor-tabs")
                     .resolve(projectKey(project) + ".exceptions.properties"));
         }
@@ -193,6 +198,8 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         clipboard = new EditorClipboard(systemClipboard, terminal);
         breakpointStore = sessionFile == null ? null : new BreakpointStore(sessionFile.resolveSibling(
                 sessionFile.getFileName() + ".breakpoints"));
+        bookmarkStore = sessionFile == null ? null : new BookmarkStore(sessionFile.resolveSibling(
+                sessionFile.getFileName() + ".bookmarks"));
         exceptionBreakpointStore = sessionFile == null ? null : new ExceptionBreakpointStore(
                 sessionFile.resolveSibling(sessionFile.getFileName() + ".exceptions"));
         element = new EditorElement(this);
@@ -498,6 +505,128 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     public synchronized boolean toggleBreakpointAtCaret() {
         EditorDocument document = document();
         return document != null && toggleBreakpoint(document.row());
+    }
+
+    /** The bookmarks of the project, ordered by file and line, for the Bookmarks popup. */
+    public synchronized List<Bookmark> bookmarks() {
+        ensureSession();
+        return allBookmarks().stream()
+                .sorted(Comparator.comparing((Bookmark bookmark) -> bookmark.file().toString())
+                        .thenComparingInt(Bookmark::line))
+                .toList();
+    }
+
+    synchronized Optional<Bookmark> bookmarkAt(Path file, int line) {
+        NavigableMap<Integer, Bookmark> source = bookmarks.get(file);
+        return source == null ? Optional.empty() : Optional.ofNullable(source.get(line));
+    }
+
+    /**
+     * Toggles the bookmark on the caret line. With a mnemonic, a new bookmark takes the first free digit or capital
+     * letter, an existing one without a mnemonic takes one, and a bookmark that has one is removed.
+     */
+    public synchronized void toggleBookmarkAtCaret(boolean withMnemonic) {
+        ensureSession();
+        EditorDocument document = document();
+        if (document == null) {
+            status = "Open a project file to toggle a bookmark";
+            return;
+        }
+        Path file = document.file();
+        int line = document.row();
+        Optional<Bookmark> existing = bookmarkAt(file, line);
+        if (existing.isPresent() && (!withMnemonic || existing.get().hasMnemonic())) {
+            removeBookmarkAt(file, line);
+            status = "Bookmark removed from line " + (line + 1);
+        } else {
+            String mnemonic = withMnemonic ? freeMnemonic() : "";
+            if (withMnemonic && mnemonic.isEmpty()) {
+                status = "Every bookmark mnemonic is in use";
+                return;
+            }
+            putBookmark(new Bookmark(file, line, mnemonic, existing.map(Bookmark::description).orElse("")));
+            status = "Bookmark " + (mnemonic.isEmpty() ? "" : mnemonic + " ") + "added at line " + (line + 1);
+        }
+        persistBookmarks();
+    }
+
+    public synchronized void removeBookmark(Path file, int line) {
+        removeBookmarkAt(file, line);
+        persistBookmarks();
+        status = "Bookmark removed";
+    }
+
+    public synchronized void describeBookmark(Path file, int line, String description) {
+        Optional<Bookmark> existing = bookmarkAt(file, line);
+        if (existing.isPresent()) {
+            putBookmark(new Bookmark(file, line, existing.get().mnemonic(), description));
+            persistBookmarks();
+            status = "Bookmark description saved";
+        }
+    }
+
+    private void shiftBookmarks(Path file, LineShift shift) {
+        NavigableMap<Integer, Bookmark> source = bookmarks.get(file);
+        if (source == null) {
+            return;
+        }
+        NavigableMap<Integer, Bookmark> moved = BookmarkStore.shifted(source, shift);
+        if (moved.equals(source)) {
+            return;
+        }
+        if (moved.isEmpty()) {
+            bookmarks.remove(file);
+        } else {
+            bookmarks.put(file, moved);
+        }
+        persistBookmarks();
+    }
+
+    private void putBookmark(Bookmark bookmark) {
+        bookmarks.computeIfAbsent(bookmark.file(), ignored -> new TreeMap<>()).put(bookmark.line(), bookmark);
+    }
+
+    private void replaceBookmarks(Path file, NavigableMap<Integer, Bookmark> replacement) {
+        if (bookmarks.getOrDefault(file, new TreeMap<>()).equals(replacement)) {
+            return;
+        }
+        if (replacement.isEmpty()) {
+            bookmarks.remove(file);
+        } else {
+            bookmarks.put(file, new TreeMap<>(replacement));
+        }
+        persistBookmarks();
+    }
+
+    private void removeBookmarkAt(Path file, int line) {
+        NavigableMap<Integer, Bookmark> source = bookmarks.get(file);
+        if (source != null) {
+            source.remove(line);
+            if (source.isEmpty()) {
+                bookmarks.remove(file);
+            }
+        }
+    }
+
+    private String freeMnemonic() {
+        Set<String> used = allBookmarks().stream().map(Bookmark::mnemonic).collect(Collectors.toSet());
+        return Bookmark.MNEMONICS.chars().mapToObj(code -> String.valueOf((char) code))
+                .filter(mnemonic -> !used.contains(mnemonic)).findFirst().orElse("");
+    }
+
+    private List<Bookmark> allBookmarks() {
+        return bookmarks.values().stream().flatMap(source -> source.values().stream()).toList();
+    }
+
+    private void persistBookmarks() {
+        if (bookmarkStore == null) {
+            return;
+        }
+        try {
+            bookmarkStore.save(project, allBookmarks());
+        } catch (IOException failure) {
+            status = "Cannot persist bookmarks: " + failure.getMessage();
+        }
     }
 
     private void syncBreakpoints(Path file) {
@@ -1904,10 +2033,20 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
             @Override public void restore(Map<Integer, DebugCapability.SourceBreakpoint> snapshot) {
                 synchronized (BuiltinEditor.this) { replaceBreakpoints(file, snapshot); }
             }
+            @Override public NavigableMap<Integer, Bookmark> bookmarkSnapshot() {
+                synchronized (BuiltinEditor.this) {
+                    NavigableMap<Integer, Bookmark> source = bookmarks.get(file);
+                    return source == null ? new TreeMap<>() : new TreeMap<>(source);
+                }
+            }
+            @Override public void restoreBookmarks(NavigableMap<Integer, Bookmark> snapshot) {
+                synchronized (BuiltinEditor.this) { replaceBookmarks(file, snapshot); }
+            }
             @Override public void edited(String before, String after) {
                 synchronized (BuiltinEditor.this) {
                     LineShift shift = LineShift.between(before, after);
                     shiftBreakpoints(file, shift);
+                    shiftBookmarks(file, shift);
                     navigationHistory.shift(file, line -> {
                         int moved = shift.map(line);
                         return moved >= 0 ? moved : shift.prefix();
@@ -1990,6 +2129,11 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
                 }
                 for (Path source : List.copyOf(breakpoints.keySet())) {
                     syncBreakpoints(source);
+                }
+            }
+            if (bookmarkStore != null) {
+                for (Bookmark bookmark : bookmarkStore.load(project)) {
+                    putBookmark(bookmark);
                 }
             }
             syncExceptionBreakpoints(null);

@@ -142,3 +142,6 @@ maven.refresh,,,vintelli-only,Refreshes the Maven project tree; no IntelliJ chor
 editor_extendSelection,Ctrl+W,Ctrl+W,same,"Extend Selection selects the next range outward: the language server's enclosing ranges, or the word, brackets, line and document without one; Ctrl+W is Close Tab in the vim profile, which keeps it"
 editor_shrinkSelection,Ctrl+Shift+W,Ctrl+Shift+W,same,"Shrink Selection restores the selection the last Extend Selection step replaced; Ctrl+Shift+W needs a Kitty-capable terminal, the palette entry Shrink Selection runs it everywhere"
 navigation_callHierarchy,Ctrl+Alt+H,Ctrl+Alt+H,same,"Call Hierarchy with the IntelliJ chord, which needs the Kitty keyboard protocol; tmux and ghostty may intercept it, and the Navigate menu and the palette reach it (docs/keymap.md)"
+editor_toggleBookmark,F11,F11,same,"Toggles a bookmark on the caret line; the gutter marks it and the Bookmarks popup lists it (docs/keymap.md)"
+editor_toggleBookmarkWithMnemonic,,Ctrl+F11,different,"Toggles a bookmark with a mnemonic; IntelliJ binds it to Ctrl+F11, which is Focus Editor here (#363), so it runs from the palette only (docs/keymap.md)"
+navigation_showBookmarks,Shift+F11,Shift+F11,same,"Opens the Bookmarks popup with the IntelliJ chord; Enter opens, Delete removes and F2 edits the description (docs/keymap.md)"

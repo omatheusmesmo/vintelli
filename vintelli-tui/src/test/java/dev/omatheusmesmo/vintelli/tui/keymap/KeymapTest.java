@@ -224,7 +224,8 @@ class KeymapTest {
                 "ActivateProjectToolWindow", "ActivateRunToolWindow", "ActivateTerminalToolWindow",
                 "ActivateProblemsToolWindow", "ActivateAcpAgentsToolWindow",
                 "vcs_showDiff", "diff_nextHunk", "diff_previousHunk", "diff_toggleUnified",
-                "editor_extendSelection", "editor_shrinkSelection");
+                "editor_extendSelection", "editor_shrinkSelection",
+                "editor_toggleBookmark", "editor_toggleBookmarkWithMnemonic", "navigation_showBookmarks");
         assertEquals(expected, ids);
         assertEquals("(IntelliJ: Double Shift, not sent by terminals)", IntellijReference.helpText(SEARCH_EVERYWHERE));
         assertEquals("", IntellijReference.paletteHint(keymap, SEARCH_EVERYWHERE),

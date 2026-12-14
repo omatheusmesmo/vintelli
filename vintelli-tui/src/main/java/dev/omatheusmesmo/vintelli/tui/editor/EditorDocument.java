@@ -21,6 +21,8 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -29,10 +31,10 @@ import java.util.stream.Stream;
 public final class EditorDocument {
     private static final int HISTORY_LIMIT = 200;
     private record Revision(String text, int row, int column, List<Diagnostic> diagnostics,
-            Map<Integer, DebugCapability.SourceBreakpoint> breakpoints) {}
+            Map<Integer, DebugCapability.SourceBreakpoint> breakpoints, NavigableMap<Integer, Bookmark> bookmarks) {}
 
     /**
-     * Breakpoints of this document's file, kept with the undo history: every edit shifts them,
+     * Breakpoints and bookmarks of this document's file, kept with the undo history: every edit shifts them,
      * and each revision restores the set it was recorded with.
      */
     interface Breakpoints {
@@ -45,6 +47,9 @@ public final class EditorDocument {
         Map<Integer, DebugCapability.SourceBreakpoint> snapshot();
         void restore(Map<Integer, DebugCapability.SourceBreakpoint> snapshot);
         void edited(String before, String after);
+
+        default NavigableMap<Integer, Bookmark> bookmarkSnapshot() { return new TreeMap<>(); }
+        default void restoreBookmarks(NavigableMap<Integer, Bookmark> snapshot) { }
     }
 
     private final Path file;
@@ -176,11 +181,14 @@ public final class EditorDocument {
         position(revision.row(), revision.column());
         diagnostics(revision.diagnostics());
         breakpoints.restore(revision.breakpoints());
+        breakpoints.restoreBookmarks(revision.bookmarks());
         if (folded) { foldImports(); }
         return true;
     }
 
-    private Revision revision() { return new Revision(text(), row(), column(), diagnostics, breakpoints.snapshot()); }
+    private Revision revision() {
+        return new Revision(text(), row(), column(), diagnostics, breakpoints.snapshot(), breakpoints.bookmarkSnapshot());
+    }
 
     void position(int row, int column) {
         expansion.clear();

@@ -47,6 +47,9 @@ Key actions in the `intellij` profile:
 | `editor_quickDocumentation` | `Ctrl+Q` | `Ctrl+Q` |
 | `editor_generate` | `Alt+Insert` (the command palette, `Ctrl+P`, is the fallback) | `Alt+Insert` |
 | `focusEditor` | `Ctrl+F11` | `Ctrl+Shift+F12` |
+| `editor_toggleBookmark` | `F11` | `F11` |
+| `editor_toggleBookmarkWithMnemonic` | Palette only (`Ctrl+F11` is Focus Editor here) | `Ctrl+F11` |
+| `navigation_showBookmarks` | `Shift+F11` | `Shift+F11` |
 
 The command palette lists every action that is available now, with its active
 chord and, when the IntelliJ chord differs and a terminal can send it, that chord
@@ -695,6 +698,27 @@ previous one, as IntelliJ does, and `F7` does not step into. `F8`, `F9` and
 `Shift+F8` still step there. Any other focus, including a diff tab that is
 open but not focused, sends `F7` to Step Into.
 
+## Bookmarks
+
+`Toggle Bookmark` (`F11`) marks the caret line, and `Show Bookmarks` (`Shift+F11`)
+opens the list of every bookmark in the project:
+
+- The gutter shows a bookmark as `★` (`*` in ASCII) in the marker column, or as
+  its mnemonic when it has one. A breakpoint or a problem on the same row keeps
+  that column.
+- `Toggle Bookmark with Mnemonic` is in the palette only. It gives the bookmark
+  the first free digit or capital letter, and it removes a bookmark that already
+  has one. `Ctrl+F11` stays Focus Editor (#363), and numbered jumps (`Ctrl+<digit>`)
+  are left to the popup (#88).
+- The popup lists one row per bookmark: the mnemonic, the file and line, the
+  trimmed source line and the description. Typing filters the rows, Enter opens
+  the selected bookmark, Delete removes it, and `F2` edits its description (Enter
+  saves it, Escape cancels).
+- Bookmarks are saved per project beside the breakpoints and survive a restart.
+  A bookmark follows the lines of its file as they are edited, and it is removed
+  with its line. Undo and redo restore the bookmarks of the revision they return
+  to, as breakpoints do.
+
 ## IntelliJ comparison table
 
 The file `vintelli-tui/src/main/resources/dev/omatheusmesmo/vintelli/tui/keymap/intellij-keymap.csv`
@@ -880,6 +904,9 @@ adding it to that test on purpose.
 | editor_extendSelection | Ctrl+W | Ctrl+W | same | Extend Selection selects the next range outward: the language server's enclosing ranges, or the word, brackets, line and document without one; Ctrl+W is Close Tab in the vim profile, which keeps it |
 | editor_shrinkSelection | Ctrl+Shift+W | Ctrl+Shift+W | same | Shrink Selection restores the selection the last Extend Selection step replaced; Ctrl+Shift+W needs a Kitty-capable terminal, the palette entry Shrink Selection runs it everywhere |
 | navigation_callHierarchy | Ctrl+Alt+H | Ctrl+Alt+H | same | Call Hierarchy with the IntelliJ chord, which needs the Kitty keyboard protocol; tmux and ghostty may intercept it, and the Navigate menu and the palette reach it (docs/keymap.md) |
+| editor_toggleBookmark | F11 | F11 | same | Toggles a bookmark on the caret line; the gutter marks it and the Bookmarks popup lists it (docs/keymap.md) |
+| editor_toggleBookmarkWithMnemonic | - | Ctrl+F11 | different | Toggles a bookmark with a mnemonic; IntelliJ binds it to Ctrl+F11, which is Focus Editor here (#363), so it runs from the palette only (docs/keymap.md) |
+| navigation_showBookmarks | Shift+F11 | Shift+F11 | same | Opens the Bookmarks popup with the IntelliJ chord; Enter opens, Delete removes and F2 edits the description (docs/keymap.md) |
 
 ### Palette and help layout
 

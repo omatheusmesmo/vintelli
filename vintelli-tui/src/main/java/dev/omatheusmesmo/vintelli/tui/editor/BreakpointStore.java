@@ -169,7 +169,7 @@ final class BreakpointStore {
     }
 
     /** Canonicalizes an absolute source before checking project containment, including missing files. */
-    private static Path safeAbsolutePath(Path project, Path source) throws IOException {
+    static Path safeAbsolutePath(Path project, Path source) throws IOException {
         Path root = project.toRealPath();
         Path candidate = source.toAbsolutePath().normalize();
         if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
