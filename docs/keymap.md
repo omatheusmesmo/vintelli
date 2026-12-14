@@ -362,7 +362,10 @@ Decisions behind the table:
   `Ctrl+Y` and `Ctrl+O` as their fallback chords: in the default `auto` mode
   they answer to their IntelliJ chords `Ctrl+Shift+Z` and `Ctrl+Shift+N` in a
   Kitty-capable terminal, and the fallbacks keep both reachable everywhere
-  else. The theme switch has no IntelliJ action.
+  else. The theme switch has no IntelliJ action. While the ACP Agents window
+  has focus, `Ctrl+O` lists the selected agent's earlier sessions instead, as
+  that window keeps its own `Ctrl+W` (docs/acp-agents.md). Go to File then runs
+  from the editor or the project pane only.
 - **`Alt+F` stays** for Find in Files as the fallback: IntelliJ's
   `Ctrl+Shift+F` is bound too, and reaches the shell in a Kitty-capable
   terminal only.

@@ -25,6 +25,7 @@ import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.PermissionOption;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.PermissionRequest;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.ToolCall;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.Update;
+import dev.omatheusmesmo.vintelli.api.acp.UnsupportedAcpSessionException;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcons;
 import dev.omatheusmesmo.vintelli.tui.icons.IconMode;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyActions;
@@ -70,6 +71,8 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private static final String ACP_COMMAND_COMPLETE = "acp.chat.command-complete";
     private static final String ACP_COMMAND_DISMISS = "acp.chat.command-dismiss";
     private static final String ACP_MODE_CYCLE = "acp.chat.mode-cycle";
+    private static final String ACP_HISTORY = KeyActions.ACP_CHAT_HISTORY;
+    private static final String ACP_HISTORY_OPEN = "acp.chat.history-open";
 
     private final Provider<ShellThemes> themes;
     private final AcpChatPort chat;
@@ -80,8 +83,11 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private final List<TabHit> renderedTabs = new ArrayList<>();
     private final List<AgentHit> renderedAgents = new ArrayList<>();
     private final List<ThoughtHit> renderedThoughts = new ArrayList<>();
+    private final List<SessionHit> renderedSessions = new ArrayList<>();
     private List<AcpChatPort.Agent> agentChoices = List.of();
     private boolean agentPickerOpen;
+    private AcpSessionHistory history;
+    private int historyRow = -1;
     private int selectedAgent;
     private Rect lastArea = Rect.ZERO;
     private int activeIndex = -1;
@@ -139,12 +145,17 @@ public final class AcpAgentsToolWindow implements ToolWindow {
 
     @Override
     public String actionForKey(KeyEvent event) {
+        if (history != null) {
+            if (Keys.is(event, KeyCode.ENTER)) return ACP_HISTORY_OPEN;
+            if (Keys.is(event, KeyCode.ESCAPE)) return ACP_CLOSE;
+        }
         if (agentPickerOpen) {
             if (Keys.is(event, KeyCode.ENTER)) return ACP_NEW;
             if (Keys.is(event, KeyCode.ESCAPE)) return ACP_CLOSE;
         }
         if (event.hasCtrl() && event.isCharIgnoreCase('n')) return ACP_NEW;
         if (event.hasCtrl() && event.isCharIgnoreCase('w')) return ACP_CLOSE;
+        if (event.hasCtrl() && event.isCharIgnoreCase('o')) return ACP_HISTORY;
         ChatSession active = activeSession();
         if (event.hasCtrl() && event.isCharIgnoreCase('r') && active != null) {
             actionThought = active.latestThought();
@@ -179,6 +190,17 @@ public final class AcpAgentsToolWindow implements ToolWindow {
 
     @Override
     public boolean handleKey(KeyEvent event) {
+        if (history != null) {
+            if (Keys.is(event, KeyCode.UP)) {
+                history.moveSelection(-1);
+                return true;
+            }
+            if (Keys.is(event, KeyCode.DOWN)) {
+                history.moveSelection(1);
+                return true;
+            }
+            return false;
+        }
         if (agentPickerOpen) {
             if (Keys.is(event, KeyCode.UP)) {
                 selectedAgent = Math.max(0, selectedAgent - 1);
@@ -253,6 +275,15 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         if (!event.isClick() || !event.isLeftButton() || !inside(lastArea, event.x(), event.y())) return null;
         int y = event.y() - lastArea.y();
         int x = event.x() - lastArea.x();
+        if (history != null) {
+            for (SessionHit hit : renderedSessions) {
+                if (event.y() == hit.row()) {
+                    history.select(hit.index());
+                    return ACP_HISTORY_OPEN;
+                }
+            }
+            return null;
+        }
         if (agentPickerOpen) {
             for (AgentHit hit : renderedAgents) {
                 if (event.y() == hit.row()) {
@@ -260,6 +291,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                     return ACP_NEW;
                 }
             }
+            if (event.y() == historyRow) return ACP_HISTORY;
             return null;
         }
         if (y == TAB_ROW) {
@@ -297,7 +329,20 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             openSession();
             return true;
         }
+        if (ACP_HISTORY.equals(actionId)) {
+            openHistory();
+            return true;
+        }
+        if (ACP_HISTORY_OPEN.equals(actionId)) {
+            reopenSelectedSession();
+            return true;
+        }
         if (ACP_CLOSE.equals(actionId)) {
+            if (history != null) {
+                history = null;
+                notice = "";
+                return true;
+            }
             if (agentPickerOpen) {
                 agentPickerOpen = false;
                 notice = "";
@@ -370,6 +415,8 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         renderedTabs.clear();
         renderedAgents.clear();
         renderedThoughts.clear();
+        renderedSessions.clear();
+        historyRow = -1;
         permissionStartRow = -1;
         permissionChoiceByVisibleRow = List.of();
         promptRow = Math.max(TRANSCRIPT_TOP, area.height() - 1);
@@ -378,6 +425,10 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         frame.renderWidget(Paragraph.builder().text(Text.from(" ")).style(bodyStyle).build(), area);
         if (area.width() < 8 || area.height() < 3) return;
         renderTabs(frame, area, active);
+        if (history != null) {
+            renderSessionHistory(frame, area, history, active);
+            return;
+        }
         if (agentPickerOpen) {
             renderAgentPicker(frame, area);
             return;
@@ -447,6 +498,8 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                     + (agent.available() ? " (ready)" : " (unavailable)"));
             renderedAgents.add(new AgentHit(index, area.y() + TRANSCRIPT_TOP + lines.size() - 1));
         }
+        historyRow = area.y() + TRANSCRIPT_TOP + lines.size();
+        lines.add("  Earlier sessions [Ctrl+O]");
         AcpChatPort.Agent selected = agentChoices.get(selectedAgent);
         frame.renderWidget(Paragraph.builder().text(Text.from(String.join("\n", lines))).build(),
                 new Rect(area.x() + CONTENT_INSET, area.y() + TRANSCRIPT_TOP,
@@ -456,6 +509,38 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                         .overflow(Overflow.WRAP_WORD).build(),
                 new Rect(area.x() + CONTENT_INSET, detailsY, area.width() - 2 * CONTENT_INSET,
                         Math.max(0, area.bottom() - detailsY)));
+    }
+
+    private void renderSessionHistory(Frame frame, Rect area, AcpSessionHistory view, ShellThemes active) {
+        List<String> lines = new ArrayList<>();
+        lines.add("Earlier sessions: " + view.agentName() + " [Enter] Reopen [Esc] Back");
+        switch (view.state()) {
+            case LOADING -> lines.add("Loading earlier sessions…");
+            case UNAVAILABLE -> lines.add("Earlier sessions are unavailable: " + plainText(view.message()));
+            case FAILED -> lines.add("Could not list earlier sessions: " + plainText(view.message()));
+            case READY -> {
+                if (!view.notice().isBlank()) lines.add(plainText(view.notice()));
+                if (view.sessions().isEmpty()) {
+                    lines.add("This agent has no earlier sessions for this project.");
+                } else {
+                    appendSessionRows(lines, view, area);
+                }
+            }
+        }
+        Overflow overflow = view.state() == AcpSessionHistory.State.READY ? Overflow.CLIP : Overflow.WRAP_WORD;
+        frame.renderWidget(Paragraph.builder().text(Text.from(String.join("\n", lines))).overflow(overflow).build(),
+                new Rect(area.x() + CONTENT_INSET, area.y() + TRANSCRIPT_TOP,
+                        area.width() - 2 * CONTENT_INSET, Math.max(0, area.bottom() - area.y() - TRANSCRIPT_TOP)));
+    }
+
+    private void appendSessionRows(List<String> lines, AcpSessionHistory view, Rect area) {
+        int availableRows = Math.max(1, area.height() - 5);
+        int first = Math.max(0, view.selected() - availableRows + 1);
+        List<AcpChatPort.SessionSummary> sessionRows = view.sessions();
+        for (int index = first; index < Math.min(sessionRows.size(), first + availableRows); index++) {
+            lines.add((index == view.selected() ? "> " : "  ") + plainText(AcpSessionHistory.rowText(sessionRows.get(index))));
+            renderedSessions.add(new SessionHit(index, area.y() + TRANSCRIPT_TOP + lines.size() - 1));
+        }
     }
 
     private void renderTranscript(Frame frame, Rect area, ChatSession session, ShellThemes active) {
@@ -513,6 +598,11 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                 frame.renderWidget(Paragraph.builder().text(Text.from(status.text)).style(active.resolver("tool-window-title").toStyle()).build(),
                         new Rect(area.x() + CONTENT_INSET, top + used++, innerWidth, 1));
             }
+        }
+        if (session.opening && session.blocks.isEmpty() && used < height) {
+            frame.renderWidget(Paragraph.builder().text(Text.from("Opening session…"))
+                    .style(active.resolver("tool-window-title").toStyle()).build(),
+                    new Rect(area.x() + CONTENT_INSET, top + used, innerWidth, 1));
         }
         if (session.prompting && session.permission == null && used < height) {
             frame.renderWidget(Paragraph.builder().text(Text.from("Agent is responding… [Enter] cancel"))
@@ -758,22 +848,9 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         notice = "";
         worker.submit(() -> {
             try {
-                String id = chat.openSession(agent.id(), update -> uiWork.execute(() -> applyUpdate(session, update)),
-                        request -> waitForPermission(session, request));
-                boolean closeLateSession;
-                synchronized (session) {
-                    session.id = id;
-                    session.opening = false;
-                    closeLateSession = session.closed && !session.closeScheduled;
-                    if (closeLateSession) session.closeScheduled = true;
-                }
-                if (closeLateSession) {
-                    chat.close(id);
-                } else {
-                    uiWork.execute(() -> {
-                        if (!session.closed) session.addNotice("ACP session ready");
-                    });
-                }
+                finishOpening(session, chat.openSession(agent.id(),
+                        update -> uiWork.execute(() -> applyUpdate(session, update)),
+                        request -> waitForPermission(session, request)));
             } catch (RuntimeException failure) {
                 String message = detail(failure);
                 uiWork.execute(() -> {
@@ -782,6 +859,95 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                 });
             }
         });
+    }
+
+    private void finishOpening(ChatSession session, String id) {
+        boolean closeLateSession;
+        synchronized (session) {
+            session.id = id;
+            session.opening = false;
+            closeLateSession = session.closed && !session.closeScheduled;
+            if (closeLateSession) session.closeScheduled = true;
+        }
+        if (closeLateSession) {
+            chat.close(id);
+        } else {
+            uiWork.execute(() -> {
+                if (!session.closed) session.addNotice("ACP session ready");
+            });
+        }
+    }
+
+    private void openHistory() {
+        if (chat == null) {
+            notice = "No ACP agent service is available.";
+            return;
+        }
+        if (!agentPickerOpen) {
+            agentChoices = chat.agents();
+            if (agentChoices.isEmpty()) {
+                notice = "No ACP agent is available. Install a supported agent on the PATH and restart Vintelli (docs/acp-agents.md).";
+                return;
+            }
+            selectedAgent = 0;
+        }
+        agentPickerOpen = true;
+        notice = "";
+        AcpChatPort.Agent agent = agentChoices.get(selectedAgent);
+        AcpSessionHistory view = new AcpSessionHistory(agent.id(), plainText(agent.name()));
+        history = view;
+        if (!agent.available()) {
+            view.unavailable(agent.reason());
+            return;
+        }
+        worker.submit(() -> {
+            try {
+                List<AcpChatPort.SessionSummary> listed = chat.listSessions(agent.id());
+                uiWork.execute(() -> view.ready(listed));
+            } catch (UnsupportedAcpSessionException unsupported) {
+                String reason = detail(unsupported);
+                uiWork.execute(() -> view.unavailable(reason));
+            } catch (RuntimeException failure) {
+                String message = detail(failure);
+                uiWork.execute(() -> view.failed(message));
+            }
+        });
+    }
+
+    private void reopenSelectedSession() {
+        AcpSessionHistory view = history;
+        if (view == null || !view.canOpen()) return;
+        AcpChatPort.SessionSummary stored = view.selectedSession();
+        String agentId = view.agentId();
+        ChatSession session = new ChatSession("opening-" + UUID.randomUUID(), AcpSessionHistory.tabTitle(stored));
+        sessions.add(session);
+        activeIndex = sessions.size() - 1;
+        history = null;
+        agentPickerOpen = false;
+        input = "";
+        notice = "";
+        worker.submit(() -> {
+            try {
+                finishOpening(session, chat.loadSession(agentId, stored.remoteId(),
+                        update -> uiWork.execute(() -> applyUpdate(session, update)),
+                        request -> waitForPermission(session, request)));
+            } catch (RuntimeException failure) {
+                String message = detail(failure);
+                uiWork.execute(() -> abandonReopen(session, view, "Could not reopen ACP session: " + message));
+            }
+        });
+    }
+
+    private void abandonReopen(ChatSession session, AcpSessionHistory view, String message) {
+        session.opening = false;
+        int removed = sessions.indexOf(session);
+        if (removed >= 0) {
+            sessions.remove(removed);
+            activeIndex = sessions.isEmpty() ? -1 : Math.min(activeIndex, sessions.size() - 1);
+        }
+        history = view;
+        agentPickerOpen = true;
+        view.openFailed(message);
     }
 
     private PermissionChoice waitForPermission(ChatSession session, PermissionRequest request) {
@@ -1134,5 +1300,6 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private record PendingPermission(PermissionRequest request, CompletableFuture<PermissionChoice> answer) { }
     private record TabHit(int index, int start, int end) { }
     private record AgentHit(int index, int row) { }
+    private record SessionHit(int index, int row) { }
     private record ThoughtHit(int row, ThoughtBlock block) { }
 }

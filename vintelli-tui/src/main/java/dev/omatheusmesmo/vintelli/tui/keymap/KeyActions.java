@@ -131,6 +131,7 @@ public final class KeyActions {
     public static final String ACP_CHAT_PERMISSION = "acp.chat.permission";
     public static final String ACP_CHAT_CLOSE = "acp.chat.close";
     public static final String ACP_CHAT_SELECT_TAB = "acp.chat.select-tab";
+    public static final String ACP_CHAT_HISTORY = "acp.chat.history";
     public static final String PROBLEMS_NAVIGATE = "problems.navigate";
     public static final String PROBLEMS_REFRESH = "problems.refresh";
     public static final String PROBLEMS_SELECT_NEXT = "problems.select-next";
