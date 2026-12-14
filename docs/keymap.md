@@ -670,6 +670,7 @@ session is suspended at a location (the Run window shows the session stopped):
 | `Shift+F8` | `debug.step-out` | no action |
 | `F9` | `debug.resume` | `project_new_directory` in the project pane |
 | `Shift+F9` | `run.debug`, starts Debug for the selected run configuration | the same |
+| `Alt+F9` | `debug.run-to-cursor`, resumes until the caret line | no action |
 
 The rule is a key context (`KeyContext`), not a second keymap: `F7` and `F9`
 stay bound to both actions, and `Keymap.matches(event, action, context)` lets
@@ -682,7 +683,7 @@ usual actions.
 
 The chords work wherever the focus is. The exception is a window that claims
 the keyboard for text (the terminal and an open ACP chat): it keeps `F7`,
-`F8`, `F9` and their Shift variants, and so do open popups and overlays. The
+`F8`, `F9`, `Alt+F9` and their Shift variants, and so do open popups and overlays. The
 list windows (Debug, Structure, Maven) do not claim them.
 
 One more exception is the focused diff tab (see [Diff viewer](#diff-viewer)):
@@ -855,6 +856,7 @@ adding it to that test on purpose.
 | debug.step-over | F8 | F8 | same | Step Over; answers only while a debug session is suspended, otherwise F8 keeps its action |
 | debug.step-into | F7 | F7 | same | Step Into; answers only while a debug session is suspended, except in a focused diff tab where F7 is Next Difference; otherwise F7 is New File in the project pane |
 | debug.step-out | Shift+F8 | Shift+F8 | same | Step Out; answers only while a debug session is suspended |
+| debug.run-to-cursor | Alt+F9 | Alt+F9 | same | Run to Cursor; answers only while a debug session is suspended; a line the adapter rejects is reported and the session stays suspended |
 | terminal.execute | - | - | vintelli-only | Runs the typed command in the terminal window; IntelliJ has no chord for it |
 | problems.navigate | - | - | vintelli-only | Opens the selected problem; no IntelliJ chord confirmed on the reference page for the Problems window |
 | problems.refresh | - | - | vintelli-only | Refreshes the problems; no IntelliJ chord confirmed on the reference page for the Problems window |

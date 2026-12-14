@@ -30,6 +30,7 @@ import dev.omatheusmesmo.vintelli.api.capability.DebugCapability.DebugSessionSna
 import dev.omatheusmesmo.vintelli.api.capability.EditorBridge;
 import dev.omatheusmesmo.vintelli.api.capability.RunCapability;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyActions;
+import dev.omatheusmesmo.vintelli.tui.menu.MenuEntry;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcons;
 import dev.omatheusmesmo.vintelli.tui.icons.IconMode;
 import dev.tamboui.layout.Rect;
@@ -363,6 +364,19 @@ public final class RunToolWindow implements ToolWindow {
     }
 
     @Override
+    public List<MenuEntry> menuEntries() {
+        return List.of(new MenuEntry("Run", KeyActions.DEBUG_RUN_TO_CURSOR, "Run to Cursor", runToCursorUnavailableReason()));
+    }
+
+    private String runToCursorUnavailableReason() {
+        DebugSession session = debugSession;
+        if (session == null) {
+            return "No debug session is active";
+        }
+        return session.snapshot().state() == DebugCapability.State.STOPPED ? "" : "The debug session is not suspended";
+    }
+
+    @Override
     public boolean handleKey(KeyEvent event) {
         return false;
     }
@@ -378,6 +392,10 @@ public final class RunToolWindow implements ToolWindow {
                 || KeyActions.DEBUG_STEP_OVER.equals(actionId) || KeyActions.DEBUG_STEP_INTO.equals(actionId)
                 || KeyActions.DEBUG_STEP_OUT.equals(actionId)) {
             requestDebugAction(actionId);
+            return true;
+        }
+        if (KeyActions.DEBUG_RUN_TO_CURSOR.equals(actionId)) {
+            requestRunToCursor();
             return true;
         }
         if (KeyActions.RUN_DEBUG.equals(actionId)) {
@@ -1169,6 +1187,57 @@ public final class RunToolWindow implements ToolWindow {
                 }
             });
         });
+    }
+
+    private void requestRunToCursor() {
+        DebugSession session = debugSession;
+        if (session == null) {
+            status = "No debug session is active";
+            return;
+        }
+        if (session.snapshot().state() != DebugCapability.State.STOPPED) {
+            status = "Run to cursor unavailable: the session is not stopped";
+            return;
+        }
+        Optional<EditorBridge.Opened> caret = caretLocation();
+        if (caret.isEmpty()) {
+            status = "Run to cursor needs an open editor file";
+            return;
+        }
+        if (!debugActionPending.compareAndSet(false, true)) {
+            status = "A debugger action is already in progress";
+            return;
+        }
+        status = "Run to cursor";
+        String file = caret.get().file().toString();
+        int line = caret.get().line() + 1;
+        Thread.ofVirtual().name("vintelli-debug-action").start(() -> {
+            CapabilityResult<Boolean> result = invokeRunToCursor(session, file, line);
+            uiWork.execute(() -> {
+                debugActionPending.set(false);
+                if (debugSession != session) return;
+                if (result instanceof CapabilityResult.Failed<Boolean> failed) {
+                    status = "Run to cursor failed: " + failed.failure().reason();
+                } else {
+                    status = "Run to cursor requested";
+                    clearExecutionMarker();
+                }
+            });
+        });
+    }
+
+    private Optional<EditorBridge.Opened> caretLocation() {
+        CapabilitySelection<EditorBridge> editor = capabilities == null ? null : capabilities.editorBridge();
+        return editor instanceof CapabilitySelection.Selected<EditorBridge> selected
+                ? selected.provider().caretLocation() : Optional.empty();
+    }
+
+    private static CapabilityResult<Boolean> invokeRunToCursor(DebugSession session, String file, int line) {
+        try {
+            return session.runToCursor(file, line);
+        } catch (RuntimeException failure) {
+            return CapabilityResult.failed(new CapabilityFailure(message(failure), ""));
+        }
     }
 
     private static CapabilityResult<Boolean> invokeDebugAction(DebugSession session,

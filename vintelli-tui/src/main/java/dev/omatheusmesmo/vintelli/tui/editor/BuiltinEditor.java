@@ -768,6 +768,11 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         return Optional.ofNullable(document()).map(EditorDocument::file);
     }
 
+    @Override public synchronized Optional<EditorBridge.Opened> caretLocation() {
+        ensureSession();
+        return Optional.ofNullable(document()).map(document -> new EditorBridge.Opened(document.file(), document.row()));
+    }
+
     @Override public synchronized Map<Path, List<DebugCapability.SourceBreakpoint>> sourceBreakpoints() {
         ensureSession();
         return breakpointSnapshotContents();

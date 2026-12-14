@@ -197,6 +197,7 @@ class KeymapTest {
                 "debug.pause", "debug.resume", "debug.step-into", "debug.step-out", "debug.step-over", "debug.set-value",
                 "debug.exception-uncaught", "debug.exception-caught",
                 "debug.view-breakpoints", "debug.remove-all-breakpoints",
+                "debug.run-to-cursor",
                 "terminal.execute",
                 "problems.navigate", "problems.refresh", "problems.select-next", "problems.select-previous",
                 "problems.filter-all", "problems.filter-errors", "problems.filter-warnings",
@@ -931,6 +932,18 @@ class KeymapTest {
         assertEquals(Set.of(KeyActions.RUN_DEBUG), answeringActions(keymap, shiftF9),
                 "Shift+F9 answers only Debug, not New Directory nor Resume");
         assertTrue(keymap.matches(shiftF9, KeyActions.RUN_DEBUG, new KeyContext(true)));
+    }
+
+    @Test
+    void altF9RunsToCursorOnlyWhileASessionIsSuspended() {
+        Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, WINDOWS);
+        KeyEvent altF9 = KeyEvent.ofKey(KeyCode.F9, KeyModifiers.ALT);
+
+        assertEquals(Set.of(KeyActions.DEBUG_RUN_TO_CURSOR), answeringActions(keymap, altF9),
+                "Alt+F9 answers only Run to Cursor, never Resume");
+        assertTrue(keymap.matches(altF9, KeyActions.DEBUG_RUN_TO_CURSOR, new KeyContext(true)));
+        assertFalse(keymap.matches(altF9, KeyActions.DEBUG_RUN_TO_CURSOR, KeyContext.NONE),
+                "Alt+F9 stays silent without a suspended session");
     }
 
     @Test

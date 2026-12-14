@@ -356,6 +356,73 @@ class JavaDebugCapabilityTest {
     }
 
     @Test
+    void runToCursorResumesWithATemporaryLineThatTheNextStopRemovesAndKeepsUserBreakpoints() throws Exception {
+        try (DapTwin twin = new DapTwin(DapTwin.Mode.NORMAL)) {
+            JavaDebugCapability capability = enabled(twin.port(), new FakeRun());
+            DebugCapability.DebugSession session = ok(capability.attach(
+                    new DebugCapability.AttachRequest(5005, "run to cursor"), ignored -> { }));
+            awaitState(session, DebugCapability.State.STOPPED);
+            ok(capability.setBreakpoints("/project/Main.java",
+                    List.of(new DebugCapability.SourceBreakpoint("/project/Main.java", 9))));
+
+            assertTrue(ok(session.runToCursor("/project/Main.java", 15)));
+            assertEquals(List.of(9, 15), twin.breakpointLines(), "the temporary line is sent after the user breakpoints");
+            assertEquals("resume", twin.executionActions().getLast());
+
+            List<DebugCapability.SourceBreakpoint> applied = ok(capability.setBreakpoints("/project/Main.java",
+                    List.of(new DebugCapability.SourceBreakpoint("/project/Main.java", 9),
+                            new DebugCapability.SourceBreakpoint("/project/Main.java", 11))));
+            assertEquals(List.of(9, 11), applied.stream().map(DebugCapability.SourceBreakpoint::line).toList(),
+                    "the temporary line never appears in the reported user set");
+            assertEquals(List.of(9, 11, 15), twin.breakpointLines(),
+                    "an edit while the temporary line is pending keeps it on the adapter");
+
+            twin.connection().stopAgain();
+            awaitState(session, DebugCapability.State.STOPPED);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (!List.of(9, 11).equals(twin.breakpointLines()) && System.nanoTime() < deadline) Thread.sleep(10);
+            assertEquals(List.of(9, 11), twin.breakpointLines(), "the next stop removes the temporary line");
+            session.disconnect();
+        }
+    }
+
+    @Test
+    void aRejectedRunToCursorLineReportsTheReasonAndLeavesTheSessionSuspended() throws Exception {
+        try (DapTwin twin = new DapTwin(DapTwin.Mode.REJECT_BREAKPOINT)) {
+            JavaDebugCapability capability = enabled(twin.port(), new FakeRun());
+            DebugCapability.DebugSession session = ok(capability.attach(
+                    new DebugCapability.AttachRequest(5005, "rejected cursor"), ignored -> { }));
+            awaitState(session, DebugCapability.State.STOPPED);
+
+            CapabilityFailure failure = session.runToCursor("/project/Main.java", 4).failureOf().orElseThrow();
+
+            assertTrue(failure.reason().contains("Source line is not executable"), failure.reason());
+            assertEquals(DebugCapability.State.STOPPED, session.snapshot().state());
+            assertFalse(twin.executionActions().contains("resume"), "a rejected line must not resume the debuggee");
+            assertEquals(List.of(), twin.breakpointLines(), "the rejected temporary line is taken off the adapter");
+            session.disconnect();
+        }
+    }
+
+    @Test
+    void runToCursorStillArmsTheLineWhenItsOnlyUserBreakpointIsUnsupportedByTheAdapter() throws Exception {
+        try (DapTwin twin = new DapTwin(DapTwin.Mode.UNSUPPORTED_CONDITIONS)) {
+            JavaDebugCapability capability = enabled(twin.port(), new FakeRun());
+            DebugCapability.DebugSession session = ok(capability.attach(
+                    new DebugCapability.AttachRequest(5005, "unsupported condition at cursor"), ignored -> { }));
+            awaitState(session, DebugCapability.State.STOPPED);
+            ok(capability.setBreakpoints("/project/Main.java", List.of(conditional(9, "answer > 1"))));
+
+            assertTrue(ok(session.runToCursor("/project/Main.java", 9)));
+
+            assertEquals(List.of(9), twin.breakpointLines(),
+                    "the cursor line reaches the adapter because the conditioned breakpoint there is never sent");
+            assertEquals("resume", twin.executionActions().getLast());
+            session.disconnect();
+        }
+    }
+
+    @Test
     void rejectsAnAggregateBreakpointWhenAnyLiveSessionRejectsIt() throws Exception {
         try (DapTwin twin = new DapTwin(DapTwin.Mode.REJECT_SECOND_SESSION)) {
             JavaDebugCapability capability = enabled(twin.port(), new FakeRun());

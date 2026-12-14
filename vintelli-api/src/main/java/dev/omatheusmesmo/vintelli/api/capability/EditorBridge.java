@@ -43,6 +43,13 @@ public interface EditorBridge extends ProviderDescriptor {
      */
     Optional<Path> currentFile();
 
+    /**
+     * @return the file and the zero based line of the caret, empty when the editor cannot tell
+     */
+    default Optional<Opened> caretLocation() {
+        return Optional.empty();
+    }
+
     /** Updates the transient stopped-frame marker; null clears it. */
     default void updateExecutionLocation(DebugCapability.DebugFrame frame) { }
 
