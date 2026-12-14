@@ -116,6 +116,7 @@ public final class KeyActions {
     public static final String DEBUG_EXCEPTION_CAUGHT = "debug.exception-caught";
     public static final String DEBUG_VIEW_BREAKPOINTS = "debug.view-breakpoints";
     public static final String DEBUG_REMOVE_ALL_BREAKPOINTS = "debug.remove-all-breakpoints";
+    public static final String DEBUG_RUN_TO_CURSOR = "debug.run-to-cursor";
     public static final String RUN_REFRESH = "run.refresh";
     public static final String RUN_CHOOSE_CONFIGURATION = "run.choose-configuration";
     public static final String RUN_SELECT_NEXT = "run.select-next";
@@ -156,11 +157,11 @@ public final class KeyActions {
 
     /** Stepping actions that act only while a debug session is suspended, see {@link KeyContext}. */
     public static final Set<String> DEBUG_SESSION_ACTIONS = Set.of(DEBUG_RESUME, DEBUG_STEP_OVER, DEBUG_STEP_INTO,
-            DEBUG_STEP_OUT);
+            DEBUG_STEP_OUT, DEBUG_RUN_TO_CURSOR);
 
     /** Actions on the debugger chords, which a window that claims the keyboard keeps for itself. */
     public static final Set<String> DEBUGGER_KEY_ACTIONS = Set.of(DEBUG_RESUME, DEBUG_STEP_OVER, DEBUG_STEP_INTO,
-            DEBUG_STEP_OUT, RUN_DEBUG);
+            DEBUG_STEP_OUT, RUN_DEBUG, DEBUG_RUN_TO_CURSOR);
 
     public static List<KeyAction> shellActions() {
         return List.of(new KeyAction(MENU, "Open Menu"),
@@ -227,6 +228,7 @@ public final class KeyActions {
                 new KeyAction(DEBUG_STEP_OVER, "Step Over"),
                 new KeyAction(DEBUG_STEP_INTO, "Step Into"),
                 new KeyAction(DEBUG_STEP_OUT, "Step Out"),
+                new KeyAction(DEBUG_RUN_TO_CURSOR, "Run to Cursor"),
                 new KeyAction(DEBUG_SET_VALUE, "Set Value of Selected Variable"),
                 new KeyAction(DEBUG_EXCEPTION_UNCAUGHT, "Break on Uncaught Exceptions"),
                 new KeyAction(DEBUG_EXCEPTION_CAUGHT, "Break on Caught Exceptions"),

@@ -529,6 +529,7 @@ public final class JavaDebugCapability implements DebugCapability {
         private long stopGeneration;
         private PendingExecution pendingExecution;
         private CompletableFuture<Void> stopPublication = CompletableFuture.completedFuture(null);
+        private final AtomicReference<DebugCapability.SourceBreakpoint> temporaryBreakpoint = new AtomicReference<>();
 
         private DapSession(String label, boolean ownsRun, Consumer<String> outputLines) {
             this.label = label;
@@ -720,6 +721,7 @@ public final class JavaDebugCapability implements DebugCapability {
                 generation = ++stopGeneration;
                 stopPublication = published;
             }
+            clearTemporaryBreakpointAtStop();
             CompletableFuture<ExceptionStop> exception = "exception".equals(reason)
                     ? exceptionDetails(event, threadId) : CompletableFuture.completedFuture(null);
             topFrame(threadId).thenCombine(exception, StopDetails::new).whenComplete((details, failure) -> {
@@ -1079,6 +1081,7 @@ public final class JavaDebugCapability implements DebugCapability {
                     return;
                 }
                 terminal = true;
+                temporaryBreakpoint.set(null);
                 ++stopGeneration;
                 if (pendingExecution != null) pendingExecution.transition().completeExceptionally(
                         new IOException("The debug session ended before the requested execution event"));
@@ -1317,8 +1320,8 @@ public final class JavaDebugCapability implements DebugCapability {
             }
             List<DebugCapability.SourceBreakpoint> sendable = requested.stream()
                     .filter(point -> unsupportedFeature(point).isEmpty()).toList();
-            Iterator<DebugCapability.SourceBreakpoint> reported = sendSourceBreakpoints(protocol, sourcePath, sendable)
-                    .iterator();
+            Iterator<DebugCapability.SourceBreakpoint> reported = sendSourceBreakpoints(protocol, sourcePath,
+                    withTemporary(sourcePath, sendable)).iterator();
             List<DebugCapability.SourceBreakpoint> outcomes = new ArrayList<>(requested.size());
             for (DebugCapability.SourceBreakpoint point : requested) {
                 Optional<String> unsupported = unsupportedFeature(point);
@@ -1327,6 +1330,90 @@ public final class JavaDebugCapability implements DebugCapability {
                                 sourcePath));
             }
             return CapabilityResult.ok(List.copyOf(outcomes));
+        }
+
+        @Override
+        public CapabilityResult<Boolean> runToCursor(String sourcePath, int line) {
+            if (sourcePath == null || sourcePath.isBlank() || line < 1) {
+                return CapabilityResult.failed(new CapabilityFailure("Run to cursor needs a source line", ""));
+            }
+            CapabilityResult<Boolean> armed = armTemporaryBreakpoint(sourcePath, line);
+            if (armed instanceof CapabilityResult.Failed<Boolean>) {
+                return armed;
+            }
+            CapabilityResult<Boolean> resumed = requestExecution(SteppingAction.RESUME);
+            if (resumed instanceof CapabilityResult.Failed<Boolean>) {
+                disarmTemporaryBreakpoint(sourcePath);
+            }
+            return resumed;
+        }
+
+        private CapabilityResult<Boolean> armTemporaryBreakpoint(String sourcePath, int line) {
+            IDebugProtocolServer protocol = server;
+            if (protocol == null || isTerminal()) {
+                return CapabilityResult.failed(new CapabilityFailure("The debug session is not active", ""));
+            }
+            if (snapshot().state() != State.STOPPED) {
+                return CapabilityResult.failed(new CapabilityFailure("Run to cursor requires a stopped session", ""));
+            }
+            synchronized (breakpointSetsLock) {
+                Object sourceLock = sourceBreakpointLocks.computeIfAbsent(sourcePath, ignored -> new Object());
+                synchronized (sourceLock) {
+                    List<DebugCapability.SourceBreakpoint> userPoints =
+                            sourceBreakpoints.getOrDefault(sourcePath, List.of());
+                    if (userPoints.stream().anyMatch(point -> point.line() == line && unsupportedFeature(point).isEmpty())) {
+                        return CapabilityResult.ok(Boolean.TRUE);
+                    }
+                    List<DebugCapability.SourceBreakpoint> sendable = userPoints.stream()
+                            .filter(point -> unsupportedFeature(point).isEmpty()).toList();
+                    temporaryBreakpoint.set(new DebugCapability.SourceBreakpoint(sourcePath, line));
+                    List<DebugCapability.SourceBreakpoint> outcomes = sendSourceBreakpoints(protocol, sourcePath,
+                            withTemporary(sourcePath, sendable));
+                    DebugCapability.SourceBreakpoint outcome = outcomes.getLast();
+                    if (outcome.state() != DebugCapability.BreakpointState.REJECTED) {
+                        return CapabilityResult.ok(Boolean.TRUE);
+                    }
+                    disarmTemporaryBreakpoint(sourcePath);
+                    String detail = outcome.message().isBlank()
+                            ? "the debug adapter did not verify the line" : outcome.message();
+                    return CapabilityResult.failed(new CapabilityFailure(
+                            "Run to cursor rejected line " + line + ": " + detail, sourcePath));
+                }
+            }
+        }
+
+        private void disarmTemporaryBreakpoint(String sourcePath) {
+            synchronized (breakpointSetsLock) {
+                if (temporaryBreakpoint.getAndSet(null) != null) {
+                    resendUserBreakpoints(sourcePath);
+                }
+            }
+        }
+
+        private void clearTemporaryBreakpointAtStop() {
+            DebugCapability.SourceBreakpoint previous = temporaryBreakpoint.getAndSet(null);
+            if (previous != null) {
+                Thread.ofVirtual().name("vintelli-debug-run-to-cursor-clear")
+                        .start(() -> resendUserBreakpoints(previous.sourcePath()));
+            }
+        }
+
+        private void resendUserBreakpoints(String sourcePath) {
+            Object sourceLock = sourceBreakpointLocks.computeIfAbsent(sourcePath, ignored -> new Object());
+            synchronized (sourceLock) {
+                setBreakpoints(sourcePath, sourceBreakpoints.getOrDefault(sourcePath, List.of()));
+            }
+        }
+
+        private List<DebugCapability.SourceBreakpoint> withTemporary(String sourcePath,
+                List<DebugCapability.SourceBreakpoint> points) {
+            DebugCapability.SourceBreakpoint target = temporaryBreakpoint.get();
+            if (target == null || !target.sourcePath().equals(sourcePath)) {
+                return points;
+            }
+            List<DebugCapability.SourceBreakpoint> withTarget = new ArrayList<>(points);
+            withTarget.add(target);
+            return withTarget;
         }
 
         private Optional<String> unsupportedFeature(DebugCapability.SourceBreakpoint point) {

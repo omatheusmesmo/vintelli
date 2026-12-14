@@ -449,6 +449,13 @@ public interface DebugCapability extends ProviderDescriptor {
         default CapabilityResult<Boolean> stepInto() { return unsupported("Step into"); }
         default CapabilityResult<Boolean> stepOut() { return unsupported("Step out"); }
 
+        /**
+         * Resumes the suspended debuggee until it reaches the line, which is one based. The line is a temporary
+         * breakpoint the provider never persists and removes at the next stop, resume to end, disconnect or
+         * failure. A line the adapter does not verify fails and leaves the session suspended.
+         */
+        default CapabilityResult<Boolean> runToCursor(String sourcePath, int line) { return unsupported("Run to cursor"); }
+
         private static CapabilityResult<Boolean> unsupported(String action) {
             return CapabilityResult.failed(new CapabilityFailure(action + " is not supported", ""));
         }

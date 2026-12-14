@@ -121,6 +121,7 @@ debug.remove-all-breakpoints,,,vintelli-only,"Removes every breakpoint of the pr
 debug.step-over,F8,F8,same,"Step Over; answers only while a debug session is suspended, otherwise F8 keeps its action"
 debug.step-into,F7,F7,same,"Step Into; answers only while a debug session is suspended, except in a focused diff tab where F7 is Next Difference; otherwise F7 is New File in the project pane"
 debug.step-out,Shift+F8,Shift+F8,same,Step Out; answers only while a debug session is suspended
+debug.run-to-cursor,Alt+F9,Alt+F9,same,Run to Cursor; answers only while a debug session is suspended; a line the adapter rejects is reported and the session stays suspended
 terminal.execute,,,vintelli-only,Runs the typed command in the terminal window; IntelliJ has no chord for it
 problems.navigate,,,vintelli-only,Opens the selected problem; no IntelliJ chord confirmed on the reference page for the Problems window
 problems.refresh,,,vintelli-only,Refreshes the problems; no IntelliJ chord confirmed on the reference page for the Problems window

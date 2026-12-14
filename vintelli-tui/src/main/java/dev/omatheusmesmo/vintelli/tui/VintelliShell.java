@@ -2803,6 +2803,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                 || KeyActions.DEBUG_RESUME.equals(actionId) || KeyActions.DEBUG_PAUSE.equals(actionId)
                 || KeyActions.DEBUG_STEP_OVER.equals(actionId) || KeyActions.DEBUG_STEP_INTO.equals(actionId)
                 || KeyActions.DEBUG_STEP_OUT.equals(actionId) || KeyActions.DEBUG_SET_VALUE.equals(actionId)
+                || KeyActions.DEBUG_RUN_TO_CURSOR.equals(actionId)
                 || KeyActions.DEBUG_EXCEPTION_UNCAUGHT.equals(actionId)
                 || KeyActions.DEBUG_EXCEPTION_CAUGHT.equals(actionId)
                 || KeyActions.MAVEN_ACTIVATE.equals(actionId) || KeyActions.TERMINAL_EXECUTE.equals(actionId)
