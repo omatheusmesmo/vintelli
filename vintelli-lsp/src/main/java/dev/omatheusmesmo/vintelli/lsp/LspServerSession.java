@@ -88,6 +88,10 @@ import org.eclipse.lsp4j.PrepareRenameParams;
 import org.eclipse.lsp4j.PrepareRenameResult;
 import org.eclipse.lsp4j.ReferencesCapabilities;
 import org.eclipse.lsp4j.RenameCapabilities;
+import org.eclipse.lsp4j.SelectionRange;
+import org.eclipse.lsp4j.SelectionRangeCapabilities;
+import org.eclipse.lsp4j.SelectionRangeParams;
+import org.eclipse.lsp4j.SelectionRangeRegistrationOptions;
 import org.eclipse.lsp4j.RenameParams;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.TextDocumentClientCapabilities;
@@ -337,6 +341,19 @@ final class LspServerSession implements AutoCloseable {
             throws ExecutionException, InterruptedException, TimeoutException {
         return server.getTextDocumentService()
                 .documentHighlight(new DocumentHighlightParams(new TextDocumentIdentifier(uri), position))
+                .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+    }
+
+    boolean selectionRangeAdvertised() {
+        Either<Boolean, SelectionRangeRegistrationOptions> provider = initializeResult.getCapabilities()
+                .getSelectionRangeProvider();
+        return provider != null && (provider.isRight() || Boolean.TRUE.equals(provider.getLeft()));
+    }
+
+    List<SelectionRange> selectionRange(String uri, Position position)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        return server.getTextDocumentService()
+                .selectionRange(new SelectionRangeParams(new TextDocumentIdentifier(uri), List.of(position)))
                 .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
     }
 
@@ -632,6 +649,7 @@ final class LspServerSession implements AutoCloseable {
         textDocument.setDefinition(new DefinitionCapabilities());
         textDocument.setReferences(new ReferencesCapabilities());
         textDocument.setDocumentHighlight(new DocumentHighlightCapabilities());
+        textDocument.setSelectionRange(new SelectionRangeCapabilities());
         textDocument.setCompletion(new CompletionCapabilities());
         textDocument.setCodeAction(codeActionCapabilities());
         textDocument.setRename(new RenameCapabilities(Boolean.TRUE, Boolean.FALSE));

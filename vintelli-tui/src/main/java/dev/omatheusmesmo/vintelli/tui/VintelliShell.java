@@ -1629,6 +1629,10 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             if (KeyActions.EDITOR_RENAME.equals(action.id()) && !editorHasFocus()) {
                 continue;
             }
+            if ((KeyActions.EXTEND_SELECTION.equals(action.id()) || KeyActions.SHRINK_SELECTION.equals(action.id()))
+                    && !editorHasFocus()) {
+                continue;
+            }
             if (debuggerKeysClaimed && KeyActions.DEBUGGER_KEY_ACTIONS.contains(action.id())) {
                 continue;
             }

@@ -88,6 +88,27 @@ class BraceMatcherTest {
                 "an opener one line beyond the cap is not found");
     }
 
+    @Test
+    void enclosingPairsRunFromTheInnermostOutward() {
+        EditorSyntaxHighlighter highlighter = new EditorSyntaxHighlighter();
+        highlighter.highlight(CALL, "java", Style.EMPTY, SyntaxTheme.DEFAULTS);
+
+        assertEquals(List.of(new BraceMatcher.BracePair(0, 7, 0, 9), new BraceMatcher.BracePair(0, 3, 0, 13)),
+                BraceMatcher.enclosing(List.of(CALL), highlighter::isCodeBracket, 0, 8));
+        assertEquals(List.of(), BraceMatcher.enclosing(List.of("foo(a) b"), (row, column) -> true, 0, 8),
+                "a position after the closing parenthesis is not enclosed by it");
+    }
+
+    @Test
+    void enclosingPairsIgnoreBracketsInsideStrings() {
+        String text = "f(\")\" x)";
+        EditorSyntaxHighlighter highlighter = new EditorSyntaxHighlighter();
+        highlighter.highlight(text, "java", Style.EMPTY, SyntaxTheme.DEFAULTS);
+
+        assertEquals(List.of(new BraceMatcher.BracePair(0, 1, 0, 7)),
+                BraceMatcher.enclosing(List.of(text), highlighter::isCodeBracket, 0, 6));
+    }
+
     private static Optional<BraceMatcher.BracePair> matchAt(String text, int row, int column) {
         EditorSyntaxHighlighter highlighter = new EditorSyntaxHighlighter();
         highlighter.highlight(text, "java", Style.EMPTY, SyntaxTheme.DEFAULTS);

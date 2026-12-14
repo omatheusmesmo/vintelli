@@ -59,6 +59,18 @@ public final class LspNavigationProvider implements NavigationCapability {
     }
 
     @Override
+    public CapabilityResult<List<CodeActionCapability.SourceRange>> selectionRanges(SourcePosition position) {
+        CapabilityResult<List<SelectionRangeEntry>> result = client.selectionRanges(position.filePath(),
+                position.line(), position.column());
+        if (result instanceof CapabilityResult.Ok<List<SelectionRangeEntry>> ok) {
+            return CapabilityResult.ok(ok.value().stream().map(LspNavigationProvider::rangeOf).toList());
+        }
+        CapabilityResult.Failed<List<SelectionRangeEntry>> failed =
+                (CapabilityResult.Failed<List<SelectionRangeEntry>>) result;
+        return CapabilityResult.failed(failed.failure());
+    }
+
+    @Override
     public CapabilityResult<List<NavigationCapability.DocumentSymbol>> documentSymbols(Path file) {
         CapabilityResult<List<dev.omatheusmesmo.vintelli.lsp.DocumentSymbol>> result = client.documentSymbols(file);
         if (result instanceof CapabilityResult.Ok<List<dev.omatheusmesmo.vintelli.lsp.DocumentSymbol>> ok) {
@@ -88,6 +100,11 @@ public final class LspNavigationProvider implements NavigationCapability {
         };
         return new DocumentHighlight(new CodeActionCapability.SourceRange(highlight.startLine(),
                 highlight.startColumn(), highlight.endLine(), highlight.endColumn()), kind);
+    }
+
+    private static CodeActionCapability.SourceRange rangeOf(SelectionRangeEntry range) {
+        return new CodeActionCapability.SourceRange(range.startLine(), range.startColumn(), range.endLine(),
+                range.endColumn());
     }
 
     private static NavigationCapability.WorkspaceSymbol map(WorkspaceSymbolEntry symbol) {

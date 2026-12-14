@@ -140,6 +140,8 @@ public final class KeyActions {
     public static final String DIFF_NEXT_HUNK = "diff_nextHunk";
     public static final String DIFF_PREVIOUS_HUNK = "diff_previousHunk";
     public static final String DIFF_TOGGLE_UNIFIED = "diff_toggleUnified";
+    public static final String EXTEND_SELECTION = "editor_extendSelection";
+    public static final String SHRINK_SELECTION = "editor_shrinkSelection";
 
     /** Stepping actions that act only while a debug session is suspended, see {@link KeyContext}. */
     public static final Set<String> DEBUG_SESSION_ACTIONS = Set.of(DEBUG_RESUME, DEBUG_STEP_OVER, DEBUG_STEP_INTO,
@@ -222,7 +224,9 @@ public final class KeyActions {
                 new KeyAction(PROBLEMS_FILTER_WARNINGS, "Show Problem Warnings"),
                 new KeyAction(PROBLEMS_EXPAND, "Expand Problem Group"),
                 new KeyAction(PROBLEMS_COLLAPSE, "Collapse Problem Group"),
-                new KeyAction(PROBLEMS_TOGGLE, "Toggle Problem Group"));
+                new KeyAction(PROBLEMS_TOGGLE, "Toggle Problem Group"),
+                new KeyAction(EXTEND_SELECTION, "Extend Selection"),
+                new KeyAction(SHRINK_SELECTION, "Shrink Selection"));
     }
 
     public static List<KeyAction> projectActions() {

@@ -240,8 +240,9 @@ pressed, or the press of a mouse drag.
   emulator. `Shift+Home`, `Shift+End`, `Shift+PageUp`, `Shift+PageDown` and
   `Ctrl+A` have not been checked in a live terminal yet. Ctrl+Shift chords (for
   example `Ctrl+Shift+Left`) reach the shell only in a Kitty-capable terminal
-  (see [Keyboard protocol](#keyboard-protocol)), and no Ctrl+Shift chord is
-  bound for selection yet. `Ctrl+Left` moves by word in the editor, and it also
+  (see [Keyboard protocol](#keyboard-protocol)). `Ctrl+Shift+W` shrinks a
+  selection grown by `Ctrl+W` (see [Extend and shrink selection](#extend-and-shrink-selection)).
+  `Ctrl+Left` moves by word in the editor, and it also
   answers while Shift is held, because a plain Ctrl+Left trigger does not
   refuse Shift: `Ctrl+Shift+Left` moves by word and does not select. Refusing
   Shift there is a follow-up. A terminal window that captures the keyboard (terminal, chat)
@@ -269,6 +270,25 @@ no other action needs them. `F2` is not one of them any more: in the project
 pane it is Next Problem in the `intellij` profile (see the alignment below).
 `F7` and `F9` give way while a debug session is suspended, see
 [Debugger keys](#debugger-keys).
+
+## Extend and shrink selection
+
+`Ctrl+W` (Extend Selection in the `intellij` profile) selects the next range
+outward on each press. The first press selects the word at the caret (or the
+nearest enclosing range when there is no word), then the contents of the
+enclosing brackets, then the call or expression with its brackets, and so on
+outward to the line and the whole document. The ranges come
+from the language server when it advertises `textDocument/selectionRange`.
+Without one, the fallback uses the word, the enclosing brackets (brackets inside
+strings, chars, text blocks and comments do not count), the line and the
+document. In `foo(bar(1), baz)` with the caret on `1`, three presses select `1`,
+then `bar(1)`, then `bar(1), baz`.
+
+`Ctrl+Shift+W` (Shrink Selection) goes back to the selection before the last
+step. It needs a Kitty-capable terminal, so the command palette entry
+`Shrink Selection` runs it everywhere. The walk belongs to the open document: a
+caret move, a click or an edit ends it, and the next `Ctrl+W` asks the language
+server again. The `vim` profile keeps `Ctrl+W` for Close Tab.
 
 ## IntelliJ alignment
 
@@ -804,6 +824,8 @@ adding it to that test on purpose.
 | diff_toggleUnified | Alt+D | - | vintelli-only | Switches the diff tab between side by side and unified; IntelliJ picks the viewer from a toolbar list |
 | maven.toggle-skip-tests | - | - | vintelli-only | Toggles -DskipTests for the next Maven goal in the Maven tool window; no IntelliJ chord confirmed |
 | maven.refresh | - | - | vintelli-only | Refreshes the Maven project tree; no IntelliJ chord confirmed |
+| editor_extendSelection | Ctrl+W | Ctrl+W | same | Extend Selection selects the next range outward: the language server's enclosing ranges, or the word, brackets, line and document without one; Ctrl+W is Close Tab in the vim profile, which keeps it |
+| editor_shrinkSelection | Ctrl+Shift+W | Ctrl+Shift+W | same | Shrink Selection restores the selection the last Extend Selection step replaced; Ctrl+Shift+W needs a Kitty-capable terminal, the palette entry Shrink Selection runs it everywhere |
 
 ### Palette and help layout
 

@@ -76,6 +76,46 @@ final class BraceMatcher {
         return scan(lines, code, row, anchor, step);
     }
 
+    /**
+     * Finds the brackets that enclose a position, innermost first. A bracket encloses the position when it sits
+     * before it and its partner sits at or after it, and only the brackets that {@link CodeCheck} accepts count.
+     *
+     * @param lines the text, one string per row
+     * @param code tells whether a character is code
+     * @param row the row of the position
+     * @param column the character column of the position
+     * @return the enclosing pairs, innermost first; empty when no bracket encloses the position
+     */
+    static List<BracePair> enclosing(List<String> lines, CodeCheck code, int row, int column) {
+        List<BracePair> pairs = new ArrayList<>();
+        if (row < 0 || row >= lines.size()) {
+            return pairs;
+        }
+        int depth = 0;
+        int first = Math.max(0, row - MAX_LINES);
+        for (int line = row; line >= first; line--) {
+            String text = lines.get(line);
+            int from = (line == row ? Math.min(column, text.length()) : text.length()) - 1;
+            for (int at = from; at >= 0; at--) {
+                char c = text.charAt(at);
+                if (!isBracket(c) || !code.isCode(line, at)) {
+                    continue;
+                }
+                if (CLOSERS.indexOf(c) >= 0) {
+                    depth++;
+                } else if (depth > 0) {
+                    depth--;
+                } else {
+                    scan(lines, code, line, at, 1)
+                            .filter(pair -> pair.matchRow() > row
+                                    || (pair.matchRow() == row && pair.matchColumn() >= column))
+                            .ifPresent(pairs::add);
+                }
+            }
+        }
+        return pairs;
+    }
+
     private static Optional<BracePair> scan(List<String> lines, CodeCheck code, int row, int anchor, int step) {
         char same = lines.get(row).charAt(anchor);
         char partner = partnerOf(same);

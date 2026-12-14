@@ -52,6 +52,16 @@ public interface NavigationCapability extends ProviderDescriptor {
                 "the provider cannot highlight the usages of a symbol"));
     }
 
+    /**
+     * @return the ranges that enclose the position, innermost first, each one enclosing the previous, or a failed
+     *         result when the provider cannot answer; the default fails with reason {@code not-supported}, and a
+     *         provider whose server does not offer the request fails with {@code not-advertised}
+     */
+    default CapabilityResult<List<CodeActionCapability.SourceRange>> selectionRanges(SourcePosition position) {
+        return CapabilityResult.failed(new CapabilityFailure("not-supported",
+                "the provider cannot select the ranges that enclose a position"));
+    }
+
     /** One occurrence of a symbol in the file, with the way the code uses it. */
     record DocumentHighlight(CodeActionCapability.SourceRange range, Kind kind) {
         public DocumentHighlight {

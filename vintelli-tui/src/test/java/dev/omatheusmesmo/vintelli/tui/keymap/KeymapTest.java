@@ -207,7 +207,8 @@ class KeymapTest {
                 "project_collapse_all", "project_options_menu", "project_show_hidden", "project_hide",
                 "ActivateProjectToolWindow", "ActivateRunToolWindow", "ActivateTerminalToolWindow",
                 "ActivateProblemsToolWindow", "ActivateAcpAgentsToolWindow",
-                "vcs_showDiff", "diff_nextHunk", "diff_previousHunk", "diff_toggleUnified");
+                "vcs_showDiff", "diff_nextHunk", "diff_previousHunk", "diff_toggleUnified",
+                "editor_extendSelection", "editor_shrinkSelection");
         assertEquals(expected, ids);
         assertEquals("(IntelliJ: Double Shift, not sent by terminals)", IntellijReference.helpText(SEARCH_EVERYWHERE));
         assertEquals("", IntellijReference.paletteHint(keymap, SEARCH_EVERYWHERE),
@@ -566,7 +567,8 @@ class KeymapTest {
 
         assertNoActionAnswers(keymap, KeyEvent.ofKey(KeyCode.F12), "bare F12 (Go to Definition before the alignment)");
         assertNoActionAnswers(keymap, KeyEvent.ofChar('u', KeyModifiers.ALT), "Alt+U (Find Usages before the alignment)");
-        assertNoActionAnswers(keymap, keypress('w', KeyModifiers.CTRL), "Ctrl+W (Close Tab before the alignment)");
+        assertEquals(Set.of(KeyActions.EXTEND_SELECTION), answeringActions(keymap, keypress('w', KeyModifiers.CTRL)),
+                "Ctrl+W is Extend Selection, no longer Close Tab");
         assertNoActionAnswers(keymap, KeyEvent.ofChar(']', KeyModifiers.ALT), "Alt+] (Next Tab before the alignment)");
         assertNoActionAnswers(keymap, KeyEvent.ofChar('[', KeyModifiers.ALT), "Alt+[ (Previous Tab before the alignment)");
         assertEquals(Set.of(KeyActions.DEBUG_STEP_OVER), answeringActions(keymap, KeyEvent.ofKey(KeyCode.F8)),

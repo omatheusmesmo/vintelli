@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -65,6 +66,7 @@ public final class EditorDocument {
     private SelectionCursor selection;
     /** Set when the caret moved or the text changed, so the next frame brings the caret into view. */
     private boolean revealPending = true;
+    private final SelectionExpansion expansion = new SelectionExpansion();
 
     EditorDocument(Path file, String text) {
         this(file, text, text.replace("\r\n", "\n"));
@@ -113,6 +115,7 @@ public final class EditorDocument {
 
     void mutate(Runnable edit) {
         Revision before = revision();
+        expansion.clear();
         edit.run();
         if (fold != null) { syncFold(); }
         if (!before.text().equals(text())) {
@@ -162,6 +165,7 @@ public final class EditorDocument {
 
     private boolean restore(Deque<Revision> from, Deque<Revision> to) {
         if (from.isEmpty()) { return false; }
+        expansion.clear();
         to.push(revision());
         Revision revision = from.pop();
         boolean folded = fold != null;
@@ -177,6 +181,7 @@ public final class EditorDocument {
     private Revision revision() { return new Revision(text(), row(), column(), diagnostics, breakpoints.snapshot()); }
 
     void position(int row, int column) {
+        expansion.clear();
         if (fold != null && fold.hides(row)) { dropFold(); }
         placeCaret(row, column);
     }
@@ -196,6 +201,7 @@ public final class EditorDocument {
 
     /** Places the caret at a row and character column of the widget-facing view, as a pointer click does. */
     void placeView(int viewRow, int viewColumn) {
+        expansion.clear();
         if (fold == null) {
             place(state, viewRow, viewColumn);
             return;
@@ -241,6 +247,62 @@ public final class EditorDocument {
                 }
             }
         });
+    }
+
+    /** Whether Extend Selection has to ask the language server for the enclosing ranges, which it does once per walk. */
+    boolean expansionNeedsRanges() {
+        return !expansion.live(selection());
+    }
+
+    /**
+     * Selects the next range that encloses the selection. The walk takes its ranges from {@code enclosing} when they
+     * are given, innermost first, and from the fallback ranges otherwise, and keeps them until the caret moves or the
+     * text changes.
+     *
+     * @return false when no range encloses the selection any more
+     */
+    boolean expandSelection(List<SelectionCursor> enclosing) {
+        SelectionCursor current = selection();
+        if (!expansion.live(current)) {
+            expansion.start(enclosing.isEmpty() ? fallbackRanges() : enclosing.stream().map(this::within).toList(),
+                    current);
+        }
+        Optional<SelectionCursor> next = expansion.enclosing(current);
+        if (next.isEmpty()) { return false; }
+        expansion.push(current);
+        selectRange(next.get());
+        return true;
+    }
+
+    /** Restores the selection that the last Extend Selection step replaced. @return false when there is none */
+    boolean shrinkSelection() {
+        SelectionCursor current = selection();
+        if (!expansion.live(current)) { return false; }
+        Optional<SelectionCursor> previous = expansion.pop();
+        previous.ifPresent(this::selectRange);
+        return previous.isPresent();
+    }
+
+    private void selectRange(SelectionCursor range) {
+        selection = range;
+        placeCaret(range.cursorRow(), range.cursorCol());
+        expansion.moved(range);
+        pushSelection();
+    }
+
+    private List<SelectionCursor> fallbackRanges() {
+        TextAreaState shown = state();
+        List<SelectionCursor> ranges = SelectionFallback.around(Arrays.asList(shown.text().split("\n", -1)),
+                highlighter::isCodeBracket, shown.cursorRow(), shown.cursorCol());
+        return fold == null ? ranges : ranges.stream().map(range -> fold.toDocument(range)).toList();
+    }
+
+    /** Clamps a range from the language server to the text the document holds now. */
+    private SelectionCursor within(SelectionCursor range) {
+        int anchorRow = Math.clamp(range.anchorRow(), 0, state.lineCount() - 1);
+        int cursorRow = Math.clamp(range.cursorRow(), 0, state.lineCount() - 1);
+        return new SelectionCursor(anchorRow, Math.clamp(range.anchorCol(), 0, state.getLine(anchorRow).length()),
+                cursorRow, Math.clamp(range.cursorCol(), 0, state.getLine(cursorRow).length()));
     }
 
     /** Selects the whole document: the anchor is the start of the text and the caret rests at its end. */

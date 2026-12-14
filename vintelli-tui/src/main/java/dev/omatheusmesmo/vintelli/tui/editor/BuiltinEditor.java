@@ -75,6 +75,8 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     public record TabView(String file, boolean dirty, boolean active) {}
     public record DocumentView(String file, String text, int line, int column, boolean dirty) {}
     public record RecentLocation(Path file, int line, boolean changed) {}
+    /** The file and the caret, the position a language server names the enclosing ranges of. */
+    public record SelectionSpot(Path file, int line, int column) {}
     public enum PointerGesture { PRESS, DRAG, RELEASE, SCROLL_UP, SCROLL_DOWN }
     /**
      * Caret, selection and viewport after pointer input. Line and column are document positions;
@@ -907,6 +909,53 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         document.selectAll();
         changed();
         status = "All text selected";
+    }
+
+    /**
+     * Where Extend Selection asks the language server for the ranges that enclose the caret; empty when the walk
+     * already holds its ranges.
+     */
+    public synchronized Optional<SelectionSpot> selectionSpotForExpansion() {
+        EditorDocument document = document();
+        if (document == null || !document.expansionNeedsRanges()) {
+            return Optional.empty();
+        }
+        return Optional.of(new SelectionSpot(document.file(), document.row(), document.column()));
+    }
+
+    /**
+     * Extend Selection: selects the next range outward. The ranges the language server gave for the caret are
+     * innermost first; without them the word, brackets, line and document of the fallback apply.
+     */
+    public synchronized boolean extendSelection(List<SelectionCursor> enclosing) {
+        EditorDocument document = document();
+        if (document == null) {
+            status = "No file is open";
+            return false;
+        }
+        if (!document.expandSelection(enclosing)) {
+            status = "Nothing left to select";
+            return false;
+        }
+        changed();
+        status = "Selection extended";
+        return true;
+    }
+
+    /** Shrink Selection: restores the selection that the last Extend Selection step replaced. */
+    public synchronized boolean shrinkSelection() {
+        EditorDocument document = document();
+        if (document == null) {
+            status = "No file is open";
+            return false;
+        }
+        if (!document.shrinkSelection()) {
+            status = "Nothing to shrink";
+            return false;
+        }
+        changed();
+        status = "Selection shrunk";
+        return true;
     }
 
     public synchronized boolean toggleImportFold() {
