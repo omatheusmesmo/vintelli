@@ -90,6 +90,7 @@ public final class RunToolWindow implements ToolWindow {
     private volatile DebugSession debugSession;
     private volatile EditorBridge debugEditorBridge;
     private volatile Consumer<String> stopAnnouncement = message -> { };
+    private volatile Consumer<DebugSession> debugStopListener = session -> { };
     private int selectedIndex;
     private int configurationRowsStart = -1;
     private int visibleConfigurationStart;
@@ -503,6 +504,11 @@ public final class RunToolWindow implements ToolWindow {
     /** Receives the exception a debug session stops on, so the shell can show it in its status line. */
     void bindStopAnnouncement(Consumer<String> announcement) {
         this.stopAnnouncement = announcement;
+    }
+
+    /** Receives each new stop of the active debug session on the UI thread, once per stop generation. */
+    void bindDebugStop(Consumer<DebugSession> listener) {
+        this.debugStopListener = listener;
     }
 
     private void applyPendingEffect() {
@@ -1177,8 +1183,16 @@ public final class RunToolWindow implements ToolWindow {
         Thread.ofVirtual().name("vintelli-debug-state").start(() -> {
             DebugCapability.DebugFrame applied = null;
             Optional<DebugCapability.ExceptionStop> announced = Optional.empty();
+            long announcedStop = -1;
             while (sequence == runSequence.get() && debugSession == session) {
                 DebugCapability.DebugSessionSnapshot snapshot = session.snapshot();
+                long generation = session.inspectionGeneration();
+                if (snapshot.state() == DebugCapability.State.STOPPED && generation != announcedStop) {
+                    announcedStop = generation;
+                    uiWork.execute(() -> {
+                        if (debugSession == session) debugStopListener.accept(session);
+                    });
+                }
                 Optional<DebugCapability.ExceptionStop> exception = snapshot.state() == DebugCapability.State.STOPPED
                         ? session.exceptionStop() : Optional.empty();
                 if (!exception.equals(announced)) {

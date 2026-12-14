@@ -1394,7 +1394,7 @@ public final class JavaDebugCapability implements DebugCapability {
             EvaluateArguments arguments = new EvaluateArguments();
             arguments.setExpression(request.expression());
             arguments.setFrameId(request.frameId());
-            arguments.setContext("repl");
+            arguments.setContext(request.context() == DebugCapability.EvaluationContext.WATCH ? "watch" : "repl");
             try {
                 EvaluateResponse response = awaitInspection(protocol.evaluate(arguments), requestTimeout);
                 if (isTerminal() || inspectionGeneration() != generation) {

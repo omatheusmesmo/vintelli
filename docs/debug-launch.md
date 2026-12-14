@@ -73,6 +73,28 @@ timeouts appear as a failed line in the window. If the debuggee resumes before t
 answer arrives, the result is reported as discarded instead of being shown as
 current. Side effects of a confirmed expression stay in the debuggee.
 
+## Watches
+
+The Watches section of the Debug tool window keeps expressions for the project
+(`+` or Insert adds one, Enter edits the selected watch, Delete removes it). The
+list is stored per project outside the checkout, so it comes back the next time
+the project is debugged. Watches are off until the user allows them once for the
+project: `w` turns them on and asks for a second key, `y` allows them and any other
+key keeps them off. Once allowed, `w` turns them on and off again without asking.
+Watches run code in the debuggee, which is why the window says so while they are off.
+
+With watches on, every stop of the debuggee is inspected by the window without a key
+press: it loads the threads, selects the top frame, and evaluates each watch in that
+frame with the `watch` evaluate context of the debug adapter. Set Value and a console
+evaluation re-run the watches, so their values follow the new state. With watches off,
+a stop is not inspected automatically and `r` still loads it on demand.
+
+Each row shows the value and type, or the adapter's error for that row alone, and the
+same 1000 character cap and 5 second timeout as a single evaluation apply. A row that
+has not been evaluated for the current stop says so. Results that arrive after the
+debuggee resumed or stopped again are discarded, so a value is only ever shown for the
+stop it was read at. Watches are limited to 20 per project and one line each.
+
 ## Set the value of a variable
 
 With a variable row selected in the Debug tool window, press `F2` (Set Value in

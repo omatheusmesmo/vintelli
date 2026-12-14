@@ -77,6 +77,7 @@ final class DapTwin implements AutoCloseable {
     private final List<String> executionActions = new CopyOnWriteArrayList<>();
     private final AtomicInteger stackTraceCalls = new AtomicInteger();
     private final List<String> evaluations = new CopyOnWriteArrayList<>();
+    private final List<String> evaluationContexts = new CopyOnWriteArrayList<>();
     private final AtomicInteger counter = new AtomicInteger();
     private final List<String> assignments = new CopyOnWriteArrayList<>();
     private volatile String answerValue = "42";
@@ -107,6 +108,7 @@ final class DapTwin implements AutoCloseable {
 
     List<String> executionActions() { return List.copyOf(executionActions); }
     List<String> evaluations() { return List.copyOf(evaluations); }
+    List<String> evaluationContexts() { return List.copyOf(evaluationContexts); }
     List<String> breakpointConditions() { return breakpointConditions; }
     List<String> assignments() { return List.copyOf(assignments); }
     List<String> breakpointLogMessages() { return breakpointLogMessages; }
@@ -529,6 +531,7 @@ final class DapTwin implements AutoCloseable {
             @Override public CompletableFuture<EvaluateResponse> evaluate(EvaluateArguments arguments) {
                 String expression = arguments.getExpression();
                 evaluations.add(expression);
+                evaluationContexts.add(arguments.getContext());
                 if (mode == Mode.EVALUATE_UNSUPPORTED) {
                     return CompletableFuture.failedFuture(new ResponseErrorException(new ResponseError(
                             ResponseErrorCode.MethodNotFound, "Evaluate request is not supported", null)));
