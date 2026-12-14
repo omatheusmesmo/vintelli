@@ -446,6 +446,21 @@ class EditorControllerTest {
         }
     }
 
+    @Test
+    void lastEditLocationReopensTheEditedFileAfterAJumpToAnotherFile() throws IOException {
+        Files.writeString(project.resolve("src/Main.java"), "class Main {\n\n\n\n\n\n}\n");
+        controller.openFile(project.resolve("src/Main.java"), 4);
+        editor.insert("x");
+        int editedLine = editor.activeDocument().orElseThrow().line();
+        controller.openFile(project.resolve("src/Util.java"), 0);
+
+        controller.navigateLastEdit();
+
+        BuiltinEditor.DocumentView document = editor.activeDocument().orElseThrow();
+        assertEquals("Main.java", Path.of(document.file()).getFileName().toString());
+        assertEquals(editedLine, document.line());
+    }
+
     private EditorController.Host host() {
         return new EditorController.Host() {
             @Override
@@ -497,6 +512,11 @@ class EditorControllerTest {
 
             @Override
             public void openNavigationTargets(Runnable opener) {
+                opener.run();
+            }
+
+            @Override
+            public void openRecentLocations(Runnable opener) {
                 opener.run();
             }
 

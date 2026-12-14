@@ -9,10 +9,12 @@ import java.util.function.IntUnaryOperator;
 import java.util.function.Predicate;
 
 /**
- * The caret places Back and Forward walk, as IntelliJ keeps them. A jump records the place it left when it changes
- * file or moves the caret more than {@value #SMALL_MOVE_LINES} lines, and drops the forward places, so a new jump after
- * going back starts a new branch. Each direction keeps at most {@value #CAPACITY} places, the oldest leaving first, and
- * a place equal to the one on top of its stack (same file and line) is not stacked twice.
+ * The caret places Back and Forward walk, as IntelliJ keeps them, and the places Recent Locations and Last Edit
+ * Location read. A jump records the place it left when it changes file or moves the caret more than
+ * {@value #SMALL_MOVE_LINES} lines, and drops the forward places, so a new jump after going back starts a new branch.
+ * Each direction keeps at most {@value #CAPACITY} places, the oldest leaving first, and a place equal to the one on top
+ * of its stack (same file and line) is not stacked twice. The recent list keeps the newest {@value #RECENT_CAPACITY}
+ * places, where an edit marks its place as changed and a visit is the arrival of a far jump.
  */
 final class NavigationHistory {
 
@@ -24,19 +26,63 @@ final class NavigationHistory {
         }
     }
 
+    /** A recent place, marked as changed when an edit was made on its line. */
+    record Visit(Place place, boolean changed) {
+    }
+
     static final int CAPACITY = 25;
+    static final int RECENT_CAPACITY = 50;
     static final int SMALL_MOVE_LINES = 5;
 
     private final Deque<Place> back = new ArrayDeque<>();
     private final Deque<Place> forward = new ArrayDeque<>();
+    private final Deque<Visit> recent = new ArrayDeque<>();
 
-    /** Records {@code from} as the place a jump to {@code to} left, unless the jump stayed close to it. */
+    /**
+     * Records {@code from} as the place a jump to {@code to} left, unless the jump stayed close to it, and records
+     * {@code to} as a visit when the jump is far.
+     */
     void jumped(Place from, Place to) {
-        if (from == null || to == null || !farApart(from, to)) {
+        if (to == null || from != null && !farApart(from, to)) {
             return;
         }
-        forward.clear();
-        push(back, from);
+        if (from != null) {
+            forward.clear();
+            push(back, from);
+        }
+        remember(to, false);
+    }
+
+    /** Records the caret place of an edit, which Last Edit Location jumps to. */
+    void edited(Place place) {
+        if (place != null) {
+            remember(place, true);
+        }
+    }
+
+    /** The recent places, the newest first. */
+    List<Visit> recent() {
+        return List.copyOf(recent);
+    }
+
+    /**
+     * The newest changed place that is still available when the caret is not on an edit; when it is on one, the next
+     * older available edit. Repeated calls therefore walk the edits from the newest to the oldest.
+     */
+    Optional<Place> lastEdit(Place current, Predicate<Path> available) {
+        List<Place> edits = recent.stream()
+                .filter(Visit::changed)
+                .map(Visit::place)
+                .filter(place -> available.test(place.file()))
+                .toList();
+        int onEdit = -1;
+        for (int index = 0; index < edits.size() && onEdit < 0; index++) {
+            if (edits.get(index).sameLine(current)) {
+                onEdit = index;
+            }
+        }
+        int next = onEdit + 1;
+        return next < edits.size() ? Optional.of(edits.get(next)) : Optional.empty();
     }
 
     /**
@@ -56,6 +102,21 @@ final class NavigationHistory {
     void shift(Path file, IntUnaryOperator lines) {
         shift(back, file, lines);
         shift(forward, file, lines);
+        List<Visit> shifted = recent.stream()
+                .map(visit -> visit.place().file().equals(file)
+                        ? new Visit(moved(visit.place(), lines), visit.changed()) : visit)
+                .toList();
+        recent.clear();
+        recent.addAll(shifted);
+    }
+
+    private void remember(Place place, boolean changed) {
+        boolean alreadyChanged = recent.stream().anyMatch(visit -> visit.changed() && visit.place().sameLine(place));
+        recent.removeIf(visit -> visit.place().sameLine(place));
+        recent.addFirst(new Visit(place, changed || alreadyChanged));
+        while (recent.size() > RECENT_CAPACITY) {
+            recent.removeLast();
+        }
     }
 
     private static Optional<Place> walk(Deque<Place> from, Deque<Place> to, Place current, Predicate<Path> available) {
@@ -88,10 +149,13 @@ final class NavigationHistory {
 
     private static void shift(Deque<Place> stack, Path file, IntUnaryOperator lines) {
         List<Place> shifted = stack.stream()
-                .map(place -> place.file().equals(file)
-                        ? new Place(file, lines.applyAsInt(place.line()), place.column()) : place)
+                .map(place -> place.file().equals(file) ? moved(place, lines) : place)
                 .toList();
         stack.clear();
         stack.addAll(shifted);
+    }
+
+    private static Place moved(Place place, IntUnaryOperator lines) {
+        return new Place(place.file(), lines.applyAsInt(place.line()), place.column());
     }
 }

@@ -32,6 +32,7 @@ final class OverlayStack {
         GENERATE(false),
         NAVIGATION_TARGETS(false),
         QUICK_DOCUMENTATION(false),
+        RECENT_LOCATIONS(false),
         PROJECT_DELETE(true),
         EDITOR_CLOSE(true),
         VCS_PROMPT(true);
