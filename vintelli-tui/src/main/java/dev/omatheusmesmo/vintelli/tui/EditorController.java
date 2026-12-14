@@ -3,6 +3,7 @@ package dev.omatheusmesmo.vintelli.tui;
 import dev.omatheusmesmo.vintelli.api.ShellHighlightTarget;
 import dev.omatheusmesmo.vintelli.api.ShellUnifiedDiff;
 import dev.omatheusmesmo.vintelli.api.capability.CallHierarchyCapability;
+import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.CodeActionCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnostic;
@@ -105,6 +106,11 @@ final class EditorController {
          */
         default boolean showCallHierarchy(String symbol, CallHierarchyCapability.SourcePosition position) {
             return false;
+        }
+
+        /** Adds the attachment to the next prompt of the ACP conversation and shows the ACP Agents window. */
+        default void addToAgentContext(AcpChatPort.ContextAttachment attachment) {
+            status("ACP Agents is not available");
         }
     }
 
@@ -935,6 +941,15 @@ final class EditorController {
         return new SelectionCursor(range.startLine(), range.startColumn(), range.endLine(), range.endColumn());
     }
 
+    private void addToAgentContext() {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        editor.agentContextAttachment().ifPresentOrElse(host::addToAgentContext,
+                () -> host.status("Open a project file to add it to the agent context"));
+    }
+
     private void runDiffAction(Runnable action) {
         if (editor == null) {
             host.status("Built-in editor unavailable");
@@ -1161,6 +1176,11 @@ final class EditorController {
             case KeyActions.SHOW_BOOKMARKS -> {
                 closeOverlays.run();
                 openBookmarks();
+                yield true;
+            }
+            case KeyActions.ADD_TO_AGENT_CONTEXT -> {
+                closeOverlays.run();
+                addToAgentContext();
                 yield true;
             }
             default -> false;

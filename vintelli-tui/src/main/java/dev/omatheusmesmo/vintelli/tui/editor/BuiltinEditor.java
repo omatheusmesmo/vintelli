@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.vintelli.tui.editor;
 
 import dev.omatheusmesmo.vintelli.api.ShellEditorPalette;
+import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.ContextAttachment;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityFailure;
 import dev.omatheusmesmo.vintelli.api.capability.CodeActionCapability.SourceRange;
 import dev.omatheusmesmo.vintelli.api.capability.CompletionCapability.Replacement;
@@ -1815,6 +1816,26 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
             changed();
         }
         return result;
+    }
+
+    /**
+     * The active file as an agent context attachment: the selected lines with the selected text when something is
+     * selected, otherwise the whole file with its buffer text, so unsaved edits reach the agent. A selection that
+     * ends at the start of a row does not include that row. Empty when no file is open.
+     */
+    public synchronized Optional<ContextAttachment> agentContextAttachment() {
+        EditorDocument document = document();
+        if (document == null) {
+            return Optional.empty();
+        }
+        SelectionCursor selection = document.selection();
+        if (selection.isEmpty()) {
+            return Optional.of(ContextAttachment.wholeFile(document.file(), document.text()));
+        }
+        boolean endsAtRowStart = selection.endCol() == 0 && selection.endRow() > selection.startRow();
+        int lastRow = endsAtRowStart ? selection.endRow() : selection.endRow() + 1;
+        return Optional.of(ContextAttachment.lines(document.file(), selection.startRow() + 1, lastRow,
+                document.selectedText()));
     }
 
     /**

@@ -208,6 +208,7 @@ class KeymapTest {
                 "editor_usages", "editor_nextProblem", "editor_previousProblem", "editor_nextChange", "editor_previousChange", "editor_rollbackChange", "editor_quickFix", "editor_completion",
                 "editor_quickDocumentation", "editor_generate",
                 "editor_extractVariable", "editor_extractMethod", "editor_extractConstant",
+                "editor_addToAgentContext",
                 "editor_reformatCode", "editor_optimizeImports",
                 "editor_rename",
                 "editor_toggleImportFold",
@@ -702,6 +703,17 @@ class KeymapTest {
         assertEquals(Set.of(KeyActions.EXTRACT_METHOD), answeringActions(keymap, keypress('m', CTRL_ALT)));
         assertEquals(Set.of(KeyActions.EXTRACT_CONSTANT), answeringActions(keymap, keypress('c', CTRL_ALT)),
                 "Alt+C stays Collapse All, which needs no Ctrl");
+    }
+
+    @Test
+    void ctrlAltAAddsTheEditorContextAndSurvivesACapturingWindow() {
+        Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, WINDOWS);
+
+        assertEquals(Set.of(KeyActions.ADD_TO_AGENT_CONTEXT), answeringActions(keymap, keypress('a', CTRL_ALT)));
+        assertFalse(keymap.matches(keypress('a', KeyModifiers.CTRL), KeyActions.ADD_TO_AGENT_CONTEXT),
+                "Ctrl+A stays Select All");
+        assertTrue(keymap.matchesReserved(keypress('a', CTRL_ALT), KeyActions.ADD_TO_AGENT_CONTEXT),
+                "the chord still reaches the shell while the ACP prompt captures the keyboard");
     }
 
     @Test

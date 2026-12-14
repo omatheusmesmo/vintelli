@@ -28,9 +28,12 @@ import java.util.stream.Collectors;
  * {@code --sessions} advertises session listing and loading, and then lists and
  * replays the one stored session {@link #STORED_SESSION_ID}. {@code --modes} offers
  * the plan and edit session modes when a session opens or loads, and confirms every
- * {@code session/set_mode} with a current mode update.
+ * {@code session/set_mode} with a current mode update. {@code --embedded-context}
+ * advertises the embedded context prompt capability; a prompt that carries an embedded
+ * {@code resource} block is refused when the capability is not advertised.
  *
- * <p>Prompt directives: {@code echo:} streams the text back, {@code kinds}
+ * <p>Prompt directives: {@code attachments} answers with one message that describes each
+ * non-text block of the prompt, {@code echo:} streams the text back, {@code kinds}
  * streams agent thought, agent message, tool call, tool call update and plan updates, {@code permit}
  * asks for permission, {@code fs:<root>} reads, writes and probes a path outside
  * the root, {@code terminal} runs a command, {@code hold-terminal} starts one that keeps running,
@@ -42,6 +45,7 @@ public final class EchoAcpAgent {
 
     public static final String CANCEL_TRIGGER = "cancel-me";
     public static final String STORED_SESSION_ID = "stored-session-1";
+    static final String ATTACHMENTS_TRIGGER = "attachments";
     static final String STORED_SESSION_TITLE = "Earlier refactor";
     static final String STORED_SESSION_UPDATED_AT = "2026-01-02T03:04:05Z";
     static final String PLAN_MODE = "plan";
@@ -53,6 +57,7 @@ public final class EchoAcpAgent {
     private static boolean mcpSse;
     private static boolean sessionsAdvertised;
     private static boolean modesAdvertised;
+    private static boolean embeddedContextAdvertised;
     private static String currentMode = PLAN_MODE;
     private static Path lifecycleLog;
     private static AcpSyncAgent running;
@@ -119,6 +124,8 @@ public final class EchoAcpAgent {
                 sessionsAdvertised = true;
             } else if (arg.equals("--modes")) {
                 modesAdvertised = true;
+            } else if (arg.equals("--embedded-context")) {
+                embeddedContextAdvertised = true;
             } else if (arg.startsWith("--lifecycle-log=")) {
                 lifecycleLog = Path.of(arg.substring("--lifecycle-log=".length()));
             }
@@ -137,11 +144,14 @@ public final class EchoAcpAgent {
     private static AcpSchema.AgentCapabilities capabilities() {
         AcpSchema.SessionCapabilities sessions = new AcpSchema.SessionCapabilities(
                 sessionsAdvertised ? Map.of() : null, Map.of(), null, null, null, null);
-        return AcpSchema.AgentCapabilities.builder()
+        AcpSchema.AgentCapabilities.Builder builder = AcpSchema.AgentCapabilities.builder()
                 .loadSession(sessionsAdvertised)
                 .sessionCapabilities(sessions)
-                .mcpCapabilities(new AcpSchema.McpCapabilities(mcpHttp, mcpSse))
-                .build();
+                .mcpCapabilities(new AcpSchema.McpCapabilities(mcpHttp, mcpSse));
+        if (embeddedContextAdvertised) {
+            builder.promptEmbeddedContext();
+        }
+        return builder.build();
     }
 
     private static AcpSchema.NewSessionResponse newSession(AcpSchema.NewSessionRequest request) {
@@ -156,12 +166,21 @@ public final class EchoAcpAgent {
     }
 
     private static AcpSchema.PromptResponse prompt(AcpSchema.PromptRequest request, SyncPromptContext context) {
+        boolean embeddedBlock = request.prompt().stream().anyMatch(AcpSchema.Resource.class::isInstance);
+        if (embeddedBlock && !embeddedContextAdvertised) {
+            throw new AcpProtocolException(AcpErrorCodes.INVALID_PARAMS,
+                    "the echo agent did not advertise embedded context");
+        }
         String text = request.prompt().stream()
                 .filter(AcpSchema.TextContent.class::isInstance)
                 .map(block -> ((AcpSchema.TextContent) block).text())
                 .collect(Collectors.joining(" "));
         if (text.contains(CANCEL_TRIGGER)) {
             return cancellable(context);
+        }
+        if (text.contains(ATTACHMENTS_TRIGGER)) {
+            context.sendMessage("result:blocks=" + describeAttachments(request.prompt()));
+            return AcpSchema.PromptResponse.endTurn();
         }
         if (text.contains("two-files:")) {
             writeTwoFiles(context, text.substring(text.indexOf("two-files:") + "two-files:".length()).trim());
@@ -189,6 +208,22 @@ public final class EchoAcpAgent {
             context.sendMessage("chunk:" + text);
         }
         return AcpSchema.PromptResponse.endTurn();
+    }
+
+    private static String describeAttachments(List<AcpSchema.ContentBlock> blocks) {
+        return blocks.stream().map(EchoAcpAgent::describeBlock).filter(description -> !description.isEmpty())
+                .collect(Collectors.joining(" | "));
+    }
+
+    private static String describeBlock(AcpSchema.ContentBlock block) {
+        if (block instanceof AcpSchema.ResourceLink link) {
+            return "link:" + link.name() + "@" + link.uri();
+        }
+        if (block instanceof AcpSchema.Resource resource
+                && resource.resource() instanceof AcpSchema.TextResourceContents contents) {
+            return "resource:" + contents.uri() + "=" + contents.text().replace("\n", "\\n");
+        }
+        return "";
     }
 
     private static AcpSchema.PromptResponse cancellable(SyncPromptContext context) {

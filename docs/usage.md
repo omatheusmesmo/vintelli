@@ -106,7 +106,10 @@ Scripted, one command per process (`java -jar vintelli-app/target/quarkus-app/qu
   Select an available agent with Up/Down and Enter, or click its row, to start a persistent
   ACP chat session. Type prompts and press Enter to send, use
   Shift+Enter for a line break, Ctrl+N to open a session, and Ctrl+W to close
-  the active session. Markdown streams live; tool calls and file diffs appear
+  the active session. Type `@` to attach a project file from the Go to File
+  matcher (Enter or Tab attaches it, Backspace on an empty input removes the last
+  chip), and `Ctrl+Alt+A` in the editor adds the current file or selection as a chip.
+  Markdown streams live; tool calls and file diffs appear
   inline. The agent waits while a permission request is visible until you
   choose an option or decline it. The standalone `agents prompt <text>` command
   remains available for one-shot prompts; `agents list` shows agent availability

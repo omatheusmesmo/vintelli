@@ -28,6 +28,7 @@ import java.util.stream.Stream;
 
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.AgentFileChange;
+import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.ContextAttachment;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.PermissionChoice;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.PermissionOption;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.PermissionRequest;
@@ -39,7 +40,10 @@ import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
 import dev.omatheusmesmo.vintelli.tui.editor.DiffModel;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcons;
 import dev.omatheusmesmo.vintelli.tui.icons.IconMode;
+import dev.omatheusmesmo.vintelli.api.search.ProjectSearch;
+import dev.omatheusmesmo.vintelli.api.search.ProjectSearch.FileMatch;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyActions;
+import dev.omatheusmesmo.vintelli.tui.search.ProjectSearchModel;
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Rect;
 import dev.tamboui.markdown.MarkdownView;
@@ -96,6 +100,8 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private static final String ACP_TOOL_DIFF = "acp.chat.tool-diff";
     private static final int CHANGE_ROWS_SHOWN = 3;
     private static final String BEFORE_AGENT = "Before agent";
+    private static final String ACP_FILE_ATTACH = "acp.chat.file-attach";
+    private static final String ACP_FILE_DISMISS = "acp.chat.file-dismiss";
 
     private final Provider<ShellThemes> themes;
     private final AcpChatPort chat;
@@ -103,6 +109,8 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private final IconMode iconMode;
     private final BuiltinEditor editor;
     private final ExecutorService worker = Executors.newVirtualThreadPerTaskExecutor();
+    private final ProjectSearchModel fileMatches;
+    private final List<ContextAttachment> pendingAttachments = new ArrayList<>();
     private final List<ChatSession> sessions = new ArrayList<>();
     private final List<TabHit> renderedTabs = new ArrayList<>();
     private final List<AgentHit> renderedAgents = new ArrayList<>();
@@ -135,6 +143,8 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private List<Integer> permissionChoiceByVisibleRow = List.of();
     private String input = "";
     private String notice = "";
+    private int inputTop = -1;
+    private boolean fileCompletionDismissed;
     private volatile Consumer<Buffer> renderObserver;
     private volatile Duration permissionTimeout = DEFAULT_PERMISSION_TIMEOUT;
 
@@ -144,26 +154,47 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     }
 
     public AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork) {
-        this(themes, chat, uiWork, null, FileIcons.resolve().mode());
+        this(themes, chat, uiWork, null, null, FileIcons.resolve().mode());
     }
 
     @Inject
     public AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork,
+            BuiltinEditor editor, ProjectSearch projectSearch) {
+        this(themes, chat, uiWork, editor, projectSearch, FileIcons.resolve().mode());
+    }
+
+    public AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork,
             BuiltinEditor editor) {
-        this(themes, chat, uiWork, editor, FileIcons.resolve().mode());
+        this(themes, chat, uiWork, editor, null, FileIcons.resolve().mode());
+    }
+
+    public AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork,
+            ProjectSearch projectSearch) {
+        this(themes, chat, uiWork, null, projectSearch, FileIcons.resolve().mode());
     }
 
     AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork, IconMode iconMode) {
-        this(themes, chat, uiWork, null, iconMode);
+        this(themes, chat, uiWork, null, null, iconMode);
     }
 
     AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork, BuiltinEditor editor,
             IconMode iconMode) {
+        this(themes, chat, uiWork, editor, null, iconMode);
+    }
+
+    AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork,
+            ProjectSearch projectSearch, IconMode iconMode) {
+        this(themes, chat, uiWork, null, projectSearch, iconMode);
+    }
+
+    AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork, BuiltinEditor editor,
+            ProjectSearch projectSearch, IconMode iconMode) {
         this.themes = themes;
         this.chat = chat;
         this.uiWork = uiWork;
         this.editor = editor;
         this.iconMode = iconMode;
+        this.fileMatches = projectSearch == null ? null : new ProjectSearchModel(projectSearch);
     }
 
     private ShellThemes activeThemes() {
@@ -235,6 +266,11 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             }
             return null;
         }
+        if (fileCompletionOpen(active)) {
+            if (Keys.is(event, KeyCode.ESCAPE)) return ACP_FILE_DISMISS;
+            if (!event.hasShift() && fileMatches.selectedFile() != null
+                    && (Keys.is(event, KeyCode.ENTER) || Keys.is(event, KeyCode.TAB))) return ACP_FILE_ATTACH;
+        }
         if (commandPopupOpen(active)) {
             if (Keys.is(event, KeyCode.ESCAPE)) return ACP_COMMAND_DISMISS;
             if (!event.hasShift() && (Keys.is(event, KeyCode.ENTER) || Keys.is(event, KeyCode.TAB))) return ACP_COMMAND_COMPLETE;
@@ -304,6 +340,16 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                 return true;
             }
         }
+        if (fileCompletionOpen(active)) {
+            if (Keys.is(event, KeyCode.UP)) {
+                fileMatches.move(-1);
+                return true;
+            }
+            if (Keys.is(event, KeyCode.DOWN)) {
+                fileMatches.move(1);
+                return true;
+            }
+        }
         if (commandPopupOpen(active)) {
             if (Keys.is(event, KeyCode.UP)) {
                 commandSelection = Math.max(0, commandSelection - 1);
@@ -320,7 +366,11 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                     int end = input.offsetByCodePoints(input.length(), -1);
                     input = input.substring(0, end);
                     resetCommandPopup();
+                    fileCompletionDismissed = false;
+                } else if (!active.attachments.isEmpty()) {
+                    active.attachments.remove(active.attachments.size() - 1);
                 }
+                syncFileCompletion();
                 return true;
             }
             if (Keys.is(event, KeyCode.ENTER) && event.hasShift()) {
@@ -330,6 +380,8 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             if (event.isTyping()) {
                 input = appendPrompt(input, new String(Character.toChars(event.codePoint())));
                 resetCommandPopup();
+                fileCompletionDismissed = false;
+                syncFileCompletion();
                 return true;
             }
         }
@@ -427,6 +479,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             }
             if (agentPickerOpen) {
                 agentPickerOpen = false;
+                pendingAttachments.clear();
                 notice = "";
                 return true;
             }
@@ -517,6 +570,14 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             cycleMode();
             return true;
         }
+        if (ACP_FILE_ATTACH.equals(actionId)) {
+            attachSelectedFile();
+            return true;
+        }
+        if (ACP_FILE_DISMISS.equals(actionId)) {
+            fileCompletionDismissed = true;
+            return true;
+        }
         return false;
     }
 
@@ -566,9 +627,13 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             renderEmpty(frame, area, active);
             return;
         }
+        inputTop = promptRow - (session.attachments.isEmpty() ? 0 : 1);
+        syncFileCompletion();
         renderTranscript(frame, area, session, active);
         renderPermission(frame, area, session, active);
         renderCommandPopup(frame, area, session, active);
+        renderFileCompletion(frame, area, session, active);
+        renderAttachments(frame, area, session, active);
         renderPrompt(frame, area, session, active);
         renderChanges(frame, area, active, changesRows(area));
     }
@@ -675,7 +740,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private void renderTranscript(Frame frame, Rect area, ChatSession session, ShellThemes active) {
         int innerWidth = area.width() - 2 * CONTENT_INSET;
         int top = area.y() + TRANSCRIPT_TOP;
-        int bottom = area.y() + promptRow;
+        int bottom = area.y() + inputTop;
         if (session.permission != null) bottom = Math.min(bottom, permissionRow(session) - 1);
         int height = Math.max(0, bottom - top);
         int used = 0;
@@ -1061,7 +1126,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
 
     private void renderPermission(Frame frame, Rect area, ChatSession session, ShellThemes active) {
         PendingPermission pending = session.permission;
-        if (pending == null || promptRow <= TRANSCRIPT_TOP) return;
+        if (pending == null || inputTop <= TRANSCRIPT_TOP) return;
         int row = permissionRow(session);
         List<Line> lines = new ArrayList<>();
         List<Integer> choicesByLine = new ArrayList<>();
@@ -1077,7 +1142,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         String decline = permissionChoiceIndex == options.size() ? "› [0] Decline" : "  [0] Decline";
         lines.add(Line.styled(decline, active.resolver(permissionChoiceIndex == options.size() ? "editor-diff-removed" : "tool-window").toStyle()));
         choicesByLine.add(options.size());
-        int maxRows = Math.max(1, Math.min(lines.size(), promptRow - TRANSCRIPT_TOP));
+        int maxRows = Math.max(1, Math.min(lines.size(), inputTop - TRANSCRIPT_TOP));
         if (lines.size() > maxRows) {
             int selectedLine = permissionChoiceIndex < options.size() ? permissionChoiceIndex + 1 : lines.size() - 1;
             if (maxRows == 1) {
@@ -1106,7 +1171,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
 
     private int permissionRow(ChatSession session) {
         int count = session.permission.request.options().size() + 2;
-        return Math.max(lastArea.y() + TRANSCRIPT_TOP, lastArea.y() + promptRow - count - 1);
+        return Math.max(lastArea.y() + TRANSCRIPT_TOP, lastArea.y() + inputTop - count - 1);
     }
 
     private void renderPrompt(Frame frame, Rect area, ChatSession session, ShellThemes active) {
@@ -1121,7 +1186,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private void renderCommandPopup(Frame frame, Rect area, ChatSession session, ShellThemes active) {
         if (!commandPopupOpen(session)) return;
         List<AcpChatPort.Command> matches = commandMatches(session);
-        int rows = Math.min(Math.min(matches.size(), MAX_COMMAND_ROWS), promptRow - TRANSCRIPT_TOP);
+        int rows = Math.min(Math.min(matches.size(), MAX_COMMAND_ROWS), inputTop - TRANSCRIPT_TOP);
         if (rows <= 0) return;
         int selected = Math.min(commandSelection, matches.size() - 1);
         int first = Math.max(0, selected - rows + 1);
@@ -1135,7 +1200,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                     active.resolver(current ? "tool-window-title" : "tool-window").toStyle()));
         }
         frame.renderWidget(Paragraph.builder().text(Text.from(lines)).build(),
-                new Rect(area.x() + CONTENT_INSET, area.y() + promptRow - rows, area.width() - 2 * CONTENT_INSET, rows));
+                new Rect(area.x() + CONTENT_INSET, area.y() + inputTop - rows, area.width() - 2 * CONTENT_INSET, rows));
     }
 
     private static boolean inside(Rect area, int x, int y) {
@@ -1185,6 +1250,95 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         });
     }
 
+    boolean addContext(ContextAttachment attachment) {
+        if (chat == null) {
+            return false;
+        }
+        if (activeSession() == null && !agentPickerOpen) {
+            openSession();
+        }
+        ChatSession session = activeSession();
+        if (session == null) {
+            pendingAttachments.add(attachment);
+        } else {
+            session.attachments.add(attachment);
+        }
+        return true;
+    }
+
+    private void renderAttachments(Frame frame, Rect area, ChatSession session, ShellThemes active) {
+        if (session == null || session.attachments.isEmpty()) return;
+        String chips = session.attachments.stream()
+                .map(attachment -> "[" + plainText(attachment.label()) + "]")
+                .collect(Collectors.joining(" "));
+        frame.renderWidget(Paragraph.builder().text(Text.from(chips))
+                        .style(active.resolver("tool-window-title").toStyle()).build(),
+                new Rect(area.x() + CONTENT_INSET, area.y() + inputTop, area.width() - 2 * CONTENT_INSET, 1));
+    }
+
+    private void renderFileCompletion(Frame frame, Rect area, ChatSession session, ShellThemes active) {
+        if (!fileCompletionOpen(session)) return;
+        List<FileMatch> matches = fileMatches.view().files();
+        int rows = Math.min(Math.min(matches.size(), MAX_COMMAND_ROWS), inputTop - TRANSCRIPT_TOP);
+        if (rows <= 0) return;
+        int selected = Math.min(fileMatches.selected(), matches.size() - 1);
+        int first = Math.max(0, selected - rows + 1);
+        List<Line> lines = new ArrayList<>(rows);
+        for (int index = first; index < first + rows; index++) {
+            boolean current = index == selected;
+            lines.add(Line.styled((current ? "› " : "  ") + plainText(matches.get(index).file().toString()),
+                    active.resolver(current ? "tool-window-title" : "tool-window").toStyle()));
+        }
+        frame.renderWidget(Paragraph.builder().text(Text.from(lines)).build(),
+                new Rect(area.x() + CONTENT_INSET, area.y() + inputTop - rows, area.width() - 2 * CONTENT_INSET, rows));
+    }
+
+    private boolean fileCompletionOpen(ChatSession session) {
+        return fileMatches != null && session != null && session.permission == null && !session.prompting
+                && !fileCompletionDismissed && mentionQuery() != null;
+    }
+
+    private void syncFileCompletion() {
+        if (fileMatches == null) return;
+        String query = mentionQuery();
+        if (query == null) {
+            if (fileMatches.isOpen()) fileMatches.close();
+            return;
+        }
+        if (!fileMatches.isOpen() || !query.startsWith(fileMatches.query())) {
+            fileMatches.open(ProjectSearchModel.Mode.FILES);
+        }
+        query.substring(fileMatches.query().length()).codePoints().forEach(fileMatches::type);
+    }
+
+    private String mentionQuery() {
+        String token = input.substring(mentionStart());
+        return token.startsWith("@") ? token.substring(1) : null;
+    }
+
+    private int mentionStart() {
+        int start = input.length();
+        while (start > 0 && !Character.isWhitespace(input.charAt(start - 1))) start--;
+        return start;
+    }
+
+    private void attachSelectedFile() {
+        ChatSession session = activeSession();
+        FileMatch match = fileMatches == null ? null : fileMatches.selectedFile();
+        if (session == null || match == null) return;
+        input = input.substring(0, mentionStart());
+        session.attachments.add(ContextAttachment.wholeFile(match.file(), null));
+        fileMatches.close();
+        resetCommandPopup();
+    }
+
+    private static String promptWithAttachments(String prompt, List<ContextAttachment> attachments) {
+        if (attachments.isEmpty()) return prompt;
+        String labels = attachments.stream().map(attachment -> "`" + plainText(attachment.label()) + "`")
+                .collect(Collectors.joining(" "));
+        return prompt.isEmpty() ? "Attached: " + labels : prompt + "\n\nAttached: " + labels;
+    }
+
     private static String modeLabel(ChatSession session) {
         if (session == null || session.modeIndex() < 0) return "";
         return "Mode: " + session.modes.get(session.modeIndex()).name();
@@ -1221,6 +1375,8 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         String title = agent.id().equals("configured") ? "Chat " + (++sessionSequence)
                 : plainText(agent.name()) + " " + (++sessionSequence);
         ChatSession session = new ChatSession("opening-" + UUID.randomUUID(), title);
+        session.attachments.addAll(pendingAttachments);
+        pendingAttachments.clear();
         sessions.add(session);
         activeIndex = sessions.size() - 1;
         input = "";
@@ -1381,14 +1537,16 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private void sendPrompt() {
         ChatSession session = activeSession();
         String prompt = input.strip();
-        if (session == null || session.opening || session.prompting || prompt.isBlank()) return;
+        List<ContextAttachment> attached = session == null ? List.of() : List.copyOf(session.attachments);
+        if (session == null || session.opening || session.prompting || (prompt.isBlank() && attached.isEmpty())) return;
         input = "";
-        session.addMarkdown("You", prompt);
+        session.attachments.clear();
+        session.addMarkdown("You", promptWithAttachments(prompt, attached));
         session.prompting = true;
         scrollOffset = 0;
         worker.submit(() -> {
             try {
-                chat.prompt(session.id, prompt);
+                chat.prompt(session.id, prompt, attached);
             } catch (RuntimeException failure) {
                 String message = detail(failure);
                 uiWork.execute(() -> session.addNotice("Prompt failed: " + message));
@@ -1508,6 +1666,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         private volatile String id;
         private final String title;
         private final List<ChatBlock> blocks = new ArrayList<>();
+        private final List<ContextAttachment> attachments = new ArrayList<>();
         private final Map<String, ToolBlock> tools = new HashMap<>();
         private PlanBlock plan;
         private List<AcpChatPort.Command> commands = List.of();

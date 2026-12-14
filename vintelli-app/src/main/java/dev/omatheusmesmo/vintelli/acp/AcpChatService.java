@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.vintelli.acp;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -40,6 +42,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
     private static final System.Logger LOG = System.getLogger(AcpChatService.class.getName());
     private static final Duration SESSION_CLOSE_TIMEOUT = Duration.ofSeconds(2);
     private static final Duration CLIENT_CLOSE_TIMEOUT = Duration.ofSeconds(12);
+    private static final String TEXT_MIME_TYPE = "text/plain";
 
     private final AcpAgentClientFactory agents;
     private final AcpAgentCatalog catalog;
@@ -119,10 +122,16 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
 
     @Override
     public String prompt(String sessionId, String text) {
+        return prompt(sessionId, text, List.of());
+    }
+
+    @Override
+    public String prompt(String sessionId, String text, List<ContextAttachment> attachments) {
         Session session = requireSession(sessionId);
         session.workspace().beginTurn();
         try {
-            AcpSchema.PromptResponse result = session.client().prompt(AcpSchema.PromptRequest.text(session.remoteId(), text));
+            List<AcpSchema.ContentBlock> blocks = contentBlocks(text, attachments, embeddedContext(session.client()));
+            AcpSchema.PromptResponse result = session.client().prompt(new AcpSchema.PromptRequest(session.remoteId(), blocks));
             String reason = result.stopReason() == null ? "unknown" : result.stopReason().value();
             session.updates().accept(new TurnStopped(reason));
             return reason;
@@ -130,6 +139,65 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
             String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
             session.updates().accept(new Failure(message));
             throw failure;
+        }
+    }
+
+    private List<AcpSchema.ContentBlock> contentBlocks(String text, List<ContextAttachment> attachments, boolean embedded) {
+        List<AcpSchema.ContentBlock> blocks = new ArrayList<>();
+        if (!text.isBlank() || attachments.isEmpty()) {
+            blocks.add(new AcpSchema.TextContent(text));
+        }
+        for (ContextAttachment attachment : attachments) {
+            blocks.add(embedded ? embeddedResource(attachment) : resourceLink(attachment));
+        }
+        return List.copyOf(blocks);
+    }
+
+    private static boolean embeddedContext(AcpSyncClient client) {
+        NegotiatedCapabilities capabilities = client.getAgentCapabilities();
+        return capabilities != null && capabilities.supportsEmbeddedContext();
+    }
+
+    private AcpSchema.ContentBlock resourceLink(ContextAttachment attachment) {
+        return new AcpSchema.ResourceLink("resource_link", attachment.label(), attachmentUri(attachment),
+                null, null, null, null, null, Map.of());
+    }
+
+    private AcpSchema.ContentBlock embeddedResource(ContextAttachment attachment) {
+        AcpSchema.TextResourceContents contents = new AcpSchema.TextResourceContents(attachmentText(attachment),
+                attachmentUri(attachment), TEXT_MIME_TYPE);
+        return new AcpSchema.Resource("resource", contents, null, Map.of());
+    }
+
+    private String attachmentUri(ContextAttachment attachment) {
+        String uri = absolutePath(attachment).toUri().toString();
+        return attachment.whole() ? uri : uri + "#L" + attachment.startLine() + "-" + attachment.endLine();
+    }
+
+    private String attachmentText(ContextAttachment attachment) {
+        if (attachment.text() != null) {
+            return attachment.text();
+        }
+        try {
+            return Files.readString(absolutePath(attachment));
+        } catch (IOException readFailure) {
+            throw new IllegalStateException("Cannot read " + attachment.label() + ": " + readFailure.getMessage(), readFailure);
+        }
+    }
+
+    private Path absolutePath(ContextAttachment attachment) {
+        Path resolved = projectRoot.resolve(attachment.file()).toAbsolutePath().normalize();
+        if (!realPath(resolved).startsWith(realPath(projectRoot))) {
+            throw new IllegalArgumentException("Cannot attach " + attachment.label() + ": it is outside the project");
+        }
+        return resolved;
+    }
+
+    private static Path realPath(Path path) {
+        try {
+            return path.toRealPath();
+        } catch (IOException missing) {
+            return path;
         }
     }
 

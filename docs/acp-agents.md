@@ -127,6 +127,24 @@ with the reason, and Enter starts nothing. An agent that is not ready shows its
 own reason the same way. With one configured agent, `Ctrl+O` lists that agent's
 sessions directly, and Escape returns to its picker.
 
+## Context attachments
+
+A prompt can carry files and line ranges as context:
+
+- `Ctrl+Alt+A` in the editor, the Edit menu entry Add to Agent Context and the
+  command palette add the active file, or the selected lines, to the next prompt
+  of the ACP Agents conversation. The window opens when it is hidden. Chips show
+  above the prompt input, such as `[Main.java:3-7]`. Backspace on an empty input
+  removes the last chip, and Enter sends the chips with the text.
+- Typing `@` at the start of a word lists project files through the Go to File
+  matcher. Enter or Tab attaches the selected file, and Escape closes the list.
+- Each chip is sent as a content block. When the agent advertises
+  `promptCapabilities.embeddedContext`, the block is an embedded `resource` with
+  the text. Otherwise it is a `resource_link` that names the file by its
+  `file://` URI, with `#L<start>-<end>` for a line range. An editor chip sends
+  the buffer text, so unsaved edits reach the agent. An `@` file sends its text
+  from disk when the block is embedded.
+
 ## File system and terminals
 
 Every chat session advertises file and terminal access to its agent. Each

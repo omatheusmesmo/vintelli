@@ -58,6 +58,7 @@ public final class KeyActions {
     public static final String EDIT_BREAKPOINT_CONDITION = "editor_editBreakpointCondition";
     public static final String DUPLICATE_LINE = "editor_duplicateLine";
     public static final String SELECT_ALL = "editor_selectAll";
+    public static final String ADD_TO_AGENT_CONTEXT = "editor_addToAgentContext";
     public static final String GO_TO_FILE = "navigation_goToFile";
     public static final String GO_TO_CLASS = "navigation_goToClass";
     public static final String GO_TO_SYMBOL = "navigation_goToSymbol";
@@ -190,6 +191,7 @@ public final class KeyActions {
                 new KeyAction(EXTRACT_VARIABLE, "Extract Variable"),
                 new KeyAction(EXTRACT_METHOD, "Extract Method"),
                 new KeyAction(EXTRACT_CONSTANT, "Extract Constant"),
+                new KeyAction(ADD_TO_AGENT_CONTEXT, "Add to Agent Context"),
                 new KeyAction(REFORMAT_CODE, "Reformat Code"),
                 new KeyAction(OPTIMIZE_IMPORTS, "Optimize Imports"),
                 new KeyAction(EDITOR_RENAME, "Rename Symbol"),
