@@ -116,6 +116,8 @@ debug.pause,,,vintelli-only,Pause Program is not on the IntelliJ reference page;
 debug.set-value,,F2,different,"Set Value is F2 in IntelliJ; F2 sets the value only while the Debug window holds the keyboard (a window key like e for Evaluate), because the keymap keeps F2 on Next Problem, so the palette runs the action"
 debug.exception-uncaught,,,vintelli-only,"Toggles breaking on uncaught exceptions; IntelliJ manages exception breakpoints from its Breakpoints dialog, so no chord is bound here"
 debug.exception-caught,,,vintelli-only,"Toggles breaking on caught exceptions; IntelliJ manages exception breakpoints from its Breakpoints dialog, so no chord is bound here"
+debug.view-breakpoints,Ctrl+Shift+F8,Ctrl+Shift+F8,same,"View Breakpoints with the IntelliJ chord; a terminal that does not send Ctrl+Shift+F8 reaches it from the palette and the Run menu (docs/keymap.md)"
+debug.remove-all-breakpoints,,,vintelli-only,"Removes every breakpoint of the project; no IntelliJ chord is bound here, the palette and the Run menu reach it"
 debug.step-over,F8,F8,same,"Step Over; answers only while a debug session is suspended, otherwise F8 keeps its action"
 debug.step-into,F7,F7,same,"Step Into; answers only while a debug session is suspended, except in a focused diff tab where F7 is Next Difference; otherwise F7 is New File in the project pane"
 debug.step-out,Shift+F8,Shift+F8,same,Step Out; answers only while a debug session is suspended

@@ -22,7 +22,9 @@ import jakarta.enterprise.inject.Instance;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.Consumer;
 
@@ -59,6 +61,7 @@ public final class DebugProviderFixture {
     public static final class RecordingDebug implements DebugCapability {
 
         private final BlockingQueue<ExceptionBreakpoints> requests = new LinkedBlockingQueue<>();
+        private final Map<String, List<DebugCapability.SourceBreakpoint>> sources = new ConcurrentHashMap<>();
         private final boolean failing;
 
         public RecordingDebug(boolean failing) {
@@ -67,6 +70,16 @@ public final class DebugProviderFixture {
 
         public BlockingQueue<ExceptionBreakpoints> requests() {
             return requests;
+        }
+
+        public List<DebugCapability.SourceBreakpoint> sent(String sourcePath) {
+            return sources.getOrDefault(sourcePath, List.of());
+        }
+
+        @Override public CapabilityResult<List<DebugCapability.SourceBreakpoint>> setBreakpoints(String sourcePath,
+                List<DebugCapability.SourceBreakpoint> breakpoints) {
+            sources.put(sourcePath, List.copyOf(breakpoints));
+            return CapabilityResult.ok(breakpoints);
         }
 
         @Override public CapabilityResult<ExceptionBreakpoints> setExceptionBreakpoints(ExceptionBreakpoints value) {

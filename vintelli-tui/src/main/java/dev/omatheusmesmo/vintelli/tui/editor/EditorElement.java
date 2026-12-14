@@ -69,6 +69,7 @@ final class EditorElement implements Element {
     private static final String PENDING_BREAKPOINT_ROLE = "editor-breakpoint-pending";
     private static final String REJECTED_BREAKPOINT_ROLE = "editor-breakpoint-rejected";
     private static final String LOGPOINT_ROLE = "editor-breakpoint-logpoint";
+    private static final String DISABLED_BREAKPOINT_ROLE = "editor-breakpoint-disabled";
     private static final String EXECUTION_LINE_ROLE = "editor-execution-line";
     private static final String CARET_ROLE = "editor-caret";
     private static final String MATCHED_BRACE_ROLE = "editor-matched-brace";
@@ -613,6 +614,9 @@ final class EditorElement implements Element {
                     marker = marker.charAt(0) + "?";
                 } else if (!breakpoint.hitCondition().isEmpty()) {
                     marker = marker.charAt(0) + "#";
+                }
+                if (!breakpoint.enabled()) {
+                    markerStyle = roleStyle(context, DISABLED_BREAKPOINT_ROLE);
                 }
             } else if (quickFixHint) {
                 marker = ascii ? QUICK_FIX_ASCII : QUICK_FIX;

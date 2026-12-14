@@ -113,6 +113,8 @@ public final class KeyActions {
     public static final String DEBUG_SET_VALUE = "debug.set-value";
     public static final String DEBUG_EXCEPTION_UNCAUGHT = "debug.exception-uncaught";
     public static final String DEBUG_EXCEPTION_CAUGHT = "debug.exception-caught";
+    public static final String DEBUG_VIEW_BREAKPOINTS = "debug.view-breakpoints";
+    public static final String DEBUG_REMOVE_ALL_BREAKPOINTS = "debug.remove-all-breakpoints";
     public static final String RUN_REFRESH = "run.refresh";
     public static final String RUN_CHOOSE_CONFIGURATION = "run.choose-configuration";
     public static final String RUN_SELECT_NEXT = "run.select-next";
@@ -223,6 +225,8 @@ public final class KeyActions {
                 new KeyAction(DEBUG_SET_VALUE, "Set Value of Selected Variable"),
                 new KeyAction(DEBUG_EXCEPTION_UNCAUGHT, "Break on Uncaught Exceptions"),
                 new KeyAction(DEBUG_EXCEPTION_CAUGHT, "Break on Caught Exceptions"),
+                new KeyAction(DEBUG_VIEW_BREAKPOINTS, "View Breakpoints"),
+                new KeyAction(DEBUG_REMOVE_ALL_BREAKPOINTS, "Remove All Breakpoints"),
                 new KeyAction(TERMINAL_EXECUTE, "Execute Terminal Command"),
                 new KeyAction(PROBLEMS_NAVIGATE, "Open Selected Problem"),
                 new KeyAction(PROBLEMS_REFRESH, "Refresh Problems"),

@@ -51,6 +51,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
@@ -77,6 +78,9 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     public record RecentLocation(Path file, int line, boolean changed) {}
     /** The file and the caret, the position a language server names the enclosing ranges of. */
     public record SelectionSpot(Path file, int line, int column) {}
+
+    /** A breakpoint of the project with the file and the zero based row it marks, disabled ones included. */
+    public record ProjectBreakpoint(Path file, int row, DebugCapability.SourceBreakpoint breakpoint) {}
     public enum PointerGesture { PRESS, DRAG, RELEASE, SCROLL_UP, SCROLL_DOWN }
     /**
      * Caret, selection and viewport after pointer input. Line and column are document positions;
@@ -366,7 +370,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         DebugCapability.SourceBreakpoint point = current.get();
         DebugCapability.SourceBreakpoint updated = new DebugCapability.SourceBreakpoint(point.sourcePath(),
                 point.line(), DebugCapability.BreakpointState.PENDING, "", null, point.sourcePath(),
-                edit.condition(), edit.logMessage(), edit.hitCondition());
+                edit.condition(), edit.logMessage(), edit.hitCondition(), point.enabled());
         breakpoints.get(document.file()).put(document.row(), updated);
         breakpointGeneration++;
         syncBreakpoints(document.file());
@@ -385,6 +389,29 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         return point.line() + ":" + point.condition() + ":" + point.logMessage() + ":" + point.hitCondition();
     }
 
+    private static List<String> sentIdentities(Map<Integer, DebugCapability.SourceBreakpoint> points) {
+        return identities(points.values().stream().filter(DebugCapability.SourceBreakpoint::enabled).toList());
+    }
+
+    private static List<String> identities(Collection<DebugCapability.SourceBreakpoint> points) {
+        return points.stream().map(BuiltinEditor::breakpointIdentity).toList();
+    }
+
+    /** The provider's verdict on the enabled breakpoints, with the disabled ones kept as they are. */
+    private static Map<Integer, DebugCapability.SourceBreakpoint> withDisabledKept(
+            Map<Integer, DebugCapability.SourceBreakpoint> current, Collection<DebugCapability.SourceBreakpoint> applied) {
+        Map<Integer, DebugCapability.SourceBreakpoint> merged = new TreeMap<>();
+        for (DebugCapability.SourceBreakpoint point : applied) {
+            merged.put(point.line() - 1, point);
+        }
+        current.forEach((line, point) -> {
+            if (!point.enabled()) {
+                merged.put(line, point);
+            }
+        });
+        return merged;
+    }
+
     synchronized boolean toggleBreakpoint(int line) {
         EditorDocument document = document();
         if (document == null || line < 0 || line >= document.lineCount()) {
@@ -399,6 +426,64 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         syncBreakpoints(document.file());
         persistBreakpoints();
         return true;
+    }
+
+    /** Every breakpoint of the project, ordered by file and row, disabled ones included. */
+    public synchronized List<ProjectBreakpoint> breakpointLocations() {
+        ensureSession();
+        List<ProjectBreakpoint> locations = new ArrayList<>();
+        breakpoints.forEach((file, points) -> points.forEach((row, point) ->
+                locations.add(new ProjectBreakpoint(file, row, point))));
+        locations.sort(Comparator.comparing((ProjectBreakpoint location) -> location.file().toString())
+                .thenComparingInt(ProjectBreakpoint::row));
+        return List.copyOf(locations);
+    }
+
+    /** Removes the breakpoint on the row; the gutter, the store and an active session follow the same set. */
+    public synchronized boolean removeBreakpoint(Path file, int row) {
+        Map<Integer, DebugCapability.SourceBreakpoint> source = breakpoints.get(file);
+        if (source == null || source.remove(row) == null) {
+            return false;
+        }
+        breakpointGeneration++;
+        syncBreakpoints(file);
+        persistBreakpoints();
+        status = "Breakpoint removed";
+        return true;
+    }
+
+    /** Enables or disables the breakpoint on the row; a disabled one is kept, drawn dimmed and never sent. */
+    public synchronized boolean setBreakpointEnabled(Path file, int row, boolean enabled) {
+        Map<Integer, DebugCapability.SourceBreakpoint> source = breakpoints.get(file);
+        DebugCapability.SourceBreakpoint point = source == null ? null : source.get(row);
+        if (point == null) {
+            return false;
+        }
+        source.put(row, enabled
+                ? point.withEnabled(true).withOutcome(DebugCapability.BreakpointState.PENDING, "", null, point.sourcePath())
+                : point.withEnabled(false));
+        breakpointGeneration++;
+        syncBreakpoints(file);
+        persistBreakpoints();
+        status = enabled ? "Breakpoint enabled" : "Breakpoint disabled";
+        return true;
+    }
+
+    /** Removes every breakpoint of the project and returns how many there were. */
+    public synchronized int removeAllBreakpoints() {
+        int removed = breakpoints.values().stream().mapToInt(Map::size).sum();
+        if (removed == 0) {
+            return 0;
+        }
+        List<Path> files = List.copyOf(breakpoints.keySet());
+        for (Path file : files) {
+            breakpoints.put(file, new TreeMap<>());
+        }
+        breakpointGeneration++;
+        files.forEach(this::syncBreakpoints);
+        persistBreakpoints();
+        status = "Removed " + removed + (removed == 1 ? " breakpoint" : " breakpoints");
+        return removed;
     }
 
     public synchronized boolean toggleBreakpointAtCaret() {
@@ -437,24 +522,20 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
                     List<DebugCapability.SourceBreakpoint> requested;
                     synchronized (BuiltinEditor.this) {
                         requested = breakpoints.getOrDefault(file, Map.of()).values().stream()
+                                .filter(DebugCapability.SourceBreakpoint::enabled)
                                 .sorted(Comparator.comparingInt(DebugCapability.SourceBreakpoint::line)).toList();
                     }
                     CapabilityResult<List<DebugCapability.SourceBreakpoint>> result = available.provider()
                             .setBreakpoints(file.toString(), requested);
                     if (result instanceof CapabilityResult.Ok<List<DebugCapability.SourceBreakpoint>> ok) {
-                        Map<Integer, DebugCapability.SourceBreakpoint> synchronizedPoints = new TreeMap<>();
-                        for (DebugCapability.SourceBreakpoint point : ok.value()) {
-                            synchronizedPoints.put(point.line() - 1, point);
-                        }
+                        List<DebugCapability.SourceBreakpoint> applied = ok.value().stream()
+                                .sorted(Comparator.comparingInt(DebugCapability.SourceBreakpoint::line)).toList();
                         synchronized (BuiltinEditor.this) {
-                            List<String> currentPoints = breakpoints.getOrDefault(file, Map.of()).values().stream()
-                                    .map(BuiltinEditor::breakpointIdentity).toList();
-                            List<String> appliedPoints = synchronizedPoints.values().stream()
-                                    .map(BuiltinEditor::breakpointIdentity).toList();
-                            if (!currentPoints.equals(appliedPoints)) {
+                            Map<Integer, DebugCapability.SourceBreakpoint> current = breakpoints.getOrDefault(file, Map.of());
+                            if (!sentIdentities(current).equals(identities(applied))) {
                                 return;
                             }
-                            breakpoints.put(file, synchronizedPoints);
+                            breakpoints.put(file, withDisabledKept(current, applied));
                             persistBreakpoints();
                         }
                     } else {
@@ -475,8 +556,8 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
             return;
         }
         Map<Integer, DebugCapability.SourceBreakpoint> pending = new TreeMap<>();
-        source.forEach((line, point) -> pending.put(line, point.withOutcome(DebugCapability.BreakpointState.PENDING,
-                reason, null, point.sourcePath())));
+        source.forEach((line, point) -> pending.put(line, point.enabled()
+                ? point.withOutcome(DebugCapability.BreakpointState.PENDING, reason, null, point.sourcePath()) : point));
         breakpoints.put(file, pending);
     }
 
@@ -566,7 +647,9 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
                             source.getValue().keySet().stream().toList(),
                             detailsOf(source.getValue(), DebugCapability.SourceBreakpoint::condition),
                             detailsOf(source.getValue(), DebugCapability.SourceBreakpoint::logMessage),
-                            detailsOf(source.getValue(), DebugCapability.SourceBreakpoint::hitCondition)))
+                            detailsOf(source.getValue(), DebugCapability.SourceBreakpoint::hitCondition),
+                            source.getValue().entrySet().stream().filter(entry -> !entry.getValue().enabled())
+                                    .map(Map.Entry::getKey).collect(Collectors.toSet())))
                     .toList();
             breakpointStore.save(project, sources);
         } catch (IOException failure) {
@@ -694,6 +777,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private Map<Path, List<DebugCapability.SourceBreakpoint>> breakpointSnapshotContents() {
         Map<Path, List<DebugCapability.SourceBreakpoint>> snapshot = new HashMap<>();
         breakpoints.forEach((file, points) -> snapshot.put(file, points.values().stream()
+                .filter(DebugCapability.SourceBreakpoint::enabled)
                 .sorted(Comparator.comparingInt(DebugCapability.SourceBreakpoint::line)).toList()));
         return Map.copyOf(snapshot);
     }
@@ -726,13 +810,12 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
             if (current == null) {
                 continue;
             }
-            Map<Integer, DebugCapability.SourceBreakpoint> byLine = new TreeMap<>();
-            source.getValue().forEach(point -> byLine.put(point.line() - 1, point));
-            if (!current.values().stream().map(BuiltinEditor::breakpointIdentity).toList()
-                    .equals(byLine.values().stream().map(BuiltinEditor::breakpointIdentity).toList())) {
+            List<DebugCapability.SourceBreakpoint> applied = source.getValue().stream()
+                    .sorted(Comparator.comparingInt(DebugCapability.SourceBreakpoint::line)).toList();
+            if (!sentIdentities(current).equals(identities(applied))) {
                 continue;
             }
-            breakpoints.put(source.getKey(), byLine);
+            breakpoints.put(source.getKey(), withDisabledKept(current, applied));
         }
         persistBreakpoints();
     }
@@ -1826,7 +1909,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
                         restored.put(line, new DebugCapability.SourceBreakpoint(source.file().toString(), line + 1,
                                 DebugCapability.BreakpointState.PENDING, "", null, source.file().toString(),
                                 source.conditions().getOrDefault(line, ""), source.logMessages().getOrDefault(line, ""),
-                                source.hitConditions().getOrDefault(line, "")));
+                                source.hitConditions().getOrDefault(line, ""), !source.disabledLines().contains(line)));
                     }
                 }
                 if (!breakpoints.isEmpty()) {

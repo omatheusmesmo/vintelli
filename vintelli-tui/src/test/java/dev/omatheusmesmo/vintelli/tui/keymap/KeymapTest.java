@@ -85,6 +85,21 @@ class KeymapTest {
     }
 
     @Test
+    void ctrlShiftF8ViewsBreakpointsAndIsNotTheToggleOrTheStepOutChord() {
+        Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, WINDOWS);
+        KeyEvent ctrlShiftF8 = KeyEvent.ofKey(KeyCode.F8, CTRL_SHIFT);
+
+        assertTrue(keymap.matches(ctrlShiftF8, KeyActions.DEBUG_VIEW_BREAKPOINTS));
+        assertFalse(keymap.matches(ctrlShiftF8, KeyActions.TOGGLE_BREAKPOINT),
+                "Ctrl+Shift+F8 must not also toggle the breakpoint on Ctrl+F8");
+        assertFalse(keymap.matches(ctrlShiftF8, KeyActions.DEBUG_STEP_OUT),
+                "Ctrl+Shift+F8 must not also step out on Shift+F8");
+        assertFalse(keymap.matches(KeyEvent.ofKey(KeyCode.F8, KeyModifiers.CTRL), KeyActions.DEBUG_VIEW_BREAKPOINTS));
+        assertTrue(keymap.matches(KeyEvent.ofKey(KeyCode.F8, KeyModifiers.of(false, false, true)),
+                KeyActions.DEBUG_STEP_OUT));
+    }
+
+    @Test
     void terminalOpensWithAltF12AndKeepsAltTwoAsASecondBinding() {
         Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, WINDOWS);
 
@@ -181,6 +196,7 @@ class KeymapTest {
                 "run.debug", "run.execute", "run.refresh", "run.stop", "run.choose-configuration",
                 "debug.pause", "debug.resume", "debug.step-into", "debug.step-out", "debug.step-over", "debug.set-value",
                 "debug.exception-uncaught", "debug.exception-caught",
+                "debug.view-breakpoints", "debug.remove-all-breakpoints",
                 "terminal.execute",
                 "problems.navigate", "problems.refresh", "problems.select-next", "problems.select-previous",
                 "problems.filter-all", "problems.filter-errors", "problems.filter-warnings",

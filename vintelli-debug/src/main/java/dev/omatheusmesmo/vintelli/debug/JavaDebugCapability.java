@@ -288,6 +288,7 @@ public final class JavaDebugCapability implements DebugCapability {
             return CapabilityResult.failed(new CapabilityFailure("Breakpoint source path does not match the request", sourcePath));
         }
         List<DebugCapability.SourceBreakpoint> requested = breakpoints == null ? List.of() : breakpoints.stream()
+                .filter(DebugCapability.SourceBreakpoint::enabled)
                 .sorted(Comparator.comparingInt(DebugCapability.SourceBreakpoint::line)).toList();
         synchronized (breakpointSetsLock) {
             Object sourceLock = sourceBreakpointLocks.computeIfAbsent(sourcePath, ignored -> new Object());
