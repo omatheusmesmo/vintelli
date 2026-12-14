@@ -27,6 +27,7 @@ import dev.omatheusmesmo.vintelli.api.capability.CodeActionCapability;
 import dev.omatheusmesmo.vintelli.api.capability.CompletionCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability;
 import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
+import dev.omatheusmesmo.vintelli.api.capability.TypeHierarchyCapability;
 import jakarta.annotation.PreDestroy;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -43,6 +44,7 @@ import org.eclipse.lsp4j.CompletionList;
 import org.eclipse.lsp4j.InsertReplaceEdit;
 import org.eclipse.lsp4j.InsertTextFormat;
 import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.TypeHierarchyItem;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DocumentHighlight;
 import org.eclipse.lsp4j.DocumentHighlightKind;
@@ -668,6 +670,22 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
     }
 
     /**
+     * @return the types the type under the position extends or implements
+     */
+    public CapabilityResult<List<TypeHierarchyCapability.TypeSite>> supertypes(
+            TypeHierarchyCapability.SourcePosition position) {
+        return typeSite(requestSelection(), position, false);
+    }
+
+    /**
+     * @return the types that extend or implement the type under the position
+     */
+    public CapabilityResult<List<TypeHierarchyCapability.TypeSite>> subtypes(
+            TypeHierarchyCapability.SourcePosition position) {
+        return typeSite(requestSelection(), position, true);
+    }
+
+    /**
      * @return the name of the profile that serves, empty while none is selected
      */
     public Optional<String> activeProfileName() {
@@ -760,6 +778,38 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
     @FunctionalInterface
     private interface SessionQuery<V> {
         V fetch(LspServerSession session) throws IOException, InterruptedException, ExecutionException, TimeoutException;
+    }
+
+    private CapabilityResult<List<TypeHierarchyCapability.TypeSite>> typeSite(Selection selection,
+            TypeHierarchyCapability.SourcePosition position, boolean subtypes) {
+        if (selection.failure() != null) {
+            return CapabilityResult.failed(new CapabilityFailure("unavailable", selection.failure()));
+        }
+        try {
+            LspServerSession current = ensureStarted(selection);
+            String uri = LspServerSession.uriFor(position.filePath());
+            List<TypeHierarchyItem> items = current.prepareTypeHierarchy(uri, new Position(position.line(),
+                    position.column()));
+            if (items == null || items.isEmpty()) {
+                return CapabilityResult.failed(new CapabilityFailure("not-resolvable",
+                        "the position " + position.filePath() + ":" + position.line() + ":" + position.column()
+                                + " does not resolve to a type"));
+            }
+            List<TypeHierarchyItem> related = subtypes ? current.subtypes(items.get(0))
+                    : current.supertypes(items.get(0));
+            List<TypeHierarchyCapability.TypeSite> types = new ArrayList<>();
+            if (related != null) {
+                for (TypeHierarchyItem item : related) {
+                    types.add(typeSiteOf(item));
+                }
+            }
+            return CapabilityResult.ok(List.copyOf(types));
+        } catch (ExecutionException | IOException | InterruptedException | TimeoutException | RuntimeException failure) {
+            if (failure instanceof InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return CapabilityResult.failed(failureDetail(selection, failure));
+        }
     }
 
     private static CapabilityFailure failureDetail(Selection selection, Throwable failure) {
@@ -1007,6 +1057,14 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
         }
         return new CompletionCapability.Replacement(range.getStart().getLine(), range.getStart().getCharacter(),
                 range.getEnd().getLine(), range.getEnd().getCharacter(), newText);
+    }
+
+    private static TypeHierarchyCapability.TypeSite typeSiteOf(TypeHierarchyItem item) {
+        Position start = item.getSelectionRange().getStart();
+        return new TypeHierarchyCapability.TypeSite(item.getName(), item.getDetail(),
+                new TypeHierarchyCapability.SourcePosition(
+                        Path.of(LspServerSession.fileFor(item.getUri())),
+                        start.getLine(), start.getCharacter()));
     }
 
     private static CallHierarchyCapability.CallSite callSiteOf(CallHierarchyItem item) {

@@ -48,6 +48,8 @@ import dev.omatheusmesmo.vintelli.tui.search.ProjectSearchModel;
 import dev.omatheusmesmo.vintelli.tui.search.ProjectSearchOverlay;
 import dev.omatheusmesmo.vintelli.tui.navigation.NavigationTarget;
 import dev.omatheusmesmo.vintelli.tui.navigation.NavigationTargetsOverlay;
+import dev.omatheusmesmo.vintelli.tui.hierarchy.TypeRequests;
+import dev.omatheusmesmo.vintelli.tui.hierarchy.TypeTree;
 import dev.omatheusmesmo.vintelli.tui.navigation.UsageSearch;
 import dev.omatheusmesmo.vintelli.tui.symbol.SymbolSearchModel;
 import dev.omatheusmesmo.vintelli.tui.symbol.SymbolSearchOverlay;
@@ -56,6 +58,7 @@ import dev.omatheusmesmo.vintelli.api.capability.CapabilityRegistry;
 import dev.omatheusmesmo.vintelli.api.idea.IdeaMcpConnection;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.api.capability.ProjectFileOperations;
+import dev.omatheusmesmo.vintelli.api.capability.TypeHierarchyCapability;
 import dev.omatheusmesmo.vintelli.api.capability.VersionControlCapability;
 import dev.omatheusmesmo.vintelli.api.dependencies.ProjectDependencyGraph;
 import dev.omatheusmesmo.vintelli.api.dependencies.ProjectDependencyGraphProvider;
@@ -210,6 +213,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     private final EditorPanel editorPanel;
     private final NavigationTargetsOverlay navigationTargetsOverlay;
     private final FindToolWindow findWindow;
+    private final TypeHierarchyToolWindow typeHierarchyWindow;
     private final QuickFixController quickFix;
     private final ExtractController extract;
     private final QuickFixOverlay quickFixOverlay;
@@ -327,6 +331,12 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                 .map(FindToolWindow.class::cast).findFirst().orElse(null);
         if (this.findWindow != null) {
             this.findWindow.setOpener(this::openUsage);
+        }
+        this.typeHierarchyWindow = this.toolWindows.stream().filter(TypeHierarchyToolWindow.class::isInstance)
+                .map(TypeHierarchyToolWindow.class::cast).findFirst().orElse(null);
+        if (this.typeHierarchyWindow != null) {
+            this.typeHierarchyWindow.setFetch(new TypeRequests(capabilityRegistry, this::deliverToRenderThread));
+            this.typeHierarchyWindow.setOpener(this::openTypeSite);
         }
         this.quickFix = new QuickFixController(capabilityRegistry, editor, this::deliverToRenderThread,
                 message -> status = message);
@@ -1123,6 +1133,11 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             @Override
             public boolean showUsages(UsageSearch search) {
                 return VintelliShell.this.showUsages(search);
+            }
+
+            @Override
+            public boolean showTypeHierarchy(String symbol, TypeHierarchyCapability.SourcePosition position) {
+                return VintelliShell.this.showTypeHierarchy(symbol, position);
             }
         };
     }
@@ -2261,6 +2276,24 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                 manager.setFocus("editor-panel");
             }
         }
+    }
+
+    private boolean showTypeHierarchy(String symbol, TypeHierarchyCapability.SourcePosition position) {
+        if (typeHierarchyWindow == null) {
+            return false;
+        }
+        typeHierarchyWindow.open(symbol, position, TypeTree.Direction.SUPERTYPES);
+        switchToToolWindow(toolWindows.indexOf(typeHierarchyWindow));
+        status = "Type hierarchy of " + symbol;
+        return true;
+    }
+
+    private void openTypeSite(TypeHierarchyCapability.SourcePosition position) {
+        if (!Files.isRegularFile(position.filePath())) {
+            status = "Not a project file: " + position.filePath();
+            return;
+        }
+        editorController.openRevealed(position.filePath(), position.line());
     }
 
     private boolean showUsages(UsageSearch search) {

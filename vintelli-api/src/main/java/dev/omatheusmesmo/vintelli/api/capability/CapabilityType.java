@@ -12,6 +12,7 @@ public enum CapabilityType {
     READ_FILE("read-file"),
     DIAGNOSTICS("diagnostics"),
     CALL_HIERARCHY("call-hierarchy"),
+    TYPE_HIERARCHY("type-hierarchy"),
     CODE_ACTION("code-action"),
     COMPLETION("completion"),
     HOVER("hover"),

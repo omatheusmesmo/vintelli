@@ -39,6 +39,7 @@ final class CapabilityStateLine {
             case READ_FILE -> "Read File";
             case DIAGNOSTICS -> "Problems";
             case CALL_HIERARCHY -> "Call Hierarchy";
+            case TYPE_HIERARCHY -> "Type Hierarchy";
             case CODE_ACTION -> "Code Actions";
             case COMPLETION -> "Completion";
             case HOVER -> "Hover";

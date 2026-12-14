@@ -197,7 +197,7 @@ class KeymapTest {
                 "editor_toggleBreakpoint", "editor_editBreakpointCondition",
                 "navigation_goToFile", "navigation_goToClass", "navigation_goToSymbol", "navigation_findInFiles",
                 "navigation_goToLine", "navigation_back", "navigation_forward",
-                "navigation_recentLocations", "navigation_lastEditLocation",
+                "navigation_recentLocations", "navigation_lastEditLocation", "navigation_typeHierarchy",
                 "navigation_focusBreadcrumbs",
                 "layout_project_wider", "layout_project_narrower", "layout_bottom_taller", "layout_bottom_shorter",
                 "focusEditor", "shell.theme.switch", "shell.settings", "project_new_file", "project_new_directory", "project_rename",
@@ -230,6 +230,20 @@ class KeymapTest {
         assertTrue(vim.matches(KeyEvent.ofKey(KeyCode.ENTER, KeyModifiers.ALT), KeyActions.QUICK_FIX));
         assertFalse(intellij.matches(KeyEvent.ofKey(KeyCode.ENTER), KeyActions.QUICK_FIX));
         assertTrue(intellij.matches(KeyEvent.ofKey(KeyCode.ENTER), KeyActions.OPEN_FILE));
+    }
+
+    @Test
+    void ctrlHIsTypeHierarchyOnlyWhereTheKeyboardProtocolTellsItApartFromBackspace() {
+        Keymap kitty = Keymap.ofProfile(KeymapProfile.DEFAULT, KeyboardMode.AUTO, WINDOWS);
+        Keymap legacy = Keymap.ofProfile(KeymapProfile.DEFAULT, KeyboardMode.LEGACY, WINDOWS);
+        KeyEvent ctrlH = keypress('h', KeyModifiers.CTRL);
+        KeyEvent backspace = KeyEvent.ofKey(KeyCode.BACKSPACE, KeyModifiers.NONE);
+
+        assertTrue(kitty.matches(ctrlH, KeyActions.TYPE_HIERARCHY));
+        assertFalse(legacy.matches(ctrlH, KeyActions.TYPE_HIERARCHY),
+                "a legacy terminal sends Ctrl+H as Backspace, so the chord must not be bound there");
+        assertFalse(kitty.matches(backspace, KeyActions.TYPE_HIERARCHY));
+        assertFalse(legacy.matches(backspace, KeyActions.TYPE_HIERARCHY));
     }
 
     @Test

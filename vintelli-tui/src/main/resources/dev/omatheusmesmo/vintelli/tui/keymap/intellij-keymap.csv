@@ -87,6 +87,7 @@ navigation_back,Ctrl+Alt+Left,Ctrl+Alt+Left,same,"Navigate Back with the Intelli
 navigation_forward,Ctrl+Alt+Right,Ctrl+Alt+Right,same,"Navigate Forward with the IntelliJ chord, which needs the Kitty keyboard protocol; tmux may intercept it, and the palette and the Navigate menu reach it (docs/keymap.md)"
 navigation_recentLocations,Ctrl+Shift+E,Ctrl+Shift+E,same,"Recent Locations with the IntelliJ chord, which needs the Kitty keyboard protocol; the palette and the Navigate menu reach it (docs/keymap.md)"
 navigation_lastEditLocation,Alt+Backspace | Ctrl+Shift+Backspace,Ctrl+Shift+Backspace,different,"Last Edit Location is Ctrl+Shift+Backspace in IntelliJ, which needs the Kitty keyboard protocol; Alt+Backspace is the fallback for terminals without it (docs/keymap.md)"
+navigation_typeHierarchy,Ctrl+H,Ctrl+H,same,"Type Hierarchy with the IntelliJ chord, which needs the Kitty keyboard protocol because a legacy terminal sends Ctrl+H as Backspace; the palette and the Navigate menu reach it (docs/keymap.md)"
 layout_project_wider,Alt+=,,vintelli-only,"Widens the project panel; no IntelliJ chord confirmed"
 layout_project_narrower,Alt+-,,vintelli-only,"Narrows the project panel; no IntelliJ chord confirmed"
 layout_bottom_taller,Alt+.,,vintelli-only,"Grows the bottom tool window; no IntelliJ chord confirmed"

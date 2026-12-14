@@ -17,6 +17,7 @@ import dev.omatheusmesmo.vintelli.api.capability.CallHierarchyCapability;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability;
 import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
+import dev.omatheusmesmo.vintelli.api.capability.TypeHierarchyCapability;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -382,6 +383,34 @@ class LspClientTest {
             assertTrue(traceText.contains("unit-options"), traceText);
             assertTraceContains(traceFile, "callHierarchy/prepare", "callHierarchy/incomingCalls",
                     "callHierarchy/outgoingCalls");
+        }
+        assertTraceContains(traceFile, "shutdown", "exit");
+    }
+
+    @Test
+    void typeHierarchyAnswersSupertypesAndSubtypesOnTheWire() throws Exception {
+        Path traceFile = trace("type-hierarchy");
+        try (LspClient client = new LspClient(config("unit", fakeCommand(traceFile, PROFILE_MARKER),
+                Optional.empty()))) {
+
+            CapabilityResult<List<TypeHierarchyCapability.TypeSite>> supertypes =
+                    client.supertypes(new TypeHierarchyCapability.SourcePosition(document(), 0, 0));
+            assertFalse(supertypes.isFailure(), supertypes.toString());
+            assertEquals(1, ok(supertypes).size());
+            assertEquals("fakeSuperType", ok(supertypes).get(0).symbol());
+            assertEquals("fake parent", ok(supertypes).get(0).container());
+            assertEquals("SuperType.java", ok(supertypes).get(0).position().filePath().getFileName().toString());
+
+            CapabilityResult<List<TypeHierarchyCapability.TypeSite>> subtypes =
+                    client.subtypes(new TypeHierarchyCapability.SourcePosition(document(), 0, 0));
+            assertFalse(subtypes.isFailure(), subtypes.toString());
+            assertEquals(1, ok(subtypes).size());
+            assertEquals("fakeSubType", ok(subtypes).get(0).symbol());
+            assertEquals("fake child", ok(subtypes).get(0).container());
+            assertEquals("SubType.java", ok(subtypes).get(0).position().filePath().getFileName().toString());
+
+            assertTraceContains(traceFile, "typeHierarchy/prepare", "typeHierarchy/supertypes",
+                    "typeHierarchy/subtypes");
         }
         assertTraceContains(traceFile, "shutdown", "exit");
     }
