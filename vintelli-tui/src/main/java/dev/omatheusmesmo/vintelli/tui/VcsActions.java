@@ -13,12 +13,10 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
@@ -180,72 +178,47 @@ final class VcsActions {
                 ((CapabilityResult.Ok<VersionControlCapability.Status>) result).value();
         Map<String, VersionControlCapability.State> states = new HashMap<>();
         statusValue.entries().forEach(entry -> states.put(entry.path().replace('\\', '/'), entry.state()));
-        Map<String, Set<Integer>> changedLines = new HashMap<>();
-        String activeFile = null;
-        Path activePath = null;
+        Map<String, Optional<String>> heads = new HashMap<>();
+        List<String> openFiles = List.of();
         frameLock.lock();
         try {
             if (editor != null) {
-                activeFile = editor.currentFile().map(file -> editor.project().relativize(file).toString()
-                        .replace('\\', '/')).orElse(null);
-                if (activeFile != null) { activePath = editor.project().resolve(activeFile); }
+                openFiles = editor.tabs().stream().map(tab -> tab.file().replace('\\', '/')).toList();
             }
         } finally {
             frameLock.unlock();
         }
-        if (activeFile != null && activePath != null
-                && states.get(activeFile) == VersionControlCapability.State.MODIFIED) {
-            CapabilityResult<String> fileDiff = provider.diff(activePath);
-            if (fileDiff instanceof CapabilityResult.Ok<String> ok && ok.value() != null) {
-                changedLines.put(activeFile, changedLines(ok.value()));
+        for (String file : openFiles) {
+            VersionControlCapability.State state = states.get(file);
+            if (state == VersionControlCapability.State.UNTRACKED) {
+                continue;
+            }
+            CapabilityResult<Optional<String>> head = provider.headContent(Path.of(file));
+            if (head instanceof CapabilityResult.Ok<Optional<String>> ok
+                    && (ok.value().isPresent() || state == VersionControlCapability.State.ADDED)) {
+                heads.put(file, ok.value());
             }
         }
         String branch = statusValue.isDetached() ? "detached HEAD" : statusValue.branch();
-        publishVcsRefresh(request, states, changedLines, ToolbarVcs.of(statusValue),
+        publishVcsRefresh(request, states, heads, ToolbarVcs.of(statusValue),
                 "VCS: " + branch + " (+" + (statusValue.ahead() == null ? 0 : statusValue.ahead())
                         + "/-" + (statusValue.behind() == null ? 0 : statusValue.behind()) + "), "
                         + statusValue.entries().size() + (statusValue.truncated() ? "+ changed (partial)" : " changed"));
     }
 
     private void publishVcsRefresh(long request, Map<String, VersionControlCapability.State> states,
-            Map<String, Set<Integer>> changedLines, ToolbarVcs toolbar, String newStatus) {
+            Map<String, Optional<String>> heads, ToolbarVcs toolbar, String newStatus) {
         frameLock.lock();
         try {
             if (request != vcsRefreshSequence.get()) { return; }
             toolbarVcsSequence.incrementAndGet();
             toolbarVcs = toolbar;
             projects.publishVcsStates(states);
-            if (editor != null) { editor.vcsStatus(projects.vcsStates(), changedLines); }
+            if (editor != null) { editor.vcsStatus(projects.vcsStates(), heads); }
             statusSink.accept(newStatus);
         } finally {
             frameLock.unlock();
         }
-    }
-
-    static Set<Integer> changedLines(String diffText) {
-        Set<Integer> rows = new HashSet<>();
-        int newLine = 0;
-        boolean inHunk = false;
-        for (String line : diffText.split("\\R")) {
-            if (line.startsWith("@@")) {
-                inHunk = true;
-                int plus = line.indexOf('+');
-                int end = plus < 0 ? -1 : line.indexOf(' ', plus);
-                if (end > plus) {
-                    String range = line.substring(plus + 1, end);
-                    int comma = range.indexOf(',');
-                    try { newLine = Integer.parseInt(comma < 0 ? range : range.substring(0, comma)) - 1; }
-                    catch (NumberFormatException ignored) { newLine = 0; }
-                }
-            } else if (inHunk && line.startsWith("+")) {
-                rows.add(Math.max(0, newLine++));
-            } else if (inHunk && line.startsWith("-")) {
-                rows.add(Math.max(0, newLine - 1));
-            } else if (inHunk && line.startsWith(" ")) {
-                newLine++;
-            }
-        }
-        return Set.copyOf(rows);
     }
 
     void showVcsDiff() {

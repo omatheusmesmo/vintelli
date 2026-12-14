@@ -871,6 +871,21 @@ final class EditorController {
                 moveToProblem(-1);
                 yield true;
             }
+            case KeyActions.VCS_NEXT_CHANGE -> {
+                closeOverlays.run();
+                moveToChange(1);
+                yield true;
+            }
+            case KeyActions.VCS_PREVIOUS_CHANGE -> {
+                closeOverlays.run();
+                moveToChange(-1);
+                yield true;
+            }
+            case KeyActions.VCS_ROLLBACK_CHANGE -> {
+                closeOverlays.run();
+                rollbackChange();
+                yield true;
+            }
             case KeyActions.DUPLICATE_LINE -> {
                 closeOverlays.run();
                 duplicateLine();
@@ -883,6 +898,24 @@ final class EditorController {
             }
             default -> false;
         };
+    }
+
+    private void moveToChange(int step) {
+        if (editor == null) {
+            host.status("No file is open");
+            return;
+        }
+        editor.jumpToChange(step);
+        host.status(editor.status());
+    }
+
+    private void rollbackChange() {
+        if (editor == null) {
+            host.status("No file is open");
+            return;
+        }
+        editor.rollbackChangeAtCaret();
+        host.status(editor.status());
     }
 
     private void moveToProblem(int step) {

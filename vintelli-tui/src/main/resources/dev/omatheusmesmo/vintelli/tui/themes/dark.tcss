@@ -200,6 +200,18 @@ EditorTabBarElement-overflow {
   color: $editor-fg;
 }
 
+.vcs-added {
+  color: $editor-string;
+}
+
+.vcs-modified {
+  color: $editor-number;
+}
+
+.vcs-deleted {
+  color: $editor-comment;
+}
+
 .editor-quick-fix {
   color: $editor-constant;
 }

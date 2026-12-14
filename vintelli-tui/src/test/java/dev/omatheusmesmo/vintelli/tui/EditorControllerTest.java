@@ -72,6 +72,30 @@ class EditorControllerTest {
     }
 
     @Test
+    void rollingBackTheChangeAtTheCaretRestoresTheHeadTextAndUndoBringsItBack() {
+        Path main = project.resolve("src/Main.java");
+        controller.openFile(main, 0);
+        editor.vcsStatus(Map.of(), Map.of("src/Main.java", Optional.of("class Original {}\n")));
+
+        assertTrue(controller.handle(KeyActions.VCS_ROLLBACK_CHANGE, () -> { }));
+        assertEquals("class Original {}\n", editor.openText(main).orElseThrow());
+
+        assertTrue(editor.undo());
+        assertEquals("class Main {}\n", editor.openText(main).orElseThrow());
+    }
+
+    @Test
+    void theChangeNavigationActionsReportTheChangeTheyReachInTheActiveFile() {
+        controller.openFile(project.resolve("src/Main.java"), 0);
+        editor.vcsStatus(Map.of(), Map.of("src/Main.java", Optional.of("class Original {}\n")));
+
+        assertTrue(controller.handle(KeyActions.VCS_NEXT_CHANGE, () -> { }));
+        assertEquals("Change 1 of 1", editor.status());
+        assertTrue(controller.handle(KeyActions.VCS_PREVIOUS_CHANGE, () -> { }));
+        assertEquals("Change 1 of 1", editor.status());
+    }
+
+    @Test
     void breadcrumbSegmentsRunFromTheProjectRootDownToTheOpenFile() {
         controller.openFile(project.resolve("src/Main.java"), 0);
         controller.refreshNavigation();

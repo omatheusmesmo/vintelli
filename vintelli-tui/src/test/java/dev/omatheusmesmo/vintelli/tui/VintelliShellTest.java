@@ -1746,7 +1746,7 @@ class VintelliShellTest {
     void refreshShowsGitStateInProjectTreeTabsAndChangedLineGutter() throws IOException {
         Path file = project.resolve("vintelli/pom.xml");
         Files.createDirectories(file.getParent());
-        Files.writeString(file, "first\nchanged\nlast\n");
+        Files.writeString(file, "first\nchanged again\nlast\n");
         ShellThemes themes = defaultThemes();
         BuiltinEditor editor = new BuiltinEditor(project, null, themes::editorPalette);
         List<ToolWindow> windows = new ArrayList<>(defaultWindows());
@@ -1760,6 +1760,9 @@ class VintelliShellTest {
                 return CapabilityResult.ok("diff --git a/vintelli/pom.xml b/vintelli/pom.xml\n"
                         + "--- a/vintelli/pom.xml\n+++ b/vintelli/pom.xml\n@@ -1,3 +1,3 @@\n"
                         + " first\n-changed\n+changed again\n last\n");
+            }
+            @Override public CapabilityResult<Optional<String>> headContent(Path committed) {
+                return CapabilityResult.ok(Optional.of("first\nchanged\nlast\n"));
             }
             @Override public CapabilityResult<String> diffWorkingTree() { return CapabilityResult.ok(""); }
             @Override public CapabilityResult<Boolean> stage(Path path, boolean confirmed) {
@@ -1790,7 +1793,8 @@ class VintelliShellTest {
 
         assertTrue(rendered.contains("M vintelli/pom.xml"), "the tree should show the changed file: " + rendered);
         assertTrue(rendered.contains("pom.xml M"), "the editor tab should show Git state: " + rendered);
-        assertTrue(rendered.contains("+ 2"), "the gutter should mark changed line 2: " + rendered);
+        assertTrue(rendered.contains("2~changed again") || rendered.contains("2▎changed again"),
+                "the change bar should mark the modified line 2: " + rendered);
     }
 
     @Test
@@ -1911,17 +1915,6 @@ class VintelliShellTest {
             @Override public ProviderHealth health() { return ProviderHealth.available(); }
             @Override public String provenance() { return "temporary modified-file test provider"; }
         };
-    }
-
-    @Test
-    void parsesChangedLinesOnlyInsideHunksAndCountsLiteralPlusAndMinusPrefixes() {
-        String diff = "diff --git a/sample.txt b/sample.txt\n"
-                + "--- a/sample.txt\n+++ b/sample.txt\n"
-                + "@@ -1,3 +1,3 @@\n context\n---literal removed prefix\n+++literal added prefix\n last\n";
-
-        assertEquals(Set.of(0, 1), VintelliShell.changedLines(diff));
-        assertEquals(Set.of(0), VintelliShell.changedLines("@@ -3 +2,0 @@\n-removed\n"));
-        assertEquals(Set.of(2, 3), VintelliShell.changedLines("@@ -2,0 +3,2 @@\n+first\n+second\n"));
     }
 
     @Test

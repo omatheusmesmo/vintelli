@@ -388,6 +388,9 @@ public final class Keymap {
                 builder.bind(new CtrlAltKeyTrigger('v'), KeyActions.EXTRACT_VARIABLE);
                 builder.bind(new CtrlAltKeyTrigger('m'), KeyActions.EXTRACT_METHOD);
                 builder.bind(new CtrlAltKeyTrigger('c'), KeyActions.EXTRACT_CONSTANT);
+                builder.bind(new CtrlAltKeyTrigger('z'), KeyActions.VCS_ROLLBACK_CHANGE);
+                builder.bind(KeyTrigger.key(KeyCode.DOWN, true, true, true), KeyActions.VCS_NEXT_CHANGE);
+                builder.bind(KeyTrigger.key(KeyCode.UP, true, true, true), KeyActions.VCS_PREVIOUS_CHANGE);
                 builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.F8)), bindingName(KeyActions.DEBUG_STEP_OVER));
                 builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.F7)), bindingName(KeyActions.DEBUG_STEP_INTO));
                 builder.bind(KeyTrigger.key(KeyCode.F8, false, false, true), bindingName(KeyActions.DEBUG_STEP_OUT));

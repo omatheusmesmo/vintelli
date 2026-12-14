@@ -115,7 +115,11 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private boolean overlayInputActive;
     private String focusRequest;
     private Map<String, VersionControlCapability.State> vcsStates = Map.of();
-    private Map<String, Set<Integer>> vcsChangedLines = Map.of();
+    private final VcsChanges changes = new VcsChanges(Runnable::run);
+    private VcsChangePopup.Model changePopup;
+    private long textGeneration;
+    private EditorDocument observedChangeDocument;
+    private long observedChangeGeneration = -1;
     private FileIcons icons;
     private JavaTypeKinds javaKinds;
     private final EditorClipboard clipboard;
@@ -205,7 +209,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
                 && (key.isCharIgnoreCase('y') || key.isCharIgnoreCase('n') || Keys.is(key, KeyCode.ESCAPE));
     }
 
-    @Override public boolean shouldHandleKeyBeforeShell(KeyEvent key) { return Keys.is(key, KeyCode.ESCAPE) && findOpen(); }
+    @Override public boolean shouldHandleKeyBeforeShell(KeyEvent key) { return Keys.is(key, KeyCode.ESCAPE) && (findOpen() || changePopupOpen()); }
     @Override public synchronized void render(Frame frame, Rect area) {
         element.render(frame, area, DefaultRenderContext.createEmpty());
     }
@@ -770,28 +774,190 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         return List.copyOf(result);
     }
 
-    public synchronized void vcsStatus(
-            Map<String, VersionControlCapability.State> states,
-            Map<String, Set<Integer>> changedLines) {
+    /**
+     * Publishes the version control state of the project: the status of each changed path and the {@code HEAD} text of
+     * each open file, keyed by its project relative path. An empty {@code HEAD} value marks a file new in the index.
+     */
+    public synchronized void vcsStatus(Map<String, VersionControlCapability.State> states,
+            Map<String, Optional<String>> heads) {
         vcsStates = Map.copyOf(states);
-        vcsChangedLines = changedLines.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
-                Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
+        changes.publishHeads(heads);
+        observedChangeDocument = null;
+        EditorDocument document = document();
+        if (document != null) {
+            changes.recompute(fileKey(document), document.text());
+        }
+    }
+
+    public synchronized void attachVcsChanges(Consumer<Runnable> redraw) {
+        changes.attachRedraw(redraw);
+    }
+
+    synchronized void observeVcsChanges(EditorDocument document) {
+        if (document == observedChangeDocument && textGeneration == observedChangeGeneration) {
+            return;
+        }
+        observedChangeDocument = document;
+        observedChangeGeneration = textGeneration;
+        changes.observe(fileKey(document), document.text());
     }
 
     synchronized Optional<VersionControlCapability.State> vcsState(String file) {
         return Optional.ofNullable(vcsStates.get(file.replace('\\', '/')));
     }
 
-    synchronized boolean vcsChangedLine(int row) {
-        EditorDocument document = document();
-        if (document == null) { return false; }
-        String file = project.relativize(document.file()).toString().replace('\\', '/');
-        return vcsChangedLines.getOrDefault(file, Set.of()).contains(row);
+    synchronized Optional<LineHunks.Kind> vcsChangeKindAt(EditorDocument document, int row) {
+        List<LineHunks.Hunk> hunks = changes.shown(fileKey(document));
+        int index = LineHunks.covering(hunks, row, document.lineCount() - 1);
+        return index < 0 ? Optional.empty() : Optional.of(hunks.get(index).kind());
     }
 
     synchronized Set<Integer> vcsChangedRows(EditorDocument document) {
-        String file = project.relativize(document.file()).toString().replace('\\', '/');
-        return vcsChangedLines.getOrDefault(file, Set.of());
+        return changes.markedRows(fileKey(document), document.lineCount() - 1);
+    }
+
+    private String fileKey(EditorDocument document) {
+        return project.relativize(document.file()).toString().replace('\\', '/');
+    }
+
+    /** Opens the popup of the change that covers the document row; false when the row is unchanged. */
+    public synchronized boolean openChangePopupAt(int row) {
+        EditorDocument document = document();
+        if (document == null) {
+            return false;
+        }
+        String file = fileKey(document);
+        List<LineHunks.Hunk> hunks = changes.hunksOf(file, document.text());
+        int index = LineHunks.covering(hunks, row, document.lineCount() - 1);
+        if (index < 0) {
+            return false;
+        }
+        changePopup = new VcsChangePopup.Model(file, hunks.get(index), index, hunks.size());
+        return true;
+    }
+
+    synchronized boolean changePopupOpen() {
+        return changePopup() != null;
+    }
+
+    /** The popup of the active file; a popup of another file closes as soon as that file is not the active one. */
+    synchronized VcsChangePopup.Model changePopup() {
+        EditorDocument document = document();
+        if (changePopup != null && (document == null || !fileKey(document).equals(changePopup.file()))) {
+            changePopup = null;
+        }
+        return changePopup;
+    }
+
+    public synchronized void closeChangePopup() {
+        changePopup = null;
+    }
+
+    /**
+     * Routes a key to the open popup. A plain letter or Escape that names one of its actions runs that action; any
+     * other key, or a key with Ctrl or Alt, closes the popup and goes on to the editor.
+     */
+    synchronized boolean handleChangePopupKey(KeyEvent key) {
+        if (changePopup() == null) {
+            return false;
+        }
+        Optional<VcsChangePopup.Action> action = key.hasCtrl() || key.hasAlt()
+                ? Optional.empty() : VcsChangePopup.actionOf(key);
+        if (action.isEmpty()) {
+            changePopup = null;
+            return false;
+        }
+        changePopupAction(action.get());
+        return true;
+    }
+
+    synchronized void changePopupAction(VcsChangePopup.Action action) {
+        VcsChangePopup.Model model = changePopup();
+        if (model == null) {
+            return;
+        }
+        switch (action) {
+            case ROLLBACK -> rollbackFromPopup(model);
+            case PREVIOUS -> moveChangePopup(model, -1);
+            case NEXT -> moveChangePopup(model, 1);
+            case COPY -> status = clipboard.copy(String.join("\n", model.hunk().oldLines()));
+            case CLOSE -> changePopup = null;
+        }
+    }
+
+    private void rollbackFromPopup(VcsChangePopup.Model model) {
+        changePopup = null;
+        EditorDocument document = document();
+        if (document == null || !fileKey(document).equals(model.file())
+                || !changes.hunksOf(model.file(), document.text()).contains(model.hunk())) {
+            status = "The change moved, open it from the change bar again";
+            return;
+        }
+        revertHunk(document, model.file(), model.hunk());
+    }
+
+    private void moveChangePopup(VcsChangePopup.Model model, int step) {
+        EditorDocument document = document();
+        if (document == null || !fileKey(document).equals(model.file())) {
+            changePopup = null;
+            return;
+        }
+        List<LineHunks.Hunk> hunks = changes.hunksOf(model.file(), document.text());
+        int last = document.lineCount() - 1;
+        int index = LineHunks.neighbour(hunks, model.hunk().markRow(last), step, last);
+        if (index < 0) {
+            changePopup = null;
+            return;
+        }
+        LineHunks.Hunk hunk = hunks.get(index);
+        document.goTo(hunk.markRow(last), 0);
+        changePopup = new VcsChangePopup.Model(model.file(), hunk, index, hunks.size());
+    }
+
+    /** Moves the caret to the next or previous change of the active file, wrapping around; false when it has none. */
+    public synchronized boolean jumpToChange(int step) {
+        EditorDocument document = document();
+        if (document == null) {
+            status = "No file is open";
+            return false;
+        }
+        List<LineHunks.Hunk> hunks = changes.hunksOf(fileKey(document), document.text());
+        int last = document.lineCount() - 1;
+        int index = LineHunks.neighbour(hunks, document.row(), step, last);
+        if (index < 0) {
+            status = "No changes in the active file";
+            return false;
+        }
+        document.goTo(hunks.get(index).markRow(last), 0);
+        status = "Change " + (index + 1) + " of " + hunks.size();
+        return true;
+    }
+
+    /** Undoes the change under the caret as one undoable edit; false when the caret is on unchanged text. */
+    public synchronized boolean rollbackChangeAtCaret() {
+        EditorDocument document = document();
+        if (document == null) {
+            status = "No file is open";
+            return false;
+        }
+        String file = fileKey(document);
+        List<LineHunks.Hunk> hunks = changes.hunksOf(file, document.text());
+        int index = LineHunks.covering(hunks, document.row(), document.lineCount() - 1);
+        if (index < 0) {
+            status = "No change at the caret";
+            return false;
+        }
+        revertHunk(document, file, hunks.get(index));
+        return true;
+    }
+
+    private void revertHunk(EditorDocument document, String file, LineHunks.Hunk hunk) {
+        String reverted = LineHunks.revert(document.text(), hunk);
+        int caretRow = Math.min(hunk.firstRow(), LineHunks.lines(reverted).size() - 1);
+        document.replaceText(reverted, caretRow, 0);
+        changed();
+        changes.recompute(file, reverted);
+        status = "Rolled back the change at line " + (hunk.firstRow() + 1);
     }
 
     public synchronized CapabilityResult<Boolean> save() {
@@ -1577,6 +1743,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     }
 
     synchronized void changed() {
+        textGeneration++;
         if (completion != null) {
             completion.refresh();
         }

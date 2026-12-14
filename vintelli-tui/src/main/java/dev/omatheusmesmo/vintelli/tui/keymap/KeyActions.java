@@ -39,6 +39,9 @@ public final class KeyActions {
     public static final String USAGES = "editor_usages";
     public static final String NEXT_PROBLEM = "editor_nextProblem";
     public static final String PREVIOUS_PROBLEM = "editor_previousProblem";
+    public static final String VCS_NEXT_CHANGE = "editor_nextChange";
+    public static final String VCS_PREVIOUS_CHANGE = "editor_previousChange";
+    public static final String VCS_ROLLBACK_CHANGE = "editor_rollbackChange";
     public static final String QUICK_FIX = "editor_quickFix";
     public static final String COMPLETION = "editor_completion";
     public static final String QUICK_DOCUMENTATION = "editor_quickDocumentation";
@@ -166,6 +169,9 @@ public final class KeyActions {
                 new KeyAction(USAGES, "Find Usages"),
                 new KeyAction(NEXT_PROBLEM, "Next Problem"),
                 new KeyAction(PREVIOUS_PROBLEM, "Previous Problem"),
+                new KeyAction(VCS_NEXT_CHANGE, "Next Change"),
+                new KeyAction(VCS_PREVIOUS_CHANGE, "Previous Change"),
+                new KeyAction(VCS_ROLLBACK_CHANGE, "Rollback Change"),
                 new KeyAction(QUICK_FIX, "Quick Fix"),
                 new KeyAction(COMPLETION, "Code Completion"),
                 new KeyAction(QUICK_DOCUMENTATION, "Quick Documentation"),

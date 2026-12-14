@@ -94,6 +94,8 @@ final class EditorElement implements Element {
     private EditorDocument dragDocument;
     private EditorDocument barDragDocument;
     private Rect caretCell;
+    private Rect changePopupArea = Rect.ZERO;
+    private int changeBarX = -1;
 
     EditorElement(BuiltinEditor editor) {
         this.editor = editor;
@@ -192,6 +194,22 @@ final class EditorElement implements Element {
         public EventResult handleKeyEvent(KeyEvent event, boolean focused) {
             return EditorElement.this.handleKeyEvent(event, focused);
         }
+    }
+
+    private void observeChanges(EditorDocument document) {
+        if (document != null) {
+            editor.observeVcsChanges(document);
+        }
+    }
+
+    private Rect paintChangePopup(Buffer buffer, EditorDocument document, Rect area, RenderContext context) {
+        VcsChangePopup.Model model = editor.changePopup();
+        if (document == null || model == null || area.isEmpty()) {
+            return Rect.ZERO;
+        }
+        Rect popup = VcsChangePopup.rect(area, model);
+        VcsChangePopup.paint(buffer, popup, model, context);
+        return popup;
     }
 
     private void observeUsages(EditorDocument document) {
@@ -438,6 +456,7 @@ final class EditorElement implements Element {
             EditorDocument document = editor.document();
             find.syncTo(document);
             observeUsages(document);
+            observeChanges(document);
             if (!area.equals(renderedArea)) {
                 dragDocument = null;
                 barDragDocument = null;
@@ -447,6 +466,7 @@ final class EditorElement implements Element {
             textBody = Rect.ZERO;
             bodyArea = Rect.ZERO;
             barArea = Rect.ZERO;
+            changeBarX = -1;
             Column column = Toolkit.column().id("editor-document");
             if (document == null && editor.activeDiffTab() != null) {
                 column.add(diffView);
@@ -462,6 +482,7 @@ final class EditorElement implements Element {
                     document.state().ensureCursorVisible(bodyHeight, Math.max(0, area.width() - gutterWidth));
                 }
                 bodyArea = new Rect(area.x(), area.y(), area.width(), bodyHeight);
+                changeBarX = bodyArea.x() + gutterWidth - 1;
                 body.add(Toolkit.richText(gutter(document, bodyHeight, gutterWidth, context))
                         .length(gutterWidth).id("editor-gutter"));
                 document.highlighter().editorPalette(editor.palette());
@@ -496,6 +517,7 @@ final class EditorElement implements Element {
             if (editor.closeConfirmationPending() && !area.isEmpty()) {
                 renderCloseConfirmation(frame, area);
             }
+            changePopupArea = paintChangePopup(frame.buffer(), document, bodyArea, renderContext);
             if (renderContext instanceof DefaultRenderContext drc) {
                 String focusTarget = editor.consumeFocusRequest();
                 if (focusTarget != null) {
@@ -596,16 +618,19 @@ final class EditorElement implements Element {
                 marker = ascii ? QUICK_FIX_ASCII : QUICK_FIX;
                 markerStyle = roleStyle(context, QUICK_FIX_ROLE);
             } else {
-                marker = diagnostic ? "! " : editor.vcsChangedLine(row) ? "+ " : "  ";
+                marker = diagnostic ? "! " : "  ";
             }
             boolean executing = editor.executionLine(document, document.documentRow(row));
             if (executing) marker = marker.substring(0, 1) + (ascii ? ">" : "▶");
             String digits = Integer.toString(document.documentRow(row) + 1);
             String padding = " ".repeat(width - 3 - digits.length());
+            Optional<LineHunks.Kind> change = editor.vcsChangeKindAt(document, document.documentRow(row));
+            String bar = change.map(kind -> VcsChanges.glyph(kind, ascii)).orElse(" ");
+            Style barStyle = change.map(kind -> roleStyle(context, VcsChanges.role(kind))).orElse(Style.EMPTY);
             lines.add(Line.from(Span.styled(marker.substring(0, 1), markerStyle),
                     Span.styled(marker.substring(1), executing ? roleStyle(context, EXECUTION_LINE_ROLE) : markerStyle),
                     Span.styled(padding + digits, row == caret ? current : number),
-                    Span.raw(" ")));
+                    Span.styled(bar, barStyle)));
         }
         return Text.from(lines);
     }
@@ -635,6 +660,13 @@ final class EditorElement implements Element {
                 dragDocument = null;
                 return false;
             }
+            if (event.isPress() && event.isLeftButton() && changePopupArea.contains(event.x(), event.y())) {
+                VcsChangePopup.actionAt(changePopupArea, event.x(), event.y()).ifPresent(editor::changePopupAction);
+                return true;
+            }
+            if (event.isPress() && event.isLeftButton() && editor.changePopupOpen()) {
+                editor.closeChangePopup();
+            }
             if (barDragDocument != null) {
                 if (barDragDocument != document || event.isRelease()) {
                     barDragDocument = null;
@@ -662,6 +694,14 @@ final class EditorElement implements Element {
             if (event.isPress() && event.isLeftButton() && barArea.contains(event.x(), event.y())) {
                 pressBar(document, event.y());
                 return true;
+            }
+            if (event.isPress() && event.isLeftButton() && event.x() == changeBarX && bodyArea.contains(event.x(), event.y())) {
+                int row = Math.clamp(document.state().scrollRow() + event.y() - bodyArea.y(), 0,
+                        document.state().lineCount() - 1);
+                if (editor.openChangePopupAt(document.documentRow(row))) {
+                    editor.requestFocus();
+                    return true;
+                }
             }
             if (event.isPress() && event.isLeftButton() && bodyArea.contains(event.x(), event.y())
                     && event.x() < textBody.x()) {
@@ -771,6 +811,7 @@ final class EditorElement implements Element {
             if (editor.quickDocumentationTakesKey(event)) { return EventResult.UNHANDLED; }
             if (editor.menuNavigationActive() || editor.overlayInputActive()) { return EventResult.UNHANDLED; }
             if (editor.activeDiffTab() != null) { return diffView.handleKeyEvent(event, focused); }
+            if (editor.handleChangePopupKey(event)) { return EventResult.HANDLED; }
             if (reserved(event)) { return EventResult.UNHANDLED; }
             EditorDocument document = editor.document();
             if (document == null) { return EventResult.UNHANDLED; }
