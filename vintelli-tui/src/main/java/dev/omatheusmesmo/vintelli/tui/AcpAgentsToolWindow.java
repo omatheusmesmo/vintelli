@@ -1,13 +1,20 @@
 package dev.omatheusmesmo.vintelli.tui;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -20,12 +27,16 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort;
+import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.AgentFileChange;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.PermissionChoice;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.PermissionOption;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.PermissionRequest;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.ToolCall;
+import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.RevertOutcome;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.Update;
 import dev.omatheusmesmo.vintelli.api.acp.UnsupportedAcpSessionException;
+import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
+import dev.omatheusmesmo.vintelli.tui.editor.DiffModel;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcons;
 import dev.omatheusmesmo.vintelli.tui.icons.IconMode;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyActions;
@@ -73,17 +84,38 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private static final String ACP_MODE_CYCLE = "acp.chat.mode-cycle";
     private static final String ACP_HISTORY = KeyActions.ACP_CHAT_HISTORY;
     private static final String ACP_HISTORY_OPEN = "acp.chat.history-open";
+    private static final String ACP_CHANGES_TOGGLE = "acp.chat.changes-toggle";
+    private static final String ACP_CHANGES_BLUR = "acp.chat.changes-blur";
+    private static final String ACP_CHANGE_OPEN = "acp.chat.change-open";
+    private static final String ACP_CHANGE_KEEP = "acp.chat.change-keep";
+    private static final String ACP_CHANGE_REVERT = "acp.chat.change-revert";
+    private static final String ACP_CHANGES_REVERT_ALL = "acp.chat.changes-revert-all";
+    private static final String ACP_TURN_REVERT = "acp.chat.turn-revert";
+    private static final String ACP_REVERT_CONFIRM = "acp.chat.revert-confirm";
+    private static final String ACP_REVERT_CANCEL = "acp.chat.revert-cancel";
+    private static final String ACP_TOOL_DIFF = "acp.chat.tool-diff";
+    private static final int CHANGE_ROWS_SHOWN = 3;
+    private static final String BEFORE_AGENT = "Before agent";
 
     private final Provider<ShellThemes> themes;
     private final AcpChatPort chat;
     private final UiWorkQueue uiWork;
     private final IconMode iconMode;
+    private final BuiltinEditor editor;
     private final ExecutorService worker = Executors.newVirtualThreadPerTaskExecutor();
     private final List<ChatSession> sessions = new ArrayList<>();
     private final List<TabHit> renderedTabs = new ArrayList<>();
     private final List<AgentHit> renderedAgents = new ArrayList<>();
     private final List<ThoughtHit> renderedThoughts = new ArrayList<>();
     private final List<SessionHit> renderedSessions = new ArrayList<>();
+    private final List<ChangeHit> renderedChanges = new ArrayList<>();
+    private final List<ToolHit> renderedTools = new ArrayList<>();
+    private List<ChangeRow> changeRows = List.of();
+    private boolean changesOpen;
+    private boolean changesFocused;
+    private int changeSelection;
+    private PendingRevert pendingRevert;
+    private String actionToolId = "";
     private List<AcpChatPort.Agent> agentChoices = List.of();
     private boolean agentPickerOpen;
     private AcpSessionHistory history;
@@ -111,15 +143,26 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         this(themes, null, new UiWorkQueue());
     }
 
-    @Inject
     public AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork) {
-        this(themes, chat, uiWork, FileIcons.resolve().mode());
+        this(themes, chat, uiWork, null, FileIcons.resolve().mode());
+    }
+
+    @Inject
+    public AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork,
+            BuiltinEditor editor) {
+        this(themes, chat, uiWork, editor, FileIcons.resolve().mode());
     }
 
     AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork, IconMode iconMode) {
+        this(themes, chat, uiWork, null, iconMode);
+    }
+
+    AcpAgentsToolWindow(Provider<ShellThemes> themes, AcpChatPort chat, UiWorkQueue uiWork, BuiltinEditor editor,
+            IconMode iconMode) {
         this.themes = themes;
         this.chat = chat;
         this.uiWork = uiWork;
+        this.editor = editor;
         this.iconMode = iconMode;
     }
 
@@ -160,6 +203,23 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         if (event.hasCtrl() && event.isCharIgnoreCase('r') && active != null) {
             actionThought = active.latestThought();
             return ACP_THOUGHT_TOGGLE;
+        }
+        if (pendingRevertFor(active)) {
+            if (Keys.is(event, KeyCode.ENTER)) return ACP_REVERT_CONFIRM;
+            if (Keys.is(event, KeyCode.ESCAPE)) return ACP_REVERT_CANCEL;
+        }
+        if (active != null && event.hasCtrl() && event.isCharIgnoreCase('l')) return ACP_CHANGES_TOGGLE;
+        if (active != null && event.hasCtrl() && event.isCharIgnoreCase('d')) {
+            actionToolId = latestChangedToolId(active);
+            return ACP_TOOL_DIFF;
+        }
+        if (active != null && event.hasCtrl() && event.isCharIgnoreCase('k')) return ACP_CHANGE_KEEP;
+        if (active != null && event.hasCtrl() && event.isCharIgnoreCase('u')) return ACP_CHANGE_REVERT;
+        if (active != null && event.hasCtrl() && event.isCharIgnoreCase('e')) return ACP_CHANGES_REVERT_ALL;
+        if (active != null && event.hasAlt() && event.isCharIgnoreCase('e')) return ACP_TURN_REVERT;
+        if (changesVisible() && changesFocused) {
+            if (Keys.is(event, KeyCode.ENTER)) return ACP_CHANGE_OPEN;
+            if (Keys.is(event, KeyCode.ESCAPE)) return ACP_CHANGES_BLUR;
         }
         if (active != null && active.permission != null) {
             if (Keys.is(event, KeyCode.ENTER)) {
@@ -234,6 +294,16 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             }
             return false;
         }
+        if (changesVisible() && changesFocused && !changeRows.isEmpty()) {
+            if (Keys.is(event, KeyCode.UP)) {
+                changeSelection = Math.max(0, changeSelection - 1);
+                return true;
+            }
+            if (Keys.is(event, KeyCode.DOWN)) {
+                changeSelection = Math.min(changeRows.size() - 1, changeSelection + 1);
+                return true;
+            }
+        }
         if (commandPopupOpen(active)) {
             if (Keys.is(event, KeyCode.UP)) {
                 commandSelection = Math.max(0, commandSelection - 1);
@@ -304,6 +374,18 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             if (x >= Math.max(1, lastArea.width() - 10)) return ACP_CLOSE;
             if (x >= Math.max(1, lastArea.width() - 20)) return ACP_NEW;
         }
+        for (ChangeHit hit : renderedChanges) {
+            if (y == hit.row()) {
+                changeSelection = hit.index();
+                return ACP_CHANGE_OPEN;
+            }
+        }
+        for (ToolHit hit : renderedTools) {
+            if (y == hit.row()) {
+                actionToolId = hit.id();
+                return ACP_TOOL_DIFF;
+            }
+        }
         for (ThoughtHit hit : renderedThoughts) {
             if (y == hit.row()) {
                 actionThought = hit.block();
@@ -356,6 +438,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                 activeIndex = actionIndex;
                 input = "";
                 scrollOffset = 0;
+                refreshChanges();
                 return true;
             }
             return false;
@@ -377,6 +460,49 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         if (ACP_THOUGHT_TOGGLE.equals(actionId)) {
             if (actionThought != null) actionThought.expanded = !actionThought.expanded;
             actionThought = null;
+            return true;
+        }
+        if (ACP_CHANGES_TOGGLE.equals(actionId)) {
+            toggleChanges();
+            return true;
+        }
+        if (ACP_CHANGES_BLUR.equals(actionId)) {
+            changesFocused = false;
+            return true;
+        }
+        if (ACP_CHANGE_OPEN.equals(actionId)) {
+            selectedChange().ifPresent(this::openChangeDiff);
+            return true;
+        }
+        if (ACP_CHANGE_KEEP.equals(actionId)) {
+            keepSelectedChange();
+            return true;
+        }
+        if (ACP_CHANGE_REVERT.equals(actionId)) {
+            selectedChange().ifPresent(row -> revertChanges(List.of(row.change().path()), false));
+            return true;
+        }
+        if (ACP_CHANGES_REVERT_ALL.equals(actionId)) {
+            revertChanges(changeRows.stream().map(row -> row.change().path()).toList(), false);
+            return true;
+        }
+        if (ACP_TURN_REVERT.equals(actionId)) {
+            revertChanges(latestTurnPaths(), false);
+            return true;
+        }
+        if (ACP_REVERT_CONFIRM.equals(actionId)) {
+            PendingRevert waiting = pendingRevert;
+            pendingRevert = null;
+            if (waiting != null) revertChanges(waiting.paths(), true);
+            return true;
+        }
+        if (ACP_REVERT_CANCEL.equals(actionId)) {
+            pendingRevert = null;
+            announce("Revert cancelled");
+            return true;
+        }
+        if (ACP_TOOL_DIFF.equals(actionId)) {
+            openToolDiff(actionToolId);
             return true;
         }
         if (ACP_COMMAND_COMPLETE.equals(actionId)) {
@@ -417,9 +543,11 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         renderedThoughts.clear();
         renderedSessions.clear();
         historyRow = -1;
+        renderedChanges.clear();
+        renderedTools.clear();
         permissionStartRow = -1;
         permissionChoiceByVisibleRow = List.of();
-        promptRow = Math.max(TRANSCRIPT_TOP, area.height() - 1);
+        promptRow = Math.max(TRANSCRIPT_TOP, area.height() - 1 - changesRows(area));
         ShellThemes active = activeThemes();
         Style bodyStyle = active.resolver("tool-window").toStyle();
         frame.renderWidget(Paragraph.builder().text(Text.from(" ")).style(bodyStyle).build(), area);
@@ -442,6 +570,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         renderPermission(frame, area, session, active);
         renderCommandPopup(frame, area, session, active);
         renderPrompt(frame, area, session, active);
+        renderChanges(frame, area, active, changesRows(area));
     }
 
     private void renderTabs(Frame frame, Rect area, ShellThemes active) {
@@ -569,7 +698,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                 frame.renderWidget(view, new Rect(area.x() + CONTENT_INSET, top + used, innerWidth, visibleHeight));
                 used += blockHeight;
             } else if (item instanceof ToolBlock || item instanceof ThoughtBlock || item instanceof PlanBlock) {
-                List<Line> lines = item instanceof ToolBlock tool ? toolLines(tool, active)
+                List<Line> lines = item instanceof ToolBlock tool ? toolLines(tool, active, hasChange(tool.id))
                         : item instanceof ThoughtBlock thought ? thoughtLines(thought, active)
                         : planLines((PlanBlock) item, active);
                 int blockHeight = lines.size() + 1;
@@ -591,6 +720,9 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                 if (headerShown && visibleHeight > 0 && item instanceof ThoughtBlock thought) {
                     renderedThoughts.add(new ThoughtHit(TRANSCRIPT_TOP + used, thought));
                 }
+                if (headerShown && visibleHeight > 0 && item instanceof ToolBlock tool && hasChange(tool.id)) {
+                    renderedTools.add(new ToolHit(TRANSCRIPT_TOP + used, tool.id));
+                }
                 used += blockHeight;
             } else if (item instanceof NoticeBlock status) {
                 if (skipped++ < scrollOffset) continue;
@@ -611,15 +743,262 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         }
     }
 
-    private static String toolHeading(ToolBlock tool) {
+    private boolean changesVisible() {
+        return changesOpen && !agentPickerOpen && activeSession() != null;
+    }
+
+    private int changesRows(Rect area) {
+        if (!changesVisible()) return 0;
+        int body = changeRows.isEmpty() ? 1 : 2 * Math.min(changeRows.size(), CHANGE_ROWS_SHOWN);
+        return Math.min(1 + body, Math.max(0, area.height() - TRANSCRIPT_TOP - 3));
+    }
+
+    private void toggleChanges() {
+        if (!changesOpen) {
+            changesOpen = true;
+            changesFocused = true;
+        } else if (!changesFocused) {
+            changesFocused = true;
+        } else {
+            changesOpen = false;
+            changesFocused = false;
+        }
+        refreshChanges();
+    }
+
+    private void refreshChanges() {
+        ChatSession session = activeSession();
+        List<ChangeRow> rows = session == null || session.id == null || chat == null ? List.of()
+                : chat.fileChanges(session.id).stream().map(this::changeRow).toList();
+        if (!pendingRevertFor(session)) {
+            pendingRevert = null;
+        }
+        changeRows = rows;
+        changeSelection = Math.clamp(changeSelection, 0, Math.max(0, rows.size() - 1));
+        publishAgentChanges();
+    }
+
+    /** Shows the unreviewed agent changes of every session in the editor: the gutter and the tab marker. */
+    private void publishAgentChanges() {
+        if (editor == null || chat == null) return;
+        Map<Path, Optional<String>> bases = new HashMap<>();
+        Set<Path> unreviewed = new HashSet<>();
+        for (ChatSession session : sessions) {
+            if (session.id == null) continue;
+            for (AgentFileChange change : chat.fileChanges(session.id)) {
+                Path file = Path.of(change.path());
+                unreviewed.add(file);
+                if (change.restorable() && !isLargeOnDisk(file)) {
+                    bases.put(file, change.existedBefore() ? Optional.of(change.snapshot()) : Optional.empty());
+                }
+            }
+        }
+        editor.publishAgentChanges(bases, unreviewed);
+    }
+
+    private ChangeRow changeRow(AgentFileChange change) {
+        Path file = Path.of(change.path());
+        if (!change.restorable() || isLargeOnDisk(file)) return new ChangeRow(change, -1, -1);
+        DiffModel model = DiffModel.of(change.existedBefore() ? Optional.of(change.snapshot()) : Optional.empty(),
+                currentText(file), file.getFileName().toString());
+        int added = 0;
+        int removed = 0;
+        for (DiffModel.UnifiedLine line : model.unified()) {
+            if (line.kind() == DiffModel.LineKind.ADDED) added++;
+            if (line.kind() == DiffModel.LineKind.REMOVED) removed++;
+        }
+        return new ChangeRow(change, added, removed);
+    }
+
+    private static boolean isLargeOnDisk(Path file) {
+        try {
+            return Files.size(file) > AcpChatPort.MAX_FILE_CHANGE_BYTES;
+        } catch (IOException missing) {
+            return false;
+        }
+    }
+
+    private boolean pendingRevertFor(ChatSession session) {
+        return pendingRevert != null && session != null && pendingRevert.sessionId().equals(session.id);
+    }
+
+    private Optional<String> currentText(Path file) {
+        Optional<String> open = editor == null ? Optional.empty() : editor.openText(file);
+        if (open.isPresent() || !Files.isRegularFile(file)) {
+            return open;
+        }
+        try {
+            return Optional.of(Files.readString(file));
+        } catch (IOException unreadable) {
+            return Optional.empty();
+        }
+    }
+
+    /** Shows an outcome in the notice line and in the transcript, which stays visible while a session is open. */
+    private void announce(String message) {
+        notice = message;
+        ChatSession session = activeSession();
+        if (session != null) {
+            session.addNotice(message);
+        }
+    }
+
+    /** The files whose last write belongs to the latest turn that changed a file of this session. */
+    private List<String> latestTurnPaths() {
+        int latest = changeRows.stream().mapToInt(row -> row.change().turn()).max().orElse(-1);
+        return changeRows.stream().filter(row -> row.change().turn() == latest)
+                .map(row -> row.change().path()).toList();
+    }
+
+    private Optional<ChangeRow> selectedChange() {
+        return changeSelection < changeRows.size() ? Optional.of(changeRows.get(changeSelection)) : Optional.empty();
+    }
+
+    private boolean hasChange(String toolId) {
+        return !toolId.isBlank() && changeRows.stream().anyMatch(row -> row.change().toolCallId().equals(toolId));
+    }
+
+    private String latestChangedToolId(ChatSession session) {
+        for (int index = session.blocks.size() - 1; index >= 0; index--) {
+            if (session.blocks.get(index) instanceof ToolBlock tool && "completed".equals(tool.status)
+                    && hasChange(tool.id)) {
+                return tool.id;
+            }
+        }
+        return "";
+    }
+
+    private void openToolDiff(String toolId) {
+        Optional<ChangeRow> row = changeRows.stream().filter(candidate -> candidate.change().toolCallId().equals(toolId))
+                .filter(candidate -> !toolId.isBlank()).findFirst();
+        if (row.isEmpty()) {
+            announce("This card has no recorded file change");
+            return;
+        }
+        openChangeDiff(row.get());
+    }
+
+    private void openChangeDiff(ChangeRow row) {
+        if (editor == null) {
+            announce("The editor is not available");
+            return;
+        }
+        Path file = Path.of(row.change().path());
+        if (!row.change().restorable() || isLargeOnDisk(file)) {
+            announce("Too large to compare: " + fileName(row.change().path()));
+            return;
+        }
+        Optional<String> before = row.change().existedBefore() ? Optional.of(row.change().snapshot()) : Optional.empty();
+        editor.openDiff(file, before, currentText(file), BEFORE_AGENT);
+    }
+
+    private void keepSelectedChange() {
+        ChatSession session = activeSession();
+        selectedChange().ifPresent(row -> {
+            if (session != null && session.id != null) {
+                chat.keepFileChange(session.id, row.change().path());
+                announce("Kept " + fileName(row.change().path()));
+            }
+        });
+        refreshChanges();
+    }
+
+    /** Restores each file, asking first for the ones the user changed after the agent's write. */
+    private void revertChanges(List<String> paths, boolean confirmed) {
+        ChatSession session = activeSession();
+        if (session == null || session.id == null || paths.isEmpty()) return;
+        List<String> waiting = new ArrayList<>();
+        int reverted = 0;
+        int refused = 0;
+        for (String path : paths) {
+            ChangeRow row = changeRows.stream().filter(candidate -> candidate.change().path().equals(path))
+                    .findFirst().orElse(null);
+            RevertOutcome outcome = chat.revertFileChange(session.id, path, confirmed);
+            if (outcome == RevertOutcome.REVERTED) {
+                reverted++;
+                if (row != null && editor != null) {
+                    if (row.change().existedBefore()) {
+                        editor.replaceOpenText(Path.of(path), row.change().snapshot());
+                    } else {
+                        editor.discardOpenFile(Path.of(path));
+                    }
+                }
+            } else if (outcome == RevertOutcome.NEEDS_CONFIRMATION) {
+                waiting.add(path);
+            } else {
+                refused++;
+            }
+        }
+        if (waiting.isEmpty()) {
+            announce("Reverted " + reverted + (refused == 0 ? "" : ", " + refused + " not reverted"));
+        } else {
+            Set<String> awaiting = new LinkedHashSet<>();
+            if (pendingRevertFor(session)) {
+                awaiting.addAll(pendingRevert.paths());
+            }
+            awaiting.addAll(waiting);
+            pendingRevert = new PendingRevert(session.id, List.copyOf(awaiting));
+            announce(awaiting.size() + " edited by hand: Enter reverts, Esc cancels");
+        }
+        refreshChanges();
+    }
+
+    private void renderChanges(Frame frame, Rect area, ShellThemes active, int rows) {
+        if (rows <= 0) return;
+        int relativeTop = promptRow + 1;
+        int top = area.y() + relativeTop;
+        int width = area.width() - 2 * CONTENT_INSET;
+        Style heading = active.resolver("tool-window-title").toStyle();
+        Style body = active.resolver("tool-window").toStyle();
+        Style dim = body.dim();
+        boolean ascii = iconMode == IconMode.ASCII;
+        List<Line> lines = new ArrayList<>();
+        lines.add(Line.styled(pendingRevertFor(activeSession()) ? "Edited by hand: Enter or Esc"
+                : "Changes (" + changeRows.size() + ")", heading));
+        if (changeRows.isEmpty()) lines.add(Line.styled("No files changed yet", dim));
+        int start = Math.min(changeSelection, Math.max(0, changeRows.size() - CHANGE_ROWS_SHOWN));
+        for (int index = start; index < Math.min(changeRows.size(), start + CHANGE_ROWS_SHOWN); index++) {
+            ChangeRow row = changeRows.get(index);
+            boolean selected = changesFocused && index == changeSelection;
+            String marker = selected ? (ascii ? "> " : "▸ ") : "  ";
+            renderedChanges.add(new ChangeHit(relativeTop + lines.size(), index));
+            lines.add(Line.styled(marker + changeHeading(row, width - marker.length()), selected ? heading : body));
+            renderedChanges.add(new ChangeHit(relativeTop + lines.size(), index));
+            lines.add(Line.styled("    " + fit(plainText(row.change().toolTitle()), width - 4), dim));
+        }
+        int visible = Math.min(rows, lines.size());
+        frame.renderWidget(Paragraph.builder().text(Text.from(lines.subList(0, visible))).build(),
+                new Rect(area.x() + CONTENT_INSET, top, width, visible));
+    }
+
+    private String changeHeading(ChangeRow row, int width) {
+        AgentFileChange change = row.change();
+        String stats = row.added() < 0 ? " (too large)" : " +" + row.added() + " -" + row.removed();
+        String turn = " t" + change.turn();
+        String edited = change.editedByHand() ? " *" : "";
+        int room = Math.max(1, width - stats.length() - turn.length() - edited.length());
+        return fit(fileName(change.path()), room) + stats + turn + edited;
+    }
+
+    private static String fileName(String path) {
+        Path name = Path.of(path).getFileName();
+        return name == null ? path : plainText(name.toString());
+    }
+
+    private static String fit(String text, int max) {
+        if (text.length() <= max) return text;
+        return max <= 1 ? "" : text.substring(0, max - 1) + "…";
+    }
+
+    private static String toolHeading(ToolBlock tool, boolean diffAvailable) {
         String title = tool.title.isBlank() ? "Tool call" : tool.title;
-        return Stream.of(title, tool.name, tool.status).filter(part -> !part.isBlank())
+        return Stream.of(title, tool.name, tool.status, diffAvailable ? "diff" : "").filter(part -> !part.isBlank())
                 .collect(Collectors.joining(" · ", "◆ ", ""));
     }
 
-    private static List<Line> toolLines(ToolBlock tool, ShellThemes active) {
+    private static List<Line> toolLines(ToolBlock tool, ShellThemes active, boolean diffAvailable) {
         List<Line> lines = new ArrayList<>();
-        lines.add(Line.styled(toolHeading(tool), active.resolver("tool-window-title").toStyle()));
+        lines.add(Line.styled(toolHeading(tool, diffAvailable), active.resolver("tool-window-title").toStyle()));
         if (!tool.diff.isBlank()) {
             String[] diffLines = tool.diff.split("\\R", -1);
             int limit = Math.min(diffLines.length, MAX_DIFF_LINES);
@@ -1063,6 +1442,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         sessions.remove(activeIndex);
         activeIndex = sessions.isEmpty() ? -1 : Math.min(activeIndex, sessions.size() - 1);
         input = "";
+        publishAgentChanges();
         String id;
         synchronized (session) {
             if (session.opening || session.closeScheduled) return;
@@ -1098,10 +1478,15 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             session.currentModeId = plainText(mode.modeId());
         } else if (update instanceof ToolCall toolCall) {
             session.updateTool(toolCall);
+            if ("completed".equals(toolCall.status())) {
+                refreshChanges();
+            }
         } else if (update instanceof AcpChatPort.TurnStopped stopped) {
             session.addNotice("Turn stopped: " + stopped.reason());
+            refreshChanges();
         } else if (update instanceof AcpChatPort.Failure failure) {
             session.addNotice("Agent error: " + failure.message());
+            refreshChanges();
         }
     }
 
@@ -1245,7 +1630,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         private void updateTool(ToolCall update) {
             ToolBlock tool = tools.get(update.id());
             if (tool == null) {
-                tool = new ToolBlock(plainText(update.title()), plainText(update.name()), plainText(update.status()),
+                tool = new ToolBlock(update.id(), plainText(update.title()), plainText(update.name()), plainText(update.status()),
                         plainText(update.diff()));
                 tools.put(update.id(), tool);
                 blocks.add(tool);
@@ -1287,18 +1672,23 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     }
 
     private static final class ToolBlock implements ChatBlock {
+        private final String id;
         private String title;
         private String name;
         private String status;
         private String diff;
-        private ToolBlock(String title, String name, String status, String diff) {
-            this.title = title; this.name = name; this.status = status; this.diff = diff;
+        private ToolBlock(String id, String title, String name, String status, String diff) {
+            this.id = id; this.title = title; this.name = name; this.status = status; this.diff = diff;
         }
     }
 
     private record NoticeBlock(String text) implements ChatBlock { }
     private record PendingPermission(PermissionRequest request, CompletableFuture<PermissionChoice> answer) { }
     private record TabHit(int index, int start, int end) { }
+    private record ChangeRow(AgentFileChange change, int added, int removed) { }
+    private record ChangeHit(int row, int index) { }
+    private record ToolHit(int row, String id) { }
+    private record PendingRevert(String sessionId, List<String> paths) { }
     private record AgentHit(int index, int row) { }
     private record SessionHit(int index, int row) { }
     private record ThoughtHit(int row, ThoughtBlock block) { }

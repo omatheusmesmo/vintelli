@@ -148,6 +148,45 @@ gate these calls itself: the agent asks for each permission through
 `session/request_permission`, and the TUI shows that request for an explicit
 choice.
 
+## Agent changes
+
+Each session keeps the files its agent wrote, in memory. The first write of a
+file keeps the content it had before, so a file the agent created is removed on
+revert. Later writes update the agent's content, the tool call that announced
+the edit and the turn. Nothing is read from Git, so this works outside a
+repository.
+
+The changes section of the ACP Agents window (`Ctrl+L`) lists the files with
+`+added -removed`, the turn (`t2`) and a `*` when the file changed after the
+agent wrote it. While the list has focus, `Up` and `Down` move the selection,
+`Enter` opens the diff against the content before the agent's write, and `Esc`
+returns to the transcript. `Ctrl+K` keeps the selected file, `Ctrl+U` reverts it,
+`Ctrl+E` reverts every listed file and `Alt+E` reverts the files whose last write
+belongs to the latest turn. A file edited by hand asks for `Enter` before it is
+reverted, and several files waiting for the answer are confirmed together.
+Clicking a completed edit card, or pressing `Ctrl+D`, opens the diff of the card's
+file.
+
+While a file has unreviewed agent changes, the editor shows them in the line
+number gutter with the `agent-change` role (glyphs as in the VCS bar, which the
+agent hunks replace on the same row), and the tab title carries `✦` (`+` in
+ASCII mode) until the file is kept or reverted. Rollback Change undoes the agent
+hunk under the caret first, comparing with the content before the agent's first
+write rather than with Git, and falls back to the VCS hunk when no agent hunk
+covers the caret. Clicking the bar of an agent row does not open the VCS popup.
+
+`Alt+E` restores each file of the latest turn to its content before the agent's
+first write in the session, because the snapshot is kept per session, not per
+turn.
+
+A reverted file that is open in the editor gets the restored text as one undo
+step, and the buffer is dirty until it is saved. The limit is 256 KiB of bytes
+per file. A file whose content before the agent's first write was larger cannot
+be reverted, and a file over the limit on disk is listed without counts. A file
+larger than the limit after the agent's write is always marked as edited by
+hand, because its content is not read back, so reverting it asks for
+confirmation.
+
 ## Validation
 
 The packaged-runner tests select an agent backed by the ACP twin, check streamed

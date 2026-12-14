@@ -209,6 +209,10 @@ EditorTabBarElement-overflow {
   color: $editor-comment;
 }
 
+.agent-change {
+  color: $editor-constant;
+}
+
 .editor-quick-fix {
   color: $editor-constant;
 }

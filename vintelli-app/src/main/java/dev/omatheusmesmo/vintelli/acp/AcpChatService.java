@@ -45,7 +45,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
     private final AcpAgentCatalog catalog;
     private final Path projectRoot;
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
-    private final Map<AcpSyncClient, AcpTerminalRegistry> clients = new ConcurrentHashMap<>();
+    private final Map<AcpSyncClient, ClientResources> clients = new ConcurrentHashMap<>();
     private final Object lifecycleLock = new Object();
     private boolean shuttingDown;
 
@@ -91,7 +91,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
 
     @Override
     public List<SessionSummary> listSessions(String agentId) {
-        AcpSyncClient client = startClient(agentId, update -> { }, request -> PermissionChoice.cancel());
+        AcpSyncClient client = startClient(agentId, update -> { }, request -> PermissionChoice.cancel()).client();
         try {
             client.initialize();
             requireAdvertised(agentId, client, NegotiatedCapabilities::supportsListSessions, "listing sessions");
@@ -120,6 +120,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
     @Override
     public String prompt(String sessionId, String text) {
         Session session = requireSession(sessionId);
+        session.workspace().beginTurn();
         try {
             AcpSchema.PromptResponse result = session.client().prompt(AcpSchema.PromptRequest.text(session.remoteId(), text));
             String reason = result.stopReason() == null ? "unknown" : result.stopReason().value();
@@ -130,6 +131,26 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
             session.updates().accept(new Failure(message));
             throw failure;
         }
+    }
+
+    @Override
+    public List<AgentFileChange> fileChanges(String sessionId) {
+        Session session = sessions.get(sessionId);
+        return session == null ? List.of() : session.workspace().changes();
+    }
+
+    @Override
+    public void keepFileChange(String sessionId, String path) {
+        Session session = sessions.get(sessionId);
+        if (session != null) {
+            session.workspace().keep(path);
+        }
+    }
+
+    @Override
+    public RevertOutcome revertFileChange(String sessionId, String path, boolean confirmed) {
+        Session session = sessions.get(sessionId);
+        return session == null ? RevertOutcome.NOT_TRACKED : session.workspace().revert(path, confirmed);
     }
 
     @Override
@@ -165,7 +186,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
     @PreDestroy
     void shutdown() {
         List<Session> sessionsToClose;
-        Map<AcpSyncClient, AcpTerminalRegistry> clientsToClose;
+        Map<AcpSyncClient, ClientResources> clientsToClose;
         synchronized (lifecycleLock) {
             shuttingDown = true;
             sessionsToClose = List.copyOf(sessions.values());
@@ -201,7 +222,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
                     } catch (RuntimeException transportCloseFailure) {
                         shutdownStepFailed(transportCloseFailure);
                     } finally {
-                        entry.getValue().releaseAll();
+                        entry.getValue().terminals().releaseAll();
                     }
                 })).toList();
         deadline = System.nanoTime() + CLIENT_CLOSE_TIMEOUT.toNanos();
@@ -222,17 +243,18 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
 
     private String openRemoteSession(String agentId, Consumer<Update> updates,
             Function<PermissionRequest, PermissionChoice> permissionHandler, RemoteSessionStart start) {
-        AcpSyncClient client = startClient(agentId, updates, permissionHandler);
+        StartedClient started = startClient(agentId, updates, permissionHandler);
+        AcpSyncClient client = started.client();
         try {
             client.initialize();
-            return registerSession(client, start.open(client), updates);
+            return registerSession(client, started.workspace(), start.open(client), updates);
         } catch (RuntimeException failure) {
             closeClient(client);
             throw failure;
         }
     }
 
-    private AcpSyncClient startClient(String agentId, Consumer<Update> updates,
+    private StartedClient startClient(String agentId, Consumer<Update> updates,
             Function<PermissionRequest, PermissionChoice> permissionHandler) {
         catalog.require(agentId);
         synchronized (lifecycleLock) {
@@ -247,13 +269,15 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
                 request -> answerPermission(request, permissionHandler);
         AcpWorkspace workspace = new AcpWorkspace(projectRoot);
         AcpTerminalRegistry terminals = new AcpTerminalRegistry(projectRoot);
-        AcpSyncClient client = agents.chatClient(agentId, workspace, terminals,
-                notification -> forwardUpdate(notification, updates), permission);
+        AcpSyncClient client = agents.chatClient(agentId, workspace, terminals, notification -> {
+            noteFileEdits(notification, workspace);
+            forwardUpdate(notification, updates);
+        }, permission);
         boolean registered;
         synchronized (lifecycleLock) {
             registered = !shuttingDown;
             if (registered) {
-                clients.put(client, terminals);
+                clients.put(client, new ClientResources(workspace, terminals));
             }
         }
         if (!registered) {
@@ -264,16 +288,17 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
             }
             throw new IllegalStateException("ACP chat service is shutting down");
         }
-        return client;
+        return new StartedClient(client, workspace);
     }
 
-    private String registerSession(AcpSyncClient client, String remoteId, Consumer<Update> updates) {
+    private String registerSession(AcpSyncClient client, AcpWorkspace workspace, String remoteId,
+            Consumer<Update> updates) {
         String id = UUID.randomUUID().toString();
         synchronized (lifecycleLock) {
             if (shuttingDown) {
                 throw new IllegalStateException("ACP chat service is shutting down");
             }
-            sessions.put(id, new Session(client, remoteId, updates));
+            sessions.put(id, new Session(client, remoteId, updates, workspace));
         }
         return id;
     }
@@ -406,17 +431,38 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
     }
 
     private void closeClient(AcpSyncClient client) {
-        AcpTerminalRegistry terminals;
+        ClientResources resources;
         synchronized (lifecycleLock) {
-            terminals = clients.remove(client);
+            resources = clients.remove(client);
         }
-        if (terminals != null) {
+        if (resources != null) {
             try {
                 client.close();
             } finally {
-                terminals.releaseAll();
+                resources.terminals().releaseAll();
             }
         }
+    }
+
+    private static void noteFileEdits(AcpSchema.SessionNotification notification, AcpWorkspace workspace) {
+        AcpSchema.SessionUpdate update = notification.update();
+        if (update instanceof AcpSchema.ToolCall toolCall) {
+            noteEdits(toolCall.toolCallId(), toolCall.title(), toolCall.content(), workspace);
+        } else if (update instanceof AcpSchema.ToolCallUpdateNotification toolCall) {
+            noteEdits(toolCall.toolCallId(), toolCall.title(), toolCall.content(), workspace);
+        }
+    }
+
+    private static void noteEdits(String toolCallId, String title, List<AcpSchema.ToolCallContent> content,
+            AcpWorkspace workspace) {
+        if (content == null) {
+            return;
+        }
+        content.stream()
+                .filter(AcpSchema.ToolCallDiff.class::isInstance)
+                .map(AcpSchema.ToolCallDiff.class::cast)
+                .filter(diff -> diff.path() != null && !diff.path().isBlank())
+                .forEach(diff -> workspace.noteToolCall(diff.path(), toolCallId, title));
     }
 
     private Session requireSession(String id) {
@@ -472,7 +518,13 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
         }
     }
 
-    private record Session(AcpSyncClient client, String remoteId, Consumer<Update> updates) {
+    private record Session(AcpSyncClient client, String remoteId, Consumer<Update> updates, AcpWorkspace workspace) {
+    }
+
+    private record ClientResources(AcpWorkspace workspace, AcpTerminalRegistry terminals) {
+    }
+
+    private record StartedClient(AcpSyncClient client, AcpWorkspace workspace) {
     }
 
     /** Opens or reopens the remote session on an initialized client and answers its remote id. */

@@ -65,6 +65,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.TreeMap;
 import java.util.function.Supplier;
@@ -128,6 +129,8 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private String focusRequest;
     private Map<String, VersionControlCapability.State> vcsStates = Map.of();
     private final VcsChanges changes = new VcsChanges(Runnable::run);
+    private final VcsChanges agentChanges = new VcsChanges(Runnable::run);
+    private Set<String> agentUnreviewed = Set.of();
     private VcsChangePopup.Model changePopup;
     private long textGeneration;
     private EditorDocument observedChangeDocument;
@@ -986,6 +989,47 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
                 .map(EditorDocument::text);
     }
 
+    /**
+     * Replaces the text of the open document of the file as one undoable edit, so one undo step brings the
+     * previous text back. @return false when the file is not open
+     */
+    public synchronized boolean replaceOpenText(Path file, String text) {
+        ensureSession();
+        Path normalized = file.toAbsolutePath().normalize();
+        for (EditorDocument document : documents) {
+            if (document.file().equals(normalized)) {
+                document.replaceText(text);
+                changed();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Closes the tab of the file without asking about unsaved edits, for a file that no longer exists on disk
+     * because an agent's creation of it was reverted. @return false when the file is not open
+     */
+    public synchronized boolean discardOpenFile(Path file) {
+        ensureSession();
+        Path normalized = file.toAbsolutePath().normalize();
+        for (int index = 0; index < documents.size(); index++) {
+            if (documents.get(index).file().equals(normalized)) {
+                documents.remove(index);
+                active = index < active ? active - 1 : Math.min(active, documents.size() - 1);
+                if (documents.isEmpty() && !diffs.isEmpty() && activeDiff < 0) {
+                    activeDiff = diffs.size() - 1;
+                }
+                cancelPointer();
+                status = "Tab closed";
+                persist();
+                changed();
+                return true;
+            }
+        }
+        return false;
+    }
+
     public synchronized List<TabView> tabs() {
         ensureSession();
         List<TabView> result = new ArrayList<>();
@@ -1014,6 +1058,39 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
 
     public synchronized void attachVcsChanges(Consumer<Runnable> redraw) {
         changes.attachRedraw(redraw);
+        agentChanges.attachRedraw(redraw);
+    }
+
+    /**
+     * Publishes the files an agent wrote and nobody kept or reverted yet. {@code hunkBases} maps each file that can be
+     * compared to the content before the agent's first write, empty when the file did not exist; {@code unreviewed}
+     * lists every such file, so the tab keeps its marker even when its text cannot be compared.
+     */
+    public synchronized void publishAgentChanges(Map<Path, Optional<String>> hunkBases, Set<Path> unreviewed) {
+        Map<String, Optional<String>> bases = new HashMap<>();
+        hunkBases.forEach((file, base) -> bases.put(agentKey(file), base));
+        agentChanges.publishHeads(bases);
+        Set<String> keys = new HashSet<>();
+        unreviewed.forEach(file -> keys.add(agentKey(file)));
+        agentUnreviewed = Set.copyOf(keys);
+        EditorDocument document = document();
+        if (document != null) {
+            agentChanges.recompute(agentKey(document.file()), document.text());
+        }
+    }
+
+    synchronized boolean hasAgentChanges(String projectFile) {
+        return agentUnreviewed.contains(agentKey(project.resolve(projectFile)));
+    }
+
+    synchronized Optional<LineHunks.Kind> agentChangeKindAt(EditorDocument document, int row) {
+        List<LineHunks.Hunk> hunks = agentChanges.shown(agentKey(document.file()));
+        int index = LineHunks.covering(hunks, row, document.lineCount() - 1);
+        return index < 0 ? Optional.empty() : Optional.of(hunks.get(index).kind());
+    }
+
+    private static String agentKey(Path file) {
+        return file.toAbsolutePath().normalize().toString();
     }
 
     synchronized void observeVcsChanges(EditorDocument document) {
@@ -1023,6 +1100,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         observedChangeDocument = document;
         observedChangeGeneration = textGeneration;
         changes.observe(fileKey(document), document.text());
+        agentChanges.observe(agentKey(document.file()), document.text());
     }
 
     synchronized Optional<VersionControlCapability.State> vcsState(String file) {
@@ -1163,24 +1241,38 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
             status = "No file is open";
             return false;
         }
+        int last = document.lineCount() - 1;
+        String agentFile = agentKey(document.file());
+        List<LineHunks.Hunk> agentHunks = agentChanges.hunksOf(agentFile, document.text());
+        int agentIndex = LineHunks.covering(agentHunks, document.row(), last);
+        if (agentIndex >= 0) {
+            revertHunk(document, agentFile, agentHunks.get(agentIndex), agentChanges,
+                    "Rolled back the agent change at line ");
+            return true;
+        }
         String file = fileKey(document);
         List<LineHunks.Hunk> hunks = changes.hunksOf(file, document.text());
-        int index = LineHunks.covering(hunks, document.row(), document.lineCount() - 1);
+        int index = LineHunks.covering(hunks, document.row(), last);
         if (index < 0) {
             status = "No change at the caret";
             return false;
         }
-        revertHunk(document, file, hunks.get(index));
+        revertHunk(document, file, hunks.get(index), changes, "Rolled back the change at line ");
         return true;
     }
 
     private void revertHunk(EditorDocument document, String file, LineHunks.Hunk hunk) {
+        revertHunk(document, file, hunk, changes, "Rolled back the change at line ");
+    }
+
+    private void revertHunk(EditorDocument document, String file, LineHunks.Hunk hunk, VcsChanges source,
+            String message) {
         String reverted = LineHunks.revert(document.text(), hunk);
         int caretRow = Math.min(hunk.firstRow(), LineHunks.lines(reverted).size() - 1);
         document.replaceText(reverted, caretRow, 0);
         changed();
-        changes.recompute(file, reverted);
-        status = "Rolled back the change at line " + (hunk.firstRow() + 1);
+        source.recompute(file, reverted);
+        status = message + (hunk.firstRow() + 1);
     }
 
     public synchronized CapabilityResult<Boolean> save() {
@@ -1460,9 +1552,14 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
      * side is an added or a deleted file.
      */
     public synchronized void openDiff(Path file, Optional<String> head, Optional<String> working) {
+        openDiff(file, head, working, "HEAD");
+    }
+
+    /** Opens the diff tab of {@code file} with {@code base} as the name of its left side, such as {@code Before agent}. */
+    public synchronized void openDiff(Path file, Optional<String> head, Optional<String> working, String base) {
         ensureSession();
         Path absolute = resolvedFile(file);
-        DiffTab tab = new DiffTab(absolute, DiffModel.of(head, working, absolute.getFileName().toString()));
+        DiffTab tab = new DiffTab(absolute, DiffModel.of(head, working, absolute.getFileName().toString()), base);
         int existing = -1;
         for (int i = 0; i < diffs.size(); i++) {
             if (diffs.get(i).file().equals(absolute)) { existing = i; break; }

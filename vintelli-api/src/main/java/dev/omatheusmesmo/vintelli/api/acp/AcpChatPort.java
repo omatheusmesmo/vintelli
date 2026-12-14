@@ -11,6 +11,12 @@ import java.util.function.Function;
  */
 public interface AcpChatPort {
 
+    /**
+     * The largest file, in bytes, whose content the chat keeps as a snapshot and compares on the UI thread.
+     * A file over this size is listed without line counts and cannot be reverted.
+     */
+    long MAX_FILE_CHANGE_BYTES = 256L * 1024;
+
     /** Whether the configured ACP stdio agent can be started. */
     boolean isConfigured();
 
@@ -72,6 +78,46 @@ public interface AcpChatPort {
 
     /** Closes the remote session and its transport. */
     void close(String sessionId);
+
+    /**
+     * The files the agent wrote in the session and that the user has not kept or reverted yet, in the
+     * order they were first written. Ports without file changes report none.
+     */
+    default List<AgentFileChange> fileChanges(String sessionId) {
+        return List.of();
+    }
+
+    /** Stops tracking the agent's write to a file; the file keeps its content. */
+    default void keepFileChange(String sessionId, String path) {
+    }
+
+    /**
+     * Restores the content the file had before the agent's first write. When the file changed after the
+     * agent's last write and {@code confirmed} is false, nothing is written and {@link RevertOutcome#NEEDS_CONFIRMATION}
+     * answers, so the caller can ask the user first.
+     */
+    default RevertOutcome revertFileChange(String sessionId, String path, boolean confirmed) {
+        return RevertOutcome.NOT_TRACKED;
+    }
+
+    /** The outcome of reverting one agent file change. */
+    enum RevertOutcome { REVERTED, NEEDS_CONFIRMATION, NOT_RESTORABLE, NOT_TRACKED, FAILED }
+
+    /**
+     * One file the agent wrote. {@code snapshot} is the content before the agent's first write, empty when
+     * the file did not exist; {@code restorable} is false when that content was too large to keep. The
+     * tool call and turn are those of the latest write, and {@code editedByHand} tells whether the file
+     * no longer holds what the agent wrote.
+     */
+    record AgentFileChange(String path, boolean existedBefore, String snapshot, boolean restorable,
+            String toolCallId, String toolTitle, int turn, boolean editedByHand) {
+        public AgentFileChange {
+            path = Objects.requireNonNullElse(path, "");
+            snapshot = Objects.requireNonNullElse(snapshot, "");
+            toolCallId = Objects.requireNonNullElse(toolCallId, "");
+            toolTitle = Objects.requireNonNullElse(toolTitle, "");
+        }
+    }
 
     sealed interface Update permits Message, Thought, Plan, UserMessage, ToolCall, TurnStopped, Failure,
             AvailableCommands, AvailableModes, CurrentMode {

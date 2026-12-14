@@ -19,6 +19,7 @@ final class DiffTab {
 
     private final Path file;
     private final DiffModel model;
+    private final String base;
     private Choice choice = Choice.BY_WIDTH;
     private boolean unified;
     private int width = UNIFIED_BELOW_COLUMNS;
@@ -26,9 +27,10 @@ final class DiffTab {
     private int cursor;
     private int scroll;
 
-    DiffTab(Path file, DiffModel model) {
+    DiffTab(Path file, DiffModel model, String base) {
         this.file = file;
         this.model = model;
+        this.base = base;
         this.cursor = model.hunks().isEmpty() ? 0 : model.hunks().getFirst().firstRow();
         this.scroll = Math.max(0, cursor - DiffModel.CONTEXT_LINES);
     }
@@ -42,7 +44,7 @@ final class DiffTab {
     }
 
     String title(boolean ascii) {
-        return file.getFileName() + (ascii ? " (HEAD <-> Working)" : " (HEAD ↔ Working)");
+        return file.getFileName() + " (" + base + (ascii ? " <-> Working)" : " ↔ Working)");
     }
 
     boolean unified() {
