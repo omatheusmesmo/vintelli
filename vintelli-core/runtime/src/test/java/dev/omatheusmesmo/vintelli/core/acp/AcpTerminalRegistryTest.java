@@ -1,19 +1,23 @@
 package dev.omatheusmesmo.vintelli.core.acp;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -24,6 +28,37 @@ class AcpTerminalRegistryTest {
 
     @TempDir
     Path tempDir;
+
+    @AfterEach
+    void deleteSessionRootOnceItsProcessesAreGone() throws Exception {
+        Path root = tempDir.resolve("root");
+        if (Files.notExists(root)) {
+            return;
+        }
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        long pauseMillis = 50;
+        while (true) {
+            try {
+                deleteTree(root);
+                return;
+            } catch (IOException failure) {
+                if (System.nanoTime() >= deadline) {
+                    throw failure;
+                }
+            }
+            TimeUnit.MILLISECONDS.sleep(pauseMillis);
+            pauseMillis = Math.min(pauseMillis * 2, 1000);
+        }
+    }
+
+    private static void deleteTree(Path root) throws IOException {
+        try (Stream<Path> paths = Files.walk(root)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                path.toFile().setWritable(true);
+                Files.deleteIfExists(path);
+            }
+        }
+    }
 
     @Test
     void runsTheCommandInTheRootAndKeepsItsExitStatusAndOutput() throws Exception {
@@ -168,7 +203,7 @@ class AcpTerminalRegistryTest {
     private static boolean includesLeaf(List<ProcessHandle> handles, String leaf) {
         return handles.stream().anyMatch(handle -> handle.info().command()
                 .map(command -> command.toLowerCase(Locale.ROOT).contains(leaf))
-                .orElse(true));
+                .orElse(false));
     }
 
     @RepeatedTest(10)

@@ -173,16 +173,7 @@ public final class AcpTerminalRegistry {
     private void destroyProcessTree(Process process) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         try {
-            List<ProcessHandle> descendants = process.descendants().toList();
-            while (!descendants.isEmpty()) {
-                descendants.stream()
-                        .sorted((left, right) -> Integer.compare(processDepth(right), processDepth(left)))
-                        .forEach(ProcessHandle::destroyForcibly);
-                for (ProcessHandle descendant : descendants) {
-                    awaitExit(descendant, deadline);
-                }
-                descendants = process.descendants().toList();
-            }
+            destroyChildrenFirst(process.toHandle(), deadline);
         } catch (ExecutionException | TimeoutException failure) {
             process.destroyForcibly();
             try {
@@ -206,14 +197,17 @@ public final class AcpTerminalRegistry {
         }
     }
 
-    private static int processDepth(ProcessHandle process) {
-        int depth = 0;
-        var parent = process.parent();
-        while (parent.isPresent()) {
-            depth++;
-            parent = parent.get().parent();
+    private static void destroyChildrenFirst(ProcessHandle node, long deadline)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        List<ProcessHandle> children = node.children().toList();
+        while (!children.isEmpty()) {
+            for (ProcessHandle child : children) {
+                destroyChildrenFirst(child, deadline);
+                child.destroyForcibly();
+                awaitExit(child, deadline);
+            }
+            children = node.children().toList();
         }
-        return depth;
     }
 
     private static void awaitExit(ProcessHandle process, long deadline)
