@@ -25,6 +25,7 @@ import com.agentclientprotocol.sdk.client.AcpSyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort;
 import dev.omatheusmesmo.vintelli.api.acp.AcpSessionIdsView;
+import dev.omatheusmesmo.vintelli.api.acp.UnsupportedAcpSessionException;
 import dev.omatheusmesmo.vintelli.core.acp.AcpTerminalRegistry;
 import dev.omatheusmesmo.vintelli.core.acp.AcpWorkspace;
 import jakarta.annotation.PreDestroy;
@@ -94,6 +95,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
         try {
             client.initialize();
             requireAdvertised(agentId, client, NegotiatedCapabilities::supportsListSessions, "listing sessions");
+            requireAdvertised(agentId, client, NegotiatedCapabilities::supportsLoadSession, "loading sessions");
             return storedSessions(client);
         } finally {
             closeClient(client);
@@ -280,7 +282,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
             String action) {
         NegotiatedCapabilities capabilities = client.getAgentCapabilities();
         if (capabilities == null || !advertised.test(capabilities)) {
-            throw new IllegalStateException("agent " + agentId + " does not support " + action);
+            throw new UnsupportedAcpSessionException("agent " + agentId + " does not support " + action);
         }
     }
 

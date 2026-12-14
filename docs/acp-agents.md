@@ -63,6 +63,8 @@ production agents does not enable the HTTP probe endpoints.
 Open **ACP Agents** with `Alt+8`. Press Enter or `Ctrl+N` to choose an agent.
 Use Up/Down and Enter, or click a row. The picker shows unavailable agents
 and the selected agent's reason. Escape returns to the current conversation.
+`Ctrl+O` on the picker lists the selected agent's earlier sessions (see
+[Earlier sessions](#earlier-sessions)).
 Each new conversation uses its own agent process and its tab shows the agent
 name. Existing conversations keep their agent when you open another one.
 
@@ -104,11 +106,26 @@ permission chooser. For interactive approval, use the TUI.
 ## Earlier sessions
 
 The chat service can list the sessions an agent stored for the project and
-reopen one. Listing needs the agent to advertise `sessionCapabilities.list`,
-and loading needs `loadSession`. An agent that advertises neither is refused
-with a clear error and no session is registered. A loaded session replays its
-history through the same updates as a live turn, and then accepts prompts like
-any other session. The TUI does not offer this yet.
+reopen one. Listing needs the agent to advertise both `sessionCapabilities.list`
+and `loadSession`, because the TUI reopens what it lists. An agent without
+either is refused with a clear error, and no session is registered. A loaded
+session replays its history through the same updates as a live turn, and then
+accepts prompts like any other session.
+
+In **ACP Agents**, `Ctrl+O` on the agent picker, or a click on its **Earlier
+sessions** row, lists the selected agent's stored sessions for the project,
+newest first, with each title and last activity. Up and Down move through the
+list. Enter, or a click, reopens the selected session in a new conversation
+tab: the replayed history fills the transcript, and the tab then accepts
+prompts. Escape returns to the picker. The list shows a loading line while it
+loads, and a failure shows an error line in its place. A session shows
+`Opening session…` until its replay ends, and a failed reopen removes its tab
+and shows the error in the list.
+
+An agent that does not advertise both capabilities shows its row as unavailable
+with the reason, and Enter starts nothing. An agent that is not ready shows its
+own reason the same way. With one configured agent, `Ctrl+O` lists that agent's
+sessions directly, and Escape returns to its picker.
 
 ## File system and terminals
 
