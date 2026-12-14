@@ -48,9 +48,10 @@ Key actions in the `intellij` profile:
 | `editor_generate` | `Alt+Insert` (the command palette, `Ctrl+P`, is the fallback) | `Alt+Insert` |
 | `focusEditor` | `Ctrl+F11` | `Ctrl+Shift+F12` |
 
-The command palette lists every action with its active chord and, when the
-IntelliJ chord differs and a terminal can send it, that chord too; it filters by
-label or action id, and runs the picked action with `Enter`. The help overlay
+The command palette lists every action that is available now, with its active
+chord and, when the IntelliJ chord differs and a terminal can send it, that chord
+too (Set Value is hidden until a variable row is selected in the Debug window);
+it filters by label or action id, and runs the picked action with `Enter`. The help overlay
 lists the active keymap (source plus shortcuts) with the IntelliJ chord in its
 own column. Both stay reachable while an input has focus. Bare
 `q` and `Q` no longer quit in any profile (text input stays safe); `j/k`

@@ -48,6 +48,7 @@ import jakarta.annotation.PreDestroy;
 public final class DebugToolWindow implements ToolWindow {
     private static final int MAX_VARIABLE_DEPTH = 16;
     private static final int MAX_VARIABLE_ROWS = 200;
+    private static final String VALUE_NOT_SET = "Value not set: the debugger moved on";
     private static final String DEBUG_GLYPH = "";
     private final Provider<ShellThemes> themes;
     private final RunToolWindow run;
@@ -131,6 +132,10 @@ public final class DebugToolWindow implements ToolWindow {
         return true;
     }
 
+    @Override public boolean actionAvailable(String actionId) {
+        return !KeyActions.DEBUG_SET_VALUE.equals(actionId) || variableAt(selectedRowId()) != null;
+    }
+
     @Override public boolean handleKey(KeyEvent event) {
         if (setValue.active()) { handleSetValueKey(event); return true; }
         if (watchInput.active()) { handleWatchInputKey(event); return true; }
@@ -177,18 +182,29 @@ public final class DebugToolWindow implements ToolWindow {
         boolean inspectable = snapshot != null && snapshot.state() == DebugCapability.State.STOPPED
                 && snapshot.id().equals(selectedSessionId) && selectedInspectionGeneration == session.inspectionGeneration();
         if (!inspectable) { status = "Stop at a breakpoint and inspect the variables before setting a value"; return; }
-        List<String> rows = renderModel(Rect.ZERO).rows();
-        int row = Math.clamp(selection, 0, Math.max(0, rows.size() - 1));
-        String id = rows.isEmpty() ? "" : rows.get(row);
-        DebugVariable variable = id.startsWith("variable:") ? variableOf(id) : null;
+        String id = selectedRowId();
+        DebugVariable variable = variableAt(id);
         if (variable == null) { status = "Select a variable to set its value"; return; }
         setValueParent = Integer.parseInt(id.split(":")[2]);
         setValue.start(variable.name(), variable.value());
         status = "Type the new value of " + variable.name() + "; Enter applies it, Esc cancels";
     }
 
+    private String selectedRowId() {
+        List<String> rows = renderModel(Rect.ZERO).rows();
+        int row = Math.clamp(selection, 0, Math.max(0, rows.size() - 1));
+        return rows.isEmpty() ? "" : rows.get(row);
+    }
+
+    private DebugVariable variableAt(String rowId) {
+        return rowId.startsWith("variable:") ? variableOf(rowId) : null;
+    }
+
     private DebugVariable variableOf(String rowId) {
         String[] parts = rowId.split(":");
+        if (parts.length < 4) {
+            return null;
+        }
         List<DebugVariable> siblings = variableCache.getOrDefault(Integer.parseInt(parts[2]), List.of());
         int index = Integer.parseInt(parts[3]);
         return index < siblings.size() ? siblings.get(index) : null;
@@ -216,7 +232,8 @@ public final class DebugToolWindow implements ToolWindow {
             status = "The debug stop changed; press r to inspect again";
             return;
         }
-        status = "Setting " + name + "...";
+        String settingStatus = "Setting " + name + "...";
+        status = settingStatus;
         long token = generation.incrementAndGet();
         request(session, token, inspectionGeneration,
                 () -> session.setVariable(parent, name, value.get(), inspectionGeneration), result -> {
@@ -227,6 +244,8 @@ public final class DebugToolWindow implements ToolWindow {
                         status = "Set value failed: "
                                 + ((CapabilityResult.Failed<DebugVariable>) result).failure().reason();
                     }
+                }, () -> {
+                    if (generation.get() == token && settingStatus.equals(status)) status = VALUE_NOT_SET;
                 });
     }
 
@@ -428,11 +447,19 @@ public final class DebugToolWindow implements ToolWindow {
 
     private <T> void request(DebugSession expectedSession, long token, long expectedInspectionGeneration,
             Callable<CapabilityResult<T>> call, Consumer<CapabilityResult<T>> done) {
+        request(expectedSession, token, expectedInspectionGeneration, call, done, () -> { });
+    }
+
+    private <T> void request(DebugSession expectedSession, long token, long expectedInspectionGeneration,
+            Callable<CapabilityResult<T>> call, Consumer<CapabilityResult<T>> done, Runnable dropped) {
         cancelPending();
         pending = requests.submit(() -> {
             if (expectedSession == null || generation.get() != token || run.activeDebugSession() != expectedSession
                     || expectedSession.inspectionGeneration() != expectedInspectionGeneration
-                    || expectedSession.snapshot().state() != DebugCapability.State.STOPPED) return;
+                    || expectedSession.snapshot().state() != DebugCapability.State.STOPPED) {
+                uiWork.execute(dropped);
+                return;
+            }
             CapabilityResult<T> result;
             try { result = call.call(); }
             catch (Exception failure) { result = CapabilityResult.failed(new CapabilityFailure(
@@ -444,6 +471,8 @@ public final class DebugToolWindow implements ToolWindow {
                         && expectedSession.snapshot().state() == DebugCapability.State.STOPPED
                         && expectedSession.inspectionGeneration() == expectedInspectionGeneration) {
                     done.accept(completed);
+                } else {
+                    dropped.run();
                 }
             });
         });

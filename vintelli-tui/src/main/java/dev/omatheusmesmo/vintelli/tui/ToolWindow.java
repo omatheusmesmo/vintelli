@@ -171,6 +171,15 @@ public interface ToolWindow extends StatusBarWidgetContributor {
         return performAction(actionId);
     }
 
+    /**
+     * Whether the command palette lists this named action in the current state;
+     * a window hides an action it cannot run now, for example one that needs a
+     * selected row.
+     */
+    default boolean actionAvailable(String actionId) {
+        return true;
+    }
+
     /** Names a command action produced by a mouse click, if any. */
     default String actionForMouse(MouseEvent event) {
         return null;

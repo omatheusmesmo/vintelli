@@ -447,11 +447,14 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     }
 
     private List<KeyAction> paletteActions(Keymap keymap) {
+        List<KeyAction> offered = keymap.actions().stream()
+                .filter(action -> toolWindows.stream().allMatch(window -> window.actionAvailable(action.id())))
+                .toList();
         if (editor == null) {
-            return keymap.actions();
+            return offered;
         }
         DebugCapability.ExceptionBreakpoints exceptions = editor.exceptionBreakpoints();
-        return keymap.actions().stream().map(action -> switch (action.id()) {
+        return offered.stream().map(action -> switch (action.id()) {
             case KeyActions.DEBUG_EXCEPTION_UNCAUGHT -> stateLabel(action, exceptions.uncaught());
             case KeyActions.DEBUG_EXCEPTION_CAUGHT -> stateLabel(action, exceptions.caught());
             default -> action;
