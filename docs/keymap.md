@@ -43,6 +43,7 @@ Key actions in the `intellij` profile:
 | `editor_selectAll` (Select All), Shift+arrows | `Ctrl+A` (`Ctrl+E` in the `vim` profile); `Shift` with the arrows, Home, End, PageUp and PageDown extend the selection | `Ctrl+A`, `Shift+arrows` |
 | `editor_quickFix` | `Alt+Enter` | `Alt+Enter` |
 | `editor_extractVariable`, `editor_extractMethod`, `editor_extractConstant` (Extract Variable, Method, Constant) | `Ctrl+Alt+V`, `Ctrl+Alt+M`, `Ctrl+Alt+C`; the palette runs them too | `Ctrl+Alt+V`, `Ctrl+Alt+M`, `Ctrl+Alt+C` |
+| `editor_addToAgentContext` (Add to Agent Context) | `Ctrl+Alt+A`; the command palette and the Edit menu run it too | - |
 | `editor_completion` | `Ctrl+Space` (`Ctrl+@` too) | `Ctrl+Space` |
 | `editor_quickDocumentation` | `Ctrl+Q` | `Ctrl+Q` |
 | `editor_generate` | `Alt+Insert` (the command palette, `Ctrl+P`, is the fallback) | `Alt+Insert` |
@@ -661,6 +662,15 @@ Backspace, and the Navigate menu and the command palette open the window.
 - The header tells apart the loading, empty, unavailable and failed states, and
   a node says why its types could not be loaded.
 
+## Add to Agent Context
+
+`Add to Agent Context` (`Ctrl+Alt+A`, also in the Edit menu and the command palette) attaches the
+active file to the next prompt of the ACP Agents conversation. With a selection, it attaches the
+selected lines (the chip reads `Main.java:3-7`); without one, the whole file, with the buffer text
+so unsaved edits reach the agent. The window opens when it is hidden, and an agent is picked first
+when several are configured. The chord needs the Kitty keyboard protocol: a terminal without it does
+not send `Ctrl+Alt+letter`, so use the command palette or the Edit menu there.
+
 ## Focus Editor
 
 `Focus Editor` (`Ctrl+F11` in both profiles, and the View menu or the command
@@ -848,6 +858,7 @@ adding it to that test on purpose.
 | editor_extractVariable | Ctrl+Alt+V | Ctrl+Alt+V | same | Extract Variable from the selection through the language server; a legacy terminal does not send Ctrl+Alt+letter, so the command palette runs it there (docs/keymap.md) |
 | editor_extractMethod | Ctrl+Alt+M | Ctrl+Alt+M | same | Extract Method from the selected statements through the language server; the Ctrl+Alt+letter limit of Extract Variable applies (docs/keymap.md) |
 | editor_extractConstant | Ctrl+Alt+C | Ctrl+Alt+C | same | Extract Constant from the selection through the language server; the Ctrl+Alt+letter limit of Extract Variable applies (docs/keymap.md) |
+| editor_addToAgentContext | Ctrl+Alt+A | - | vintelli-only | Adds the current file, or the selection with its lines, to the next prompt of the ACP Agents conversation; no IntelliJ chord is mapped to it here, and a legacy terminal does not send Ctrl+Alt+letter, so the command palette and the Edit menu run it there (docs/keymap.md) |
 | editor_completion | Ctrl+Space \| Ctrl+@ | Ctrl+Space | same | Code completion from the language server at the caret, offered in a popup; Ctrl+@ is the NUL spelling of the same key that some terminals send (docs/keymap.md) |
 | editor_quickDocumentation | Ctrl+Q | Ctrl+Q | same | Quick documentation of the symbol at the caret from the language server, in a popup beside the caret (docs/keymap.md) |
 | editor_generate | Alt+Insert | Alt+Insert | same | Generate from the language server's source actions for the class at the caret, in a popup beside the caret; the vim profile binds no chord (docs/keymap.md) |

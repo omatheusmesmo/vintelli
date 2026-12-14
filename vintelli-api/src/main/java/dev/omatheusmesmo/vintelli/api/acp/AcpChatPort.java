@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.vintelli.api.acp;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -64,6 +65,54 @@ public interface AcpChatPort {
 
     /** Sends one prompt. Implementations may block until the turn stops. */
     String prompt(String sessionId, String text);
+
+    /**
+     * Sends one prompt with the context the user attached to it. Ports without attachments accept only an
+     * empty list, so an attachment is never dropped silently.
+     */
+    default String prompt(String sessionId, String text, List<ContextAttachment> attachments) {
+        if (attachments.isEmpty()) {
+            return prompt(sessionId, text);
+        }
+        throw new UnsupportedOperationException("ACP prompt attachments are not supported by this chat port");
+    }
+
+    /**
+     * Context attached to a prompt: a whole file, or the lines {@code startLine} to {@code endLine} of it (both
+     * one based, both zero for a whole file). {@code text} is the content to send, taken from the editor buffer;
+     * null means the file is read from disk when the prompt is sent. A relative {@code file} is project relative.
+     * The chat service rejects a file that resolves outside the project root when the prompt is sent.
+     */
+    record ContextAttachment(Path file, int startLine, int endLine, String text) {
+        public ContextAttachment {
+            Objects.requireNonNull(file, "file");
+            boolean valid = startLine == 0 ? endLine == 0 : startLine > 0 && endLine >= startLine;
+            if (!valid) {
+                throw new IllegalArgumentException("invalid line range " + startLine + "-" + endLine);
+            }
+        }
+
+        public static ContextAttachment wholeFile(Path file, String text) {
+            return new ContextAttachment(file, 0, 0, text);
+        }
+
+        public static ContextAttachment lines(Path file, int startLine, int endLine, String text) {
+            return new ContextAttachment(file, startLine, endLine, text);
+        }
+
+        public boolean whole() {
+            return startLine == 0;
+        }
+
+        /** The file name, with the line range when the attachment is a selection. */
+        public String label() {
+            String name = file.getFileName() == null ? file.toString() : file.getFileName().toString();
+            if (whole()) {
+                return name;
+            }
+            return startLine == endLine ? name + ":" + startLine : name + ":" + startLine + "-" + endLine;
+        }
+    }
 
     /** Requests cancellation of an in-flight turn. */
     void cancel(String sessionId);

@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.vintelli.tui;
 
 import dev.omatheusmesmo.vintelli.api.ShellDiffViewPort;
+import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort;
 import dev.omatheusmesmo.vintelli.api.ShellHighlightPort;
 import dev.omatheusmesmo.vintelli.api.ShellHighlightTarget;
 import dev.omatheusmesmo.vintelli.api.ShellStateView;
@@ -1176,7 +1177,30 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             public boolean showCallHierarchy(String symbol, CallHierarchyCapability.SourcePosition position) {
                 return VintelliShell.this.showCallHierarchy(symbol, position);
             }
+
+            @Override
+            public void addToAgentContext(AcpChatPort.ContextAttachment attachment) {
+                VintelliShell.this.addToAgentContext(attachment);
+            }
         };
+    }
+
+    private void addToAgentContext(AcpChatPort.ContextAttachment attachment) {
+        AcpAgentsToolWindow agents = toolWindows.stream()
+                .filter(AcpAgentsToolWindow.class::isInstance)
+                .map(AcpAgentsToolWindow.class::cast)
+                .findFirst()
+                .orElse(null);
+        if (agents == null) {
+            status = "ACP Agents is not available";
+            return;
+        }
+        if (!agents.addContext(attachment)) {
+            status = "ACP Agents is not available";
+            return;
+        }
+        switchToToolWindow(toolWindows.indexOf(agents));
+        status = "Added " + attachment.label() + " to the agent context";
     }
 
     private void openStructureSymbol(NavigationCapability.DocumentSymbol symbol) {
@@ -2809,7 +2833,8 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                 || KeyActions.MAVEN_ACTIVATE.equals(actionId) || KeyActions.TERMINAL_EXECUTE.equals(actionId)
                 || KeyActions.ACP_CHAT_NEW.equals(actionId) || KeyActions.ACP_CHAT_SEND.equals(actionId)
                 || KeyActions.ACP_CHAT_CANCEL.equals(actionId) || KeyActions.ACP_CHAT_PERMISSION.equals(actionId)
-                || KeyActions.ACP_CHAT_CLOSE.equals(actionId) || KeyActions.ACP_CHAT_SELECT_TAB.equals(actionId);
+                || KeyActions.ACP_CHAT_CLOSE.equals(actionId) || KeyActions.ACP_CHAT_SELECT_TAB.equals(actionId)
+                || KeyActions.ADD_TO_AGENT_CONTEXT.equals(actionId);
     }
 
     private boolean actionAllowed(ActionSurface surface, String actionId) {
