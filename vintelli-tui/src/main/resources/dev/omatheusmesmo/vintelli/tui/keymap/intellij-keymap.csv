@@ -134,3 +134,5 @@ diff_previousHunk,Shift+F7,Shift+F7,same,"Previous Difference in the diff viewer
 diff_toggleUnified,Alt+D,,vintelli-only,"Switches the diff tab between side by side and unified; IntelliJ picks the viewer from a toolbar list"
 maven.toggle-skip-tests,,,vintelli-only,Toggles -DskipTests for the next Maven goal in the Maven tool window; no IntelliJ chord confirmed
 maven.refresh,,,vintelli-only,Refreshes the Maven project tree; no IntelliJ chord confirmed
+editor_extendSelection,Ctrl+W,Ctrl+W,same,"Extend Selection selects the next range outward: the language server's enclosing ranges, or the word, brackets, line and document without one; Ctrl+W is Close Tab in the vim profile, which keeps it"
+editor_shrinkSelection,Ctrl+Shift+W,Ctrl+Shift+W,same,"Shrink Selection restores the selection the last Extend Selection step replaced; Ctrl+Shift+W needs a Kitty-capable terminal, the palette entry Shrink Selection runs it everywhere"

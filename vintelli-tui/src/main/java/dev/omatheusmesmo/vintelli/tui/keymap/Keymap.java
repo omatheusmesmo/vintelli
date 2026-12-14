@@ -353,6 +353,7 @@ public final class Keymap {
                 builder.bind(KeyTrigger.key(KeyCode.KP_ADD, true, false, true), KeyActions.PROJECT_EXPAND_ALL);
                 builder.bind(KeyTrigger.key(KeyCode.KP_SUBTRACT, true, false, true),
                         KeyActions.PROJECT_COLLAPSE_ALL);
+                builder.bind(new ShiftedKeyTrigger(KeyTrigger.ctrl('w')), KeyActions.SHRINK_SELECTION);
             }
             case VIM -> {
             }
@@ -393,6 +394,7 @@ public final class Keymap {
                 builder.bind(KeyTrigger.key(KeyCode.F8, false, false, true), bindingName(KeyActions.DEBUG_STEP_OUT));
                 builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.F9)), bindingName(KeyActions.DEBUG_RESUME));
                 builder.bind(KeyTrigger.key(KeyCode.F9, false, false, true), bindingName(KeyActions.RUN_DEBUG));
+                builder.bind(new UnshiftedKeyTrigger(KeyTrigger.ctrl('w')), KeyActions.EXTEND_SELECTION);
             }
             case VIM -> {
                 builder.bind(KeyTrigger.key(KeyCode.F3), KeyActions.PROJECT_SELECT_OPENED_FILE);

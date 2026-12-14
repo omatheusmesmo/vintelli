@@ -53,6 +53,8 @@ import org.eclipse.lsp4j.DiagnosticTag;
 import org.eclipse.lsp4j.DocumentHighlight;
 import org.eclipse.lsp4j.DocumentHighlightKind;
 import org.eclipse.lsp4j.DocumentHighlightParams;
+import org.eclipse.lsp4j.SelectionRange;
+import org.eclipse.lsp4j.SelectionRangeParams;
 import org.eclipse.lsp4j.DidChangeNotebookDocumentParams;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.DidCloseNotebookDocumentParams;
@@ -133,7 +135,8 @@ public final class FakeLspServer {
      * {@code completionItem/resolve} for the completions. {@code --no-formatting}
      * leaves the formatting providers out of the advertised capabilities.
      * {@code --no-document-highlight} leaves {@code documentHighlightProvider}
-     * out of the capabilities.
+     * out of the capabilities. {@code --no-selection-range} leaves
+     * {@code selectionRangeProvider} out of the capabilities.
      */
     public static void main(String[] args) throws Exception {
         if (List.of(args).contains("--hold")) {
@@ -229,6 +232,7 @@ public final class FakeLspServer {
             capabilities.setDefinitionProvider(true);
             capabilities.setReferencesProvider(true);
             capabilities.setDocumentHighlightProvider(!arguments.contains("--no-document-highlight"));
+            capabilities.setSelectionRangeProvider(!arguments.contains("--no-selection-range"));
             CompletionOptions completion = new CompletionOptions();
             completion.setResolveProvider(arguments.contains("--resolve-provider"));
             capabilities.setCompletionProvider(completion);
@@ -474,6 +478,19 @@ public final class FakeLspServer {
             return CompletableFuture.completedFuture(List.of(
                     new Location(params.getTextDocument().getUri(), new Range(new Position(2, 0), new Position(2, 4))),
                     new Location("file:///fake/other.java", new Range(new Position(3, 0), new Position(3, 4)))));
+        }
+
+        @Override
+        public CompletableFuture<List<SelectionRange>> selectionRange(SelectionRangeParams params) {
+            server.trace("textDocument/selectionRange");
+            return CompletableFuture.completedFuture(params.getPositions().stream()
+                    .map(position -> selectionChain()).toList());
+        }
+
+        private static SelectionRange selectionChain() {
+            SelectionRange outermost = new SelectionRange(new Range(new Position(0, 4), new Position(0, 15)), null);
+            SelectionRange middle = new SelectionRange(new Range(new Position(0, 4), new Position(0, 10)), outermost);
+            return new SelectionRange(new Range(new Position(0, 8), new Position(0, 9)), middle);
         }
 
         @Override

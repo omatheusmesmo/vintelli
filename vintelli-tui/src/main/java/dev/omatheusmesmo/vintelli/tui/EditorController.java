@@ -3,12 +3,14 @@ package dev.omatheusmesmo.vintelli.tui;
 import dev.omatheusmesmo.vintelli.api.ShellHighlightTarget;
 import dev.omatheusmesmo.vintelli.api.ShellUnifiedDiff;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
+import dev.omatheusmesmo.vintelli.api.capability.CodeActionCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnostic;
 import dev.omatheusmesmo.vintelli.api.capability.EditorBridge.OpenRequest;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.api.capability.TypeHierarchyCapability;
 import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
 import dev.omatheusmesmo.vintelli.tui.editor.RecentLocationsModel;
+import dev.omatheusmesmo.vintelli.tui.editor.SelectionCursor;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcons;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyActions;
 import dev.omatheusmesmo.vintelli.tui.navigation.NavigationTarget;
@@ -708,6 +710,48 @@ final class EditorController {
         }
     }
 
+    private void extendSelection() {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        List<SelectionCursor> enclosing = editor.selectionSpotForExpansion()
+                .map(this::enclosingRanges).orElse(List.of());
+        editor.extendSelection(enclosing);
+        host.status(editor.status());
+    }
+
+    private void shrinkSelection() {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        editor.shrinkSelection();
+        host.status(editor.status());
+    }
+
+    /** The ranges the language server gives around the caret; empty when there is no provider or it cannot answer. */
+    private List<SelectionCursor> enclosingRanges(BuiltinEditor.SelectionSpot spot) {
+        NavigationCapability provider = host.navigationProvider();
+        if (provider == null) {
+            return List.of();
+        }
+        try {
+            CapabilityResult<List<CodeActionCapability.SourceRange>> result = provider.selectionRanges(
+                    new NavigationCapability.SourcePosition(spot.file(), spot.line(), spot.column()));
+            if (result instanceof CapabilityResult.Ok<List<CodeActionCapability.SourceRange>> ok) {
+                return ok.value().stream().map(EditorController::cursorOf).toList();
+            }
+            return List.of();
+        } catch (RuntimeException unavailable) {
+            return List.of();
+        }
+    }
+
+    private static SelectionCursor cursorOf(CodeActionCapability.SourceRange range) {
+        return new SelectionCursor(range.startLine(), range.startColumn(), range.endLine(), range.endColumn());
+    }
+
     private void runDiffAction(Runnable action) {
         if (editor == null) {
             host.status("Built-in editor unavailable");
@@ -879,6 +923,16 @@ final class EditorController {
             case KeyActions.SELECT_ALL -> {
                 closeOverlays.run();
                 selectAll();
+                yield true;
+            }
+            case KeyActions.EXTEND_SELECTION -> {
+                closeOverlays.run();
+                extendSelection();
+                yield true;
+            }
+            case KeyActions.SHRINK_SELECTION -> {
+                closeOverlays.run();
+                shrinkSelection();
                 yield true;
             }
             default -> false;

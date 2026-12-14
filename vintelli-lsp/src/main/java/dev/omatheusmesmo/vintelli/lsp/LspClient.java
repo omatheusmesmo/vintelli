@@ -59,6 +59,7 @@ import org.eclipse.lsp4j.MarkedString;
 import org.eclipse.lsp4j.MarkupContent;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.SelectionRange;
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.jsonrpc.messages.Either3;
@@ -86,6 +87,7 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
     private static final Duration DIAGNOSTICS_WAIT = Duration.ofSeconds(30);
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(60);
     private static final String START_DEBUG_SESSION_COMMAND = "vscode.java.startDebugSession";
+    private static final int MAX_SELECTION_LEVELS = 256;
 
     private final LspProfileConfig profiles;
     private final LanguageServerDiscovery discovery;
@@ -320,6 +322,33 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
             }
             return CapabilityResult.ok(current.documentHighlight(LspServerSession.uriFor(file),
                     new Position(line, column)).stream().map(LspClient::highlightOf).toList());
+        } catch (ExecutionException | IOException | InterruptedException | TimeoutException | RuntimeException failure) {
+            if (failure instanceof InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return CapabilityResult.failed(failureDetail(selection, failure));
+        }
+    }
+
+    /**
+     * @return the ranges that enclose the file position, innermost first, each one enclosing the previous; a failed
+     *         result with reason {@code not-advertised} when the server does not advertise
+     *         {@code selectionRangeProvider}, without sending the request
+     */
+    public CapabilityResult<List<SelectionRangeEntry>> selectionRanges(Path file, int line, int column) {
+        Selection selection = requestSelection();
+        if (selection.failure() != null) {
+            return CapabilityResult.failed(new CapabilityFailure("unavailable", selection.failure()));
+        }
+        try {
+            LspServerSession current = ensureStarted(selection);
+            if (!current.selectionRangeAdvertised()) {
+                return CapabilityResult.failed(new CapabilityFailure("not-advertised",
+                        "the language server of profile '" + selection.profile()
+                                + "' does not advertise selectionRangeProvider"));
+            }
+            return CapabilityResult.ok(enclosingRanges(current.selectionRange(LspServerSession.uriFor(file),
+                    new Position(line, column))));
         } catch (ExecutionException | IOException | InterruptedException | TimeoutException | RuntimeException failure) {
             if (failure instanceof InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -974,6 +1003,22 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
         return new DocumentHighlightEntry(lineOf(range), characterOf(range),
                 range == null ? 0 : range.getEnd().getLine(),
                 range == null ? 0 : range.getEnd().getCharacter(), kind.getValue());
+    }
+
+    private static List<SelectionRangeEntry> enclosingRanges(List<SelectionRange> chains) {
+        if (chains == null || chains.isEmpty() || chains.get(0) == null) {
+            return List.of();
+        }
+        List<SelectionRangeEntry> ranges = new ArrayList<>();
+        for (SelectionRange level = chains.get(0); level != null && ranges.size() < MAX_SELECTION_LEVELS;
+                level = level.getParent()) {
+            Range range = level.getRange();
+            if (range != null) {
+                ranges.add(new SelectionRangeEntry(lineOf(range), characterOf(range), range.getEnd().getLine(),
+                        range.getEnd().getCharacter()));
+            }
+        }
+        return List.copyOf(ranges);
     }
 
     private static CodeReference referenceOf(Location location) {
