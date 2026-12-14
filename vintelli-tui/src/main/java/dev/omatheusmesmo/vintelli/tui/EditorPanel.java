@@ -15,6 +15,7 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
 import dev.tamboui.tui.event.MouseButton;
 import dev.tamboui.tui.event.MouseEvent;
+import dev.tamboui.tui.event.MouseEventKind;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -91,8 +92,9 @@ final class EditorPanel {
     }
 
     /**
-     * Routes a press, drag, release or wheel event over the text of the open document. A left press with Ctrl held
-     * over the text goes to the definition of the symbol under the pointer, as a Ctrl+click does in IntelliJ.
+     * Routes a press, drag, release, motion or wheel event over the text of the open document. A left press with Ctrl
+     * held over the text goes to the definition of the symbol under the pointer, as a Ctrl+click does in IntelliJ. A
+     * motion with Ctrl held underlines that symbol instead, and any other event clears the underline.
      *
      * @return true when the editor took the pointer event
      */
@@ -100,6 +102,12 @@ final class EditorPanel {
         if (editor == null) {
             return false;
         }
+        if (mouse.kind() == MouseEventKind.MOVE) {
+            boolean hoverChanged = editor.hoverLink(mouse);
+            editor.handlePointer(mouse);
+            return hoverChanged;
+        }
+        editor.clearLinkHover();
         if (isDefinitionClick(mouse) && editor.placeCaretAt(mouse)) {
             controller.navigateToSymbol(false);
             return true;

@@ -110,7 +110,7 @@ public final class UsageHighlightController {
         }
     }
 
-    private static void paint(Buffer buffer, Rect area, EditorDocument document, SourceRange range, Style style,
+    static void paint(Buffer buffer, Rect area, EditorDocument document, SourceRange range, Style style,
             Color plain) {
         TextAreaState state = document.state();
         for (int row = range.startLine(); row <= range.endLine(); row++) {

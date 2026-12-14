@@ -123,6 +123,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private CompletionController completion;
     private QuickDocumentationController quickDocumentation;
     private UsageHighlightController usageHighlights;
+    private LinkHoverController linkHover;
     private final NavigationHistory navigationHistory = new NavigationHistory();
 
     @Inject
@@ -1470,6 +1471,36 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
 
     synchronized UsageHighlightController usageHighlights() {
         return usageHighlights;
+    }
+
+    /**
+     * Connects the controller that underlines the symbol under a Ctrl+hover, which the element asks for each motion.
+     */
+    public synchronized void attachLinkHover(LinkHoverController controller) {
+        linkHover = controller;
+    }
+
+    synchronized LinkHoverController linkHover() {
+        return linkHover;
+    }
+
+    /**
+     * Routes a motion event over the editor: with Ctrl held over an identifier the symbol is underlined, otherwise
+     * the underline is cleared. The caret and the selection are left alone.
+     *
+     * @return true when the underline or its summary changed, so the frame has to be drawn again
+     */
+    public synchronized boolean hoverLink(MouseEvent event) {
+        return element.hoverLink(event);
+    }
+
+    /**
+     * Clears the Ctrl+hover underline, for a press, a drag or a wheel event over the editor.
+     *
+     * @return true when an underline was shown
+     */
+    public synchronized boolean clearLinkHover() {
+        return linkHover != null && linkHover.clear();
     }
 
     synchronized boolean quickDocumentationTakesKey(KeyEvent key) {

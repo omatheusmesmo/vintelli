@@ -18,6 +18,7 @@ import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
 import dev.omatheusmesmo.vintelli.tui.editor.CompletionController;
 import dev.omatheusmesmo.vintelli.tui.editor.CompletionOverlay;
 import dev.omatheusmesmo.vintelli.tui.editor.CompletionSite;
+import dev.omatheusmesmo.vintelli.tui.editor.LinkHoverController;
 import dev.omatheusmesmo.vintelli.tui.editor.QuickDocumentationController;
 import dev.omatheusmesmo.vintelli.tui.editor.QuickDocumentationOverlay;
 import dev.omatheusmesmo.vintelli.tui.editor.RecentLocationsOverlay;
@@ -351,6 +352,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             editor.attachQuickDocumentation(quickDocumentation);
             editor.attachUsageHighlights(new UsageHighlightController(this::availableNavigationProvider, editor,
                     this::deliverToRenderThread));
+            editor.attachLinkHover(new LinkHoverController(capabilityRegistry, editor, this::deliverToRenderThread));
         }
         Path projectRoot = editor == null ? Path.of("").toAbsolutePath().normalize() : editor.project();
         Path configRoot = persistLayout ? ConfigDirectory.configRoot(ConfigDirectory.sharedConfigDir(),

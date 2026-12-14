@@ -267,9 +267,44 @@ stay driven by COLORTERM/NO_COLOR plus a user override. Broader claims need #89.
 ## Mouse reporting (X10 vs SGR mouse): UNVERIFIED
 
 No mouse events were captured (the injection path used here is keyboard-only). What is already proven in spike 27
-stands: TamboUI emits `?1000h ?1002h [?1003h] ?1015h ?1006h` and its parser only decodes SGR mouse (`parseMouseSGR`),
-so legacy X10 tracking bytes would yield nothing. The open per-terminal question (do these terminals report
+stands for TamboUI 0.6.0: it emits `?1000h ?1002h [?1003h] ?1015h ?1006h` and its parser only decodes SGR mouse
+(`parseMouseSGR`). In TamboUI 0.7.0 the parser also has an X10 path (`parseMouseX10`, see the section below), so the
+"SGR only" reading no longer holds for 0.7.0. The open per-terminal question (do these terminals report
 X10/URXVT-style bytes when only `?1000h` is enabled and `?1015h`/`?1006h` are never requested) stays open (#93).
+
+## Mouse motion and the Ctrl modifier (TamboUI 0.7.0, issue #567): UNVERIFIED per terminal
+
+Verified from the TamboUI 0.7.0 sources (`tamboui-tui-0.7.0-sources.jar`) and from the 0.7.0 bytecode. No terminal was
+run for this section.
+
+- Enabling motion: `TuiRunner` calls `backend.enableMouseCapture(config.mouseMotion())`. The JLine backend's
+  `enableMouseCapture(boolean)` writes `?1000h` and `?1002h`, then `?1003h` only when the flag is true, then `?1015h`
+  and `?1006h`. This was read with `javap -c`, because the JLine backend jar has no sources jar.
+- Vintelli requests motion: `VintelliMain` sets `mouseMotion(true)` in `shellConfig`. The second runner there calls
+  `ToolkitRunner.Builder.mouseCapture(true)` after `config(...)`, which keeps the flag (the builder does
+  `config.toBuilder().mouseCapture(...)`). `TrackingJLineBackend.enableMouseCapture(true)` also calls JLine
+  `trackMouse(MouseTracking.Any)`. The bytes JLine writes for that call were not inspected.
+- Input path: `TerminalInputReader` calls `EventParser.readEvent`. Both the SGR form (`ESC [ <`) and the X10 form
+  (`ESC [ M`) end in `EventParser.mouseEvent`, so the two forms decode the same way.
+- Modifiers on motion: `mouseEvent` reads the Shift (4), Alt (8) and Ctrl (16) bits of the button code for every
+  report. A motion with no button held (bit 32 set, no button 0 to 2) becomes `MouseEventKind.MOVE`, and that event
+  keeps its modifiers. So a Ctrl hover reaches the editor as a `MOVE` whose `KeyModifiers.ctrl()` is true, provided
+  the terminal sets bit 16 on motion reports.
+- Feature gating: the editor only reacts to `MOVE` events. A terminal that does not send motion reports, or that
+  sends them without bit 16, produces no Ctrl `MOVE`, so the underline and the hover request never happen. No extra
+  probe or flag is needed for that.
+
+Not verified, per terminal (alacritty, kitty, ghostty, foot, tmux, the Omarchy tmux config, Windows Terminal with the
+Panama backend, the Linux console and TERM=vt100): whether any-event reports (`?1003`) arrive at all, whether bit 16
+is set on motion reports, and whether the terminal keeps Ctrl+mouse for its own link handling. The keymap guide
+already says that a terminal which keeps Ctrl+click for itself needs `Ctrl+B` or the command palette instead.
+
+Limits of the feature as built: releasing Ctrl sends no event, so the underline stays until the next mouse motion,
+mouse press, drag, wheel, or key press. The regression tests (`LinkHoverShellTest`) feed synthetic `MOVE` events
+straight to the shell; they prove the editor reaction, not what any terminal sends.
+
+Follow-up: a per-terminal capture of Ctrl+hover (motion reports and bit 16) is needed for each terminal above. That
+follow-up issue is to be filed in milestone 0.1.0 before this spike is closed.
 
 ## vt100 / linux console: not run
 

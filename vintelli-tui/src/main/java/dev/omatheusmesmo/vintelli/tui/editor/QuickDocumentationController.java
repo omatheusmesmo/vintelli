@@ -7,9 +7,6 @@ import java.util.function.Consumer;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityFailure;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityRegistry;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
-import dev.omatheusmesmo.vintelli.api.capability.CapabilitySelection;
-import dev.omatheusmesmo.vintelli.api.capability.HoverCapability;
-import dev.omatheusmesmo.vintelli.api.capability.HoverCapability.Documentation;
 import dev.omatheusmesmo.vintelli.tui.OverlayKey;
 import dev.omatheusmesmo.vintelli.tui.OverlayRegion;
 
@@ -78,29 +75,7 @@ public final class QuickDocumentationController {
     }
 
     private CapabilityResult<List<HoverText.Row>> fetch(CompletionSite site) {
-        try {
-            if (registry == null) {
-                return CapabilityResult.failed(new CapabilityFailure("unavailable",
-                        "capability registry is not configured"));
-            }
-            CapabilitySelection<HoverCapability> chosen = registry.hover();
-            return switch (chosen) {
-                case CapabilitySelection.Unavailable<HoverCapability> unavailable ->
-                        CapabilityResult.failed(new CapabilityFailure("unavailable", unavailable.reason()));
-                case CapabilitySelection.Selected<HoverCapability> selected ->
-                        documentationOf(selected.provider().hover(site.file(), site.text(), site.row(), site.column()));
-            };
-        } catch (RuntimeException failure) {
-            String reason = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
-            return CapabilityResult.failed(new CapabilityFailure("failed", reason));
-        }
-    }
-
-    private static CapabilityResult<List<HoverText.Row>> documentationOf(CapabilityResult<Documentation> result) {
-        if (result instanceof CapabilityResult.Ok<Documentation> ok) {
-            return CapabilityResult.ok(HoverText.parse(ok.value().text()));
-        }
-        return CapabilityResult.failed(result.failureOf().orElseThrow());
+        return HoverRequest.rows(registry, site);
     }
 
     private void receive(long ticket, CompletionSite requested, CapabilityResult<List<HoverText.Row>> result) {

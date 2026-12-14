@@ -202,6 +202,15 @@ only moves the caret. The terminal must report mouse presses with their
 modifiers; a terminal that keeps `Ctrl+click` for itself (to open links, for
 example) needs `Ctrl+B` or the command palette instead.
 
+### Ctrl+hover
+
+Moving the pointer over a symbol with `Ctrl` held underlines it and shows the
+first line of its documentation, its declaration, beside it, as IntelliJ does.
+A motion without `Ctrl`, or onto no symbol, clears the underline. Releasing
+`Ctrl` alone sends no mouse event, so the underline stays until the next mouse
+motion, press or key. The terminal must report mouse motion with its
+modifiers; a terminal that does not report motion shows nothing.
+
 ### Diff viewer
 
 Show Diff (command palette, VCS menu, or right click on a changed file in the
