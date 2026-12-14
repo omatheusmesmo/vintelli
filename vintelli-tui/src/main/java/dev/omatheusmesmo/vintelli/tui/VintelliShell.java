@@ -8,6 +8,7 @@ import dev.omatheusmesmo.vintelli.api.ShellUnifiedDiff;
 import dev.omatheusmesmo.vintelli.tui.ProjectTreeController.InputMode;
 import dev.omatheusmesmo.vintelli.tui.keymap.CommandPalette;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyActions;
+import dev.omatheusmesmo.vintelli.api.capability.CallHierarchyCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DebugCapability;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyAction;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyContext;
@@ -23,6 +24,8 @@ import dev.omatheusmesmo.vintelli.tui.editor.QuickDocumentationController;
 import dev.omatheusmesmo.vintelli.tui.editor.QuickDocumentationOverlay;
 import dev.omatheusmesmo.vintelli.tui.editor.RecentLocationsOverlay;
 import dev.omatheusmesmo.vintelli.tui.editor.UsageHighlightController;
+import dev.omatheusmesmo.vintelli.tui.hierarchy.CallRequests;
+import dev.omatheusmesmo.vintelli.tui.hierarchy.CallTree;
 import dev.omatheusmesmo.vintelli.tui.editor.GoToLine;
 import dev.omatheusmesmo.vintelli.tui.editor.BreakpointEditorOverlay;
 import dev.omatheusmesmo.vintelli.tui.editor.FormatController;
@@ -221,6 +224,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     private final NavigationTargetsOverlay navigationTargetsOverlay;
     private final FindToolWindow findWindow;
     private final TypeHierarchyToolWindow typeHierarchyWindow;
+    private final CallHierarchyToolWindow callHierarchyWindow;
     private final QuickFixController quickFix;
     private final ExtractController extract;
     private final QuickFixOverlay quickFixOverlay;
@@ -346,6 +350,12 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         if (this.typeHierarchyWindow != null) {
             this.typeHierarchyWindow.setFetch(new TypeRequests(capabilityRegistry, this::deliverToRenderThread));
             this.typeHierarchyWindow.setOpener(this::openTypeSite);
+        }
+        this.callHierarchyWindow = this.toolWindows.stream().filter(CallHierarchyToolWindow.class::isInstance)
+                .map(CallHierarchyToolWindow.class::cast).findFirst().orElse(null);
+        if (this.callHierarchyWindow != null) {
+            this.callHierarchyWindow.setFetch(new CallRequests(capabilityRegistry, this::deliverToRenderThread));
+            this.callHierarchyWindow.setOpener(this::openCallSite);
         }
         this.quickFix = new QuickFixController(capabilityRegistry, editor, this::deliverToRenderThread,
                 message -> status = message);
@@ -1129,6 +1139,11 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             @Override
             public boolean showTypeHierarchy(String symbol, TypeHierarchyCapability.SourcePosition position) {
                 return VintelliShell.this.showTypeHierarchy(symbol, position);
+            }
+
+            @Override
+            public boolean showCallHierarchy(String symbol, CallHierarchyCapability.SourcePosition position) {
+                return VintelliShell.this.showCallHierarchy(symbol, position);
             }
         };
     }
@@ -2303,6 +2318,20 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         switchToToolWindow(toolWindows.indexOf(findWindow));
         status = search.header();
         return true;
+    }
+
+    private boolean showCallHierarchy(String symbol, CallHierarchyCapability.SourcePosition position) {
+        if (callHierarchyWindow == null) {
+            return false;
+        }
+        callHierarchyWindow.open(symbol, position, CallTree.Direction.INCOMING);
+        switchToToolWindow(toolWindows.indexOf(callHierarchyWindow));
+        status = "Call hierarchy of " + symbol;
+        return true;
+    }
+
+    private void openCallSite(CallHierarchyCapability.SourcePosition position) {
+        editorController.openRevealed(position.filePath(), position.line());
     }
 
     private Optional<String> readText(Path file) {

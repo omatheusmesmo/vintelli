@@ -37,6 +37,7 @@ class ToolWindowDiscoveryTest {
                         "structure",
                         "maven",
                         "find",
+                        "call-hierarchy",
                         "type-hierarchy",
                         "editor"),
                 registry.toolWindows().stream()

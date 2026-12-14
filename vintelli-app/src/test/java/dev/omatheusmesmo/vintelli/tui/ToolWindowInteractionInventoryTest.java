@@ -96,6 +96,9 @@ class ToolWindowInteractionInventoryTest {
                 "keyboardAndPointerOpenTheSameUsageAndKeepTheWindowOnScreen"));
         entries.put("type-hierarchy", contracted("dev.omatheusmesmo.vintelli.tui.TypeHierarchyToolWindowInteractionContractTest",
                 "enterAndADoubleClickOpenTheSameType"));
+        entries.put("call-hierarchy", contracted(
+                "dev.omatheusmesmo.vintelli.tui.CallHierarchyToolWindowInteractionContractTest",
+                "keyboardAndPointerOpenTheSameCallSiteAndKeepTheWindowOnScreen"));
         entries.put("editor", gap("Editor pointer behavior is tracked by #195"));
         return Map.copyOf(entries);
     }

@@ -139,3 +139,4 @@ maven.toggle-skip-tests,,,vintelli-only,Toggles -DskipTests for the next Maven g
 maven.refresh,,,vintelli-only,Refreshes the Maven project tree; no IntelliJ chord confirmed
 editor_extendSelection,Ctrl+W,Ctrl+W,same,"Extend Selection selects the next range outward: the language server's enclosing ranges, or the word, brackets, line and document without one; Ctrl+W is Close Tab in the vim profile, which keeps it"
 editor_shrinkSelection,Ctrl+Shift+W,Ctrl+Shift+W,same,"Shrink Selection restores the selection the last Extend Selection step replaced; Ctrl+Shift+W needs a Kitty-capable terminal, the palette entry Shrink Selection runs it everywhere"
+navigation_callHierarchy,Ctrl+Alt+H,Ctrl+Alt+H,same,"Call Hierarchy with the IntelliJ chord, which needs the Kitty keyboard protocol; tmux and ghostty may intercept it, and the Navigate menu and the palette reach it (docs/keymap.md)"

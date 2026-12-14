@@ -1114,7 +1114,7 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
 
     private static CallHierarchyCapability.CallSite callSiteOf(CallHierarchyItem item) {
         Position start = item.getSelectionRange().getStart();
-        return new CallHierarchyCapability.CallSite(item.getName(),
+        return new CallHierarchyCapability.CallSite(item.getName(), item.getDetail(),
                 new CallHierarchyCapability.SourcePosition(
                         Path.of(LspServerSession.fileFor(item.getUri())),
                         start.getLine(), start.getCharacter()));
