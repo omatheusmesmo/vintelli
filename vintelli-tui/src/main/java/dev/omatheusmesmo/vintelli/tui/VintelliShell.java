@@ -35,6 +35,7 @@ import dev.omatheusmesmo.vintelli.tui.editor.QuickFixRequest;
 import dev.omatheusmesmo.vintelli.tui.editor.RenameController;
 import dev.omatheusmesmo.vintelli.tui.editor.RenameOverlay;
 import dev.omatheusmesmo.vintelli.tui.editor.RenameSite;
+import dev.omatheusmesmo.vintelli.tui.editor.StickyScopeController;
 import dev.omatheusmesmo.vintelli.tui.menu.MenuPopup;
 import dev.omatheusmesmo.vintelli.tui.OverlayStack.Kind;
 import dev.omatheusmesmo.vintelli.tui.layout.ShellLayout;
@@ -372,6 +373,8 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                     this::deliverToRenderThread));
             editor.attachLinkHover(new LinkHoverController(capabilityRegistry, editor, this::deliverToRenderThread));
             editor.attachVcsChanges(this::deliverToRenderThread);
+            editor.attachStickyScopes(new StickyScopeController(this::availableNavigationProvider, editor,
+                    this::deliverToRenderThread));
         }
         Path projectRoot = editor == null ? Path.of("").toAbsolutePath().normalize() : editor.project();
         Path configRoot = persistLayout ? ConfigDirectory.configRoot(ConfigDirectory.sharedConfigDir(),

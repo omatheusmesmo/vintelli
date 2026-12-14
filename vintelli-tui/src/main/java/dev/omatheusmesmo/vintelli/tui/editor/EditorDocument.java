@@ -441,6 +441,10 @@ public final class EditorDocument {
     int scrollRow() { return state().scrollRow(); }
     int scrollCol() { return state().scrollCol(); }
 
+    String documentLine(int documentRow) {
+        return documentRow >= 0 && documentRow < state.lineCount() ? state.getLine(documentRow) : "";
+    }
+
     void requestReveal() { revealPending = true; }
 
     boolean consumeReveal() {

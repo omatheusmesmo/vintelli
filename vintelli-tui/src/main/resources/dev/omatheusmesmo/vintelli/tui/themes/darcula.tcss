@@ -275,6 +275,14 @@ EditorTabBarElement-overflow {
   background: $editor-caret-row;
 }
 
+.editor-sticky-line {
+  background: $editor-caret-row;
+}
+
+.editor-sticky-border {
+  text-style: underline;
+}
+
 .editor-find-count {
   color: $muted;
 }

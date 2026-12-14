@@ -90,6 +90,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     public static final String TEXT_AREA_ID = "editor-text-area";
     public static final String DIFF_ID = "editor-diff";
     private static final int WHEEL_ROWS = 3;
+    private static final int DEFAULT_STICKY_LINES = 3;
     private static final long MAX_FILE_BYTES = 4L * 1024 * 1024;
     private static final Keymap DEFAULT_KEYMAP = Keymap.ofProfile(KeymapProfile.DEFAULT, List.of());
     private final List<EditorDocument> documents = new ArrayList<>();
@@ -130,13 +131,17 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private QuickDocumentationController quickDocumentation;
     private UsageHighlightController usageHighlights;
     private LinkHoverController linkHover;
+    private StickyScopeController stickyScopes;
+    private int stickyLines = DEFAULT_STICKY_LINES;
     private final NavigationHistory navigationHistory = new NavigationHistory();
 
     @Inject
     public BuiltinEditor(@ConfigProperty(name = "vintelli.local.project-root") Optional<String> configuredRoot,
-            Instance<ShellThemes> themes, Instance<CapabilityRegistry> capabilities) {
+            Instance<ShellThemes> themes, Instance<CapabilityRegistry> capabilities,
+            @ConfigProperty(name = "vintelli.tui.editor.sticky-lines", defaultValue = "3") int configuredStickyLines) {
         this(configuredRoot.filter(value -> !value.isBlank()).map(Path::of).orElse(Path.of("")), null,
                 () -> themes.get().editorPalette(), capabilities);
+        stickyLines = Math.max(0, configuredStickyLines);
         Path config = ConfigDirectory.configRoot(ConfigDirectory.sharedConfigDir(), System.getenv("XDG_CONFIG_HOME"),
                 System.getenv("APPDATA"), System.getProperty("user.home"));
         if (config != null) {
@@ -1718,6 +1723,25 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
      */
     public synchronized boolean clearLinkHover() {
         return linkHover != null && linkHover.clear();
+    }
+
+    /**
+     * Connects the controller that supplies the enclosing scope headers pinned above the viewport.
+     */
+    public synchronized void attachStickyScopes(StickyScopeController controller) {
+        stickyScopes = controller;
+    }
+
+    synchronized StickyScopeController stickyScopes() {
+        return stickyScopes;
+    }
+
+    synchronized int stickyLines() {
+        return stickyLines;
+    }
+
+    synchronized void stickyLines(int lines) {
+        stickyLines = Math.max(0, lines);
     }
 
     synchronized boolean quickDocumentationTakesKey(KeyEvent key) {
