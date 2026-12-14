@@ -150,6 +150,7 @@ final class EditorElement implements Element {
                 document.paintViewport(area.height(), () -> textArea.render(frame, area, context));
                 findRow.paintMatches(frame.buffer(), area, document, context);
                 paintUsages(frame.buffer(), area, document, context);
+                paintLinks(frame.buffer(), area, document, context);
             }
             paintCaretRow(frame.buffer(), area);
             caretCell = caretCellOf(area);
@@ -180,6 +181,33 @@ final class EditorElement implements Element {
         UsageHighlightController usages = editor.usageHighlights();
         if (usages != null) {
             usages.paint(buffer, area, document, context);
+        }
+    }
+
+    private void paintLinks(Buffer buffer, Rect area, EditorDocument document, RenderContext context) {
+        LinkHoverController links = editor.linkHover();
+        if (links != null) {
+            links.paint(buffer, area, document, context);
+        }
+    }
+
+    boolean hoverLink(MouseEvent event) {
+        synchronized (editor) {
+            LinkHoverController links = editor.linkHover();
+            EditorDocument document = editor.document();
+            if (links == null) {
+                return false;
+            }
+            if (document == null || !LinkHoverController.ctrlOnly(event.modifiers())
+                    || !textBody.contains(event.x(), event.y())) {
+                return links.clear();
+            }
+            TextPosition at = textPosition(document, event.x(), event.y());
+            if (document.foldPlaceholder(at.row())) {
+                return links.clear();
+            }
+            return links.pointerAt(document, document.documentRow(at.row()),
+                    document.documentColumn(at.row(), at.column()));
         }
     }
 
@@ -651,6 +679,7 @@ final class EditorElement implements Element {
 
     @Override public EventResult handleKeyEvent(KeyEvent event, boolean focused) {
         synchronized (editor) {
+            editor.clearLinkHover();
             if (editor.answersCloseConfirmation(event)) {
                 return EventResult.UNHANDLED;
             }

@@ -92,6 +92,8 @@ public final class EditorDocument {
     public boolean importsFolded() { return fold != null; }
     int documentRow(int viewRow) { return fold == null ? viewRow : fold.toDocument(viewRow); }
     int viewRow(int documentRow) { return fold == null ? documentRow : fold.hides(documentRow) ? -1 : fold.toView(documentRow); }
+    int documentColumn(int viewRow, int viewColumn) { return fold == null ? viewColumn : fold.documentColumn(viewRow, viewColumn); }
+    boolean foldPlaceholder(int viewRow) { return fold != null && viewRow == fold.start(); }
 
     boolean hasDiagnosticAt(int viewRow) {
         return hasDiagnosticAt(viewRow, value -> true);

@@ -256,6 +256,16 @@ EditorTabBarElement-overflow {
   background: #402F33;  /* New UI Dark editor scheme WRITE_IDENTIFIER_UNDER_CARET_ATTRIBUTES BACKGROUND */
 }
 
+.editor-link {
+  color: $editor-constant;
+  text-style: underline;
+}
+
+.editor-link-summary {
+  color: $editor-fg;
+  background: $editor-caret-row;
+}
+
 .editor-find-count {
   color: $muted;
 }
