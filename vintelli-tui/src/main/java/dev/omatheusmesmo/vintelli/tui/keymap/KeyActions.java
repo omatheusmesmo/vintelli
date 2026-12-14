@@ -37,6 +37,7 @@ public final class KeyActions {
     public static final String PREVIOUS_TAB = "editor_previousTab";
     public static final String DEFINITION = "editor_definition";
     public static final String USAGES = "editor_usages";
+    public static final String CALL_HIERARCHY = "navigation_callHierarchy";
     public static final String NEXT_PROBLEM = "editor_nextProblem";
     public static final String PREVIOUS_PROBLEM = "editor_previousProblem";
     public static final String VCS_NEXT_CHANGE = "editor_nextChange";
@@ -172,6 +173,7 @@ public final class KeyActions {
                 new KeyAction(PREVIOUS_TAB, "Previous Editor Tab"),
                 new KeyAction(DEFINITION, "Go to Definition"),
                 new KeyAction(USAGES, "Find Usages"),
+                new KeyAction(CALL_HIERARCHY, "Call Hierarchy"),
                 new KeyAction(NEXT_PROBLEM, "Next Problem"),
                 new KeyAction(PREVIOUS_PROBLEM, "Previous Problem"),
                 new KeyAction(VCS_NEXT_CHANGE, "Next Change"),

@@ -28,6 +28,7 @@ import com.google.gson.JsonParser;
 
 import dev.omatheusmesmo.vintelli.api.capability.CodeActionCapability;
 
+import org.eclipse.lsp4j.CallHierarchyCapabilities;
 import org.eclipse.lsp4j.CallHierarchyIncomingCall;
 import org.eclipse.lsp4j.CallHierarchyIncomingCallsParams;
 import org.eclipse.lsp4j.CallHierarchyItem;
@@ -680,6 +681,7 @@ final class LspServerSession implements AutoCloseable {
         textDocument.setCodeAction(codeActionCapabilities());
         textDocument.setRename(new RenameCapabilities(Boolean.TRUE, Boolean.FALSE));
         textDocument.setTypeHierarchy(new TypeHierarchyCapabilities(Boolean.FALSE));
+        textDocument.setCallHierarchy(new CallHierarchyCapabilities());
         ClientCapabilities capabilities = new ClientCapabilities();
         capabilities.setWorkspace(workspace);
         capabilities.setTextDocument(textDocument);

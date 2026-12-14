@@ -2,6 +2,7 @@ package dev.omatheusmesmo.vintelli.tui;
 
 import dev.omatheusmesmo.vintelli.api.ShellHighlightTarget;
 import dev.omatheusmesmo.vintelli.api.ShellUnifiedDiff;
+import dev.omatheusmesmo.vintelli.api.capability.CallHierarchyCapability;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.CodeActionCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnostic;
@@ -90,6 +91,15 @@ final class EditorController {
          * @return false when the shell has no Type Hierarchy tool window
          */
         default boolean showTypeHierarchy(String symbol, TypeHierarchyCapability.SourcePosition position) {
+            return false;
+        }
+
+        /**
+         * Shows the incoming calls of the symbol in the Call Hierarchy tool window.
+         *
+         * @return false when the shell has no Call Hierarchy tool window
+         */
+        default boolean showCallHierarchy(String symbol, CallHierarchyCapability.SourcePosition position) {
             return false;
         }
     }
@@ -473,6 +483,24 @@ final class EditorController {
                 Path.of(document.file()), document.line(), document.column());
         if (!host.showTypeHierarchy(symbol.text(), position)) {
             host.status("The Type Hierarchy tool window is not available");
+        }
+    }
+
+    private void openCallHierarchy() {
+        if (editor == null || editor.activeDocument().isEmpty()) {
+            host.status("No file open");
+            return;
+        }
+        BuiltinEditor.DocumentView document = editor.activeDocument().orElseThrow();
+        Identifier symbol = Identifier.at(document.text(), document.line(), document.column());
+        if (symbol.text().isEmpty()) {
+            host.status("No symbol at the caret");
+            return;
+        }
+        CallHierarchyCapability.SourcePosition position = new CallHierarchyCapability.SourcePosition(
+                Path.of(document.file()), document.line(), document.column());
+        if (!host.showCallHierarchy(symbol.text(), position)) {
+            host.status("The Call Hierarchy tool window is not available");
         }
     }
 
@@ -926,6 +954,11 @@ final class EditorController {
             case KeyActions.USAGES -> {
                 closeOverlays.run();
                 navigateToSymbol(true);
+                yield true;
+            }
+            case KeyActions.CALL_HIERARCHY -> {
+                closeOverlays.run();
+                openCallHierarchy();
                 yield true;
             }
             case KeyActions.DIFF_NEXT_HUNK, KeyActions.DIFF_PREVIOUS_HUNK -> {

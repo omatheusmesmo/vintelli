@@ -394,6 +394,7 @@ public final class Keymap {
                 builder.bind(new CtrlAltKeyTrigger('z'), KeyActions.VCS_ROLLBACK_CHANGE);
                 builder.bind(KeyTrigger.key(KeyCode.DOWN, true, true, true), KeyActions.VCS_NEXT_CHANGE);
                 builder.bind(KeyTrigger.key(KeyCode.UP, true, true, true), KeyActions.VCS_PREVIOUS_CHANGE);
+                builder.bind(new CtrlAltKeyTrigger('h'), KeyActions.CALL_HIERARCHY);
                 builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.F8)), bindingName(KeyActions.DEBUG_STEP_OVER));
                 builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.F7)), bindingName(KeyActions.DEBUG_STEP_INTO));
                 builder.bind(new WithoutCtrlKeyTrigger(KeyTrigger.key(KeyCode.F8, false, false, true)),

@@ -35,12 +35,16 @@ public interface CallHierarchyCapability extends ProviderDescriptor {
         }
     }
 
-    record CallSite(String symbol, SourcePosition position) {
+    /**
+     * @param container the enclosing type or scope the server names for the symbol, empty when it names none
+     */
+    record CallSite(String symbol, String container, SourcePosition position) {
 
         public CallSite {
             if (symbol == null || symbol.isBlank()) {
                 throw new IllegalArgumentException("A call site always names its symbol");
             }
+            container = container == null ? "" : container;
             Objects.requireNonNull(position, "position");
         }
     }

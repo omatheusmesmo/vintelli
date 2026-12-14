@@ -875,6 +875,7 @@ adding it to that test on purpose.
 | maven.refresh | - | - | vintelli-only | Refreshes the Maven project tree; no IntelliJ chord confirmed |
 | editor_extendSelection | Ctrl+W | Ctrl+W | same | Extend Selection selects the next range outward: the language server's enclosing ranges, or the word, brackets, line and document without one; Ctrl+W is Close Tab in the vim profile, which keeps it |
 | editor_shrinkSelection | Ctrl+Shift+W | Ctrl+Shift+W | same | Shrink Selection restores the selection the last Extend Selection step replaced; Ctrl+Shift+W needs a Kitty-capable terminal, the palette entry Shrink Selection runs it everywhere |
+| navigation_callHierarchy | Ctrl+Alt+H | Ctrl+Alt+H | same | Call Hierarchy with the IntelliJ chord, which needs the Kitty keyboard protocol; tmux and ghostty may intercept it, and the Navigate menu and the palette reach it (docs/keymap.md) |
 
 ### Palette and help layout
 
@@ -913,3 +914,13 @@ project beside the source breakpoints, uncaught exceptions are on by default,
 and a filter the debug adapter does not advertise is reported in the status
 line instead of being sent. When the debuggee stops on an exception, the Debug
 tool window and the status line show `Exception: <class>: <message>`.
+
+## Call Hierarchy
+
+`Call Hierarchy` (`Ctrl+Alt+H` in the `intellij` profile, and the Navigate menu or the command palette in both) lists the incoming calls of the symbol at the caret in the Call Hierarchy tool window, which opens in the bottom area as a tree.
+
+- `Enter` expands a caller or collapses it again. A click expands it too, and each expansion asks the language server once.
+- `Space` or a double click opens the call site: the declaration of the calling symbol that the server reports, with its file and line.
+- `o` switches between the incoming calls and the outgoing calls (callees).
+- The header tells apart the loading, empty, unavailable and failed states, and a node says why its calls could not be loaded.
+- `Ctrl+Alt+H` needs the Kitty keyboard protocol, like the other `Ctrl+Alt` chords. Without it the Navigate menu and the command palette open the window.

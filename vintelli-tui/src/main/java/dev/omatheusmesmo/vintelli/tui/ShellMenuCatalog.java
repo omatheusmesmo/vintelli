@@ -78,6 +78,8 @@ final class ShellMenuCatalog {
         addMenu(entries, "Navigate", KeyActions.USAGES, "Find Usages",
                 canEdit ? navigationUnavailable : editorUnavailable);
         addMenu(entries, "Navigate", KeyActions.TYPE_HIERARCHY, "Type Hierarchy", canEdit ? "" : editorUnavailable);
+        addMenu(entries, "Navigate", KeyActions.CALL_HIERARCHY, "Call Hierarchy",
+                canEdit ? navigationUnavailable : editorUnavailable);
         addMenu(entries, "Navigate", KeyActions.GO_TO_CLASS, "Go to Class", navigationUnavailable);
         addMenu(entries, "Navigate", KeyActions.GO_TO_SYMBOL, "Go to Symbol", navigationUnavailable);
         addMenu(entries, "Navigate", KeyActions.NAVIGATION_BACK, "Back", canEdit ? "" : editorUnavailable);
