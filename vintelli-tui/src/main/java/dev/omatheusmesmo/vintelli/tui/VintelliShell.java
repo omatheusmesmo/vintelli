@@ -363,6 +363,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             editor.attachUsageHighlights(new UsageHighlightController(this::availableNavigationProvider, editor,
                     this::deliverToRenderThread));
             editor.attachLinkHover(new LinkHoverController(capabilityRegistry, editor, this::deliverToRenderThread));
+            editor.attachVcsChanges(this::deliverToRenderThread);
         }
         Path projectRoot = editor == null ? Path.of("").toAbsolutePath().normalize() : editor.project();
         Path configRoot = persistLayout ? ConfigDirectory.configRoot(ConfigDirectory.sharedConfigDir(),
@@ -2463,10 +2464,6 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         if (editor.tabs().size() < tabs) {
             refreshProblems();
         }
-    }
-
-    static Set<Integer> changedLines(String diffText) {
-        return VcsActions.changedLines(diffText);
     }
 
     private static VcsActions.PromptKey promptKey(KeyEvent key) {

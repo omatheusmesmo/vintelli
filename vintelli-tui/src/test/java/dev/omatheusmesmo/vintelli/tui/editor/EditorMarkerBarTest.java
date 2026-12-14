@@ -24,7 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -136,7 +136,8 @@ class EditorMarkerBarTest {
         BuiltinEditor editor = open("Kinds.txt", lines(12));
         editor.toggleBreakpoint(8);
         editor.toggleBreakpoint(2);
-        editor.vcsStatus(Map.of(), Map.of("Kinds.txt", Set.of(5, 2)));
+        String head = lines(12).replace("line 2\n", "older 2\n").replace("line 5\n", "older 5\n");
+        editor.vcsStatus(Map.of(), Map.of("Kinds.txt", Optional.of(head)));
         editor.setDiagnostics(List.of(problem("Kinds.txt", 2, Severity.ERROR), problem("Kinds.txt", 10, Severity.WARNING)));
 
         Buffer buffer = render(editor, AREA);

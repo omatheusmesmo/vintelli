@@ -105,6 +105,27 @@ file is the active document) in a read-only editor tab: `DiffModel` aligns the
 lines with java-diff-utils, side by side or unified, and `DiffViewElement`
 draws it. See the diff viewer section of `docs/keymap.md` for the keys.
 
+## Change bar
+
+The editor compares the unsaved buffer of each open file with its `HEAD` text,
+so the bar follows the typing. The version control refresh publishes the `HEAD`
+text of the open files: an untracked file has none, and a file new in the index
+shows every line as added. `VcsChanges` recomputes the hunks on a short debounce
+after an edit and on each refresh, and `LineHunks` groups the changed lines into
+added, modified and deleted hunks. A deletion is marked on the row below it, or
+on the last row at the end of the file.
+
+The bar is the last cell of the line-number gutter, so breakpoints and problems
+keep their own column. Added lines use `vcs-added`, modified lines `vcs-modified`
+and a deletion `vcs-deleted`; the glyphs are a thin bar, or `+`, `~` and `_` in
+ASCII mode. A click on the bar opens a popup with the replaced `HEAD` lines and
+the actions Rollback (`r`), Previous (`p`), Next (`n`), Copy (`c`) and Close
+(Escape). Rollback is one edit in the undo history, so undo brings the change
+back. Next Change, Previous Change and Rollback Change run from the command
+palette. Their IntelliJ chords (Ctrl+Alt+Shift+Up and Down, and Ctrl+Alt+Z) are bound too;
+a terminal that cannot send them (see the Kitty keyboard protocol in `docs/keymap.md`)
+still reaches the three actions through the palette.
+
 ## Missing Git
 
 When the project is not inside a Git worktree (or the repository cannot be
