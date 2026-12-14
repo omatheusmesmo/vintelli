@@ -63,6 +63,9 @@ final class EditorElement implements Element {
     private static final String CLOSE_ASCII = "x";
     private static final String DIRTY_MARK = "●";
     private static final String DIRTY_MARK_ASCII = "*";
+    private static final String AGENT_MARK = "✦";
+    private static final String AGENT_MARK_ASCII = "+";
+    private static final String AGENT_CHANGE_ROLE = "agent-change";
     private static final String LINE_NUMBER_ROLE = "editor-line-number";
     private static final String CURRENT_LINE_NUMBER_ROLE = "editor-line-number-current";
     private static final String VERIFIED_BREAKPOINT_ROLE = "editor-breakpoint-verified";
@@ -121,11 +124,12 @@ final class EditorElement implements Element {
             String name = fileName(tab.file());
             String vcs = editor.vcsState(tab.file()).map(state -> " " + VcsMarkers.of(state)).orElse("");
             String dirty = tab.dirty() ? " " + (ascii ? DIRTY_MARK_ASCII : DIRTY_MARK) : "";
+            String agent = editor.hasAgentChanges(tab.file()) ? " " + (ascii || !unicode ? AGENT_MARK_ASCII : AGENT_MARK) : "";
             String problems = tab.active() && active != null
                     ? ErrorStripe.summary(active.diagnostics(), active.analysed(), ascii).map(text -> " " + text).orElse("")
                     : "";
             FileIcon icon = icons.iconFor(name, editor.javaKindOf(tab.file()));
-            labels.add(new EditorTabBarElement.Label(icon.span(icons.mode()), name + vcs + dirty + problems));
+            labels.add(new EditorTabBarElement.Label(icon.span(icons.mode()), name + vcs + dirty + agent + problems));
             if (tab.active()) {
                 selected = index;
             }
@@ -628,9 +632,12 @@ final class EditorElement implements Element {
             if (executing) marker = marker.substring(0, 1) + (ascii ? ">" : "▶");
             String digits = Integer.toString(document.documentRow(row) + 1);
             String padding = " ".repeat(width - 3 - digits.length());
-            Optional<LineHunks.Kind> change = editor.vcsChangeKindAt(document, document.documentRow(row));
+            int documentRow = document.documentRow(row);
+            Optional<LineHunks.Kind> agentChange = editor.agentChangeKindAt(document, documentRow);
+            Optional<LineHunks.Kind> change = agentChange.or(() -> editor.vcsChangeKindAt(document, documentRow));
             String bar = change.map(kind -> VcsChanges.glyph(kind, ascii)).orElse(" ");
-            Style barStyle = change.map(kind -> roleStyle(context, VcsChanges.role(kind))).orElse(Style.EMPTY);
+            Style barStyle = change.map(kind -> roleStyle(context,
+                    agentChange.isPresent() ? AGENT_CHANGE_ROLE : VcsChanges.role(kind))).orElse(Style.EMPTY);
             lines.add(Line.from(Span.styled(marker.substring(0, 1), markerStyle),
                     Span.styled(marker.substring(1), executing ? roleStyle(context, EXECUTION_LINE_ROLE) : markerStyle),
                     Span.styled(padding + digits, row == caret ? current : number),
@@ -702,6 +709,9 @@ final class EditorElement implements Element {
             if (event.isPress() && event.isLeftButton() && event.x() == changeBarX && bodyArea.contains(event.x(), event.y())) {
                 int row = Math.clamp(document.state().scrollRow() + event.y() - bodyArea.y(), 0,
                         document.state().lineCount() - 1);
+                if (editor.agentChangeKindAt(document, document.documentRow(row)).isPresent()) {
+                    return true;
+                }
                 if (editor.openChangePopupAt(document.documentRow(row))) {
                     editor.requestFocus();
                     return true;

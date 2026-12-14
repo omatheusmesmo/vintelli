@@ -118,7 +118,10 @@ on the last row at the end of the file.
 The bar is the last cell of the line-number gutter, so breakpoints and problems
 keep their own column. Added lines use `vcs-added`, modified lines `vcs-modified`
 and a deletion `vcs-deleted`; the glyphs are a thin bar, or `+`, `~` and `_` in
-ASCII mode. A click on the bar opens a popup with the replaced `HEAD` lines and
+ASCII mode. A file the ACP agent changed and nobody kept or reverted shows its
+agent hunks on the same bar with the `agent-change` role, and that role replaces
+the VCS bar on those rows (see [Agent changes](acp-agents.md#agent-changes)). A
+click on the bar of a VCS change opens a popup with the replaced `HEAD` lines and
 the actions Rollback (`r`), Previous (`p`), Next (`n`), Copy (`c`) and Close
 (Escape). Rollback is one edit in the undo history, so undo brings the change
 back. Next Change, Previous Change and Rollback Change run from the command

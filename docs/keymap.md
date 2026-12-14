@@ -229,6 +229,20 @@ chords work while that tab has the focus:
 - `Up`, `Down`, `PageUp`, `PageDown`, `Home` and `End` move the cursor, and
   `Enter` opens the working file at the line under it.
 
+### ACP agent changes
+
+These chords work in the ACP Agents window while a session is open (see
+[Agent changes](acp-agents.md#agent-changes)):
+
+- `Ctrl+L` shows the changes section and moves the focus to it; a second press
+  returns the focus, a third hides the section.
+- `Up`, `Down`, `Enter` (open the diff) and `Esc` (leave the list) work while
+  the list has the focus.
+- `Ctrl+K` keeps the selected file, `Ctrl+U` reverts it, `Ctrl+E` reverts
+  every listed file and `Alt+E` reverts the files written by the latest turn.
+  `Enter` confirms a revert of the files edited by hand, and `Esc` cancels it.
+- `Ctrl+D` opens the diff of the most recent completed edit card.
+
 ### Selecting text
 
 The mouse and the keyboard make the same selection: the same highlight, the

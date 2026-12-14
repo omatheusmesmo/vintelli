@@ -5,11 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,6 +29,8 @@ import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.PermissionChoice;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.PermissionRequest;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.Update;
+import dev.omatheusmesmo.vintelli.api.capability.EditorBridge.OpenRequest;
+import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
 import dev.omatheusmesmo.vintelli.tui.icons.IconMode;
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Rect;
@@ -458,6 +463,246 @@ class AcpAgentsToolWindowTest {
             PermissionChoice choice = chat.choices.poll(5, TimeUnit.SECONDS);
             assertTrue(choice != null, "the click did not resolve the permission");
             assertEquals("allow-always", choice.optionId());
+        }
+    }
+
+    @Test
+    void theChangesSectionShowsEachAgentFileWithItsCountsTurnAndEditedMarker() throws Exception {
+        ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
+        UiWorkQueue uiWork = new UiWorkQueue();
+        Path notes = Files.writeString(Files.createTempDirectory("vintelli-acp-changes-").resolve("notes.txt"), "new line\n");
+        ScriptedChat chat = new ScriptedChat(List.of(), List.of());
+        chat.changes = List.of(new AcpChatPort.AgentFileChange(notes.toString(), true, "old line\n", true,
+                "tool-1", "Rewrite notes", 2, true));
+        AcpAgentsToolWindow window = new AcpAgentsToolWindow(() -> themes, chat, uiWork, IconMode.NERD);
+        AtomicReference<Buffer> rendered = new AtomicReference<>();
+        window.observeRenderedBuffer(buffer -> rendered.set(buffer.copy()));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(window), new ShellState(), themes));
+        shell.useUiWorkQueue(uiWork);
+        Size size = new Size(120, 42);
+        try (ToolkitTestRunner test = runShell(shell, size)) {
+            Pilot pilot = test.pilot();
+            pilot.press('8', KeyModifiers.ALT);
+            pilot.press(KeyCode.ENTER);
+            assertTrue(chat.opened.await(5, TimeUnit.SECONDS));
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("ACP session ready"));
+
+            pilot.press('l', KeyModifiers.CTRL);
+
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("notes.txt +1 -1 t2 *"));
+            assertTrue(screen(rendered).contains("Changes (1)"), screen(rendered));
+            assertTrue(screen(rendered).contains("Rewrite notes"), screen(rendered));
+        }
+    }
+
+    @Test
+    void revertsWaitingForConfirmationAccumulateUntilOneEnterAnswersThemAll() throws Exception {
+        ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
+        UiWorkQueue uiWork = new UiWorkQueue();
+        Path dir = Files.createTempDirectory("vintelli-acp-pending-revert-");
+        String first = Files.writeString(dir.resolve("a.txt"), "a\n").toString();
+        String second = Files.writeString(dir.resolve("b.txt"), "b\n").toString();
+        ScriptedChat chat = new ScriptedChat(List.of(), List.of());
+        chat.changes = List.of(
+                new AcpChatPort.AgentFileChange(first, true, "old a\n", true, "tool-a", "Edit a", 1, true),
+                new AcpChatPort.AgentFileChange(second, true, "old b\n", true, "tool-b", "Edit b", 1, true));
+        chat.editedByHand.add(first);
+        chat.editedByHand.add(second);
+        AcpAgentsToolWindow window = new AcpAgentsToolWindow(() -> themes, chat, uiWork, IconMode.NERD);
+        AtomicReference<Buffer> rendered = new AtomicReference<>();
+        window.observeRenderedBuffer(buffer -> rendered.set(buffer.copy()));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(window), new ShellState(), themes));
+        shell.useUiWorkQueue(uiWork);
+        Size size = new Size(120, 42);
+        try (ToolkitTestRunner test = runShell(shell, size)) {
+            Pilot pilot = test.pilot();
+            pilot.press('8', KeyModifiers.ALT);
+            pilot.press(KeyCode.ENTER);
+            assertTrue(chat.opened.await(5, TimeUnit.SECONDS));
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("ACP session ready"));
+            pilot.press('l', KeyModifiers.CTRL);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("b.txt +1 -1 t1"));
+            assertTrue(screen(rendered).contains("a.txt +1 -1 t1"), screen(rendered));
+
+            pilot.press('u', KeyModifiers.CTRL);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("1 edited by hand"));
+            pilot.press(KeyCode.DOWN);
+            pilot.press('u', KeyModifiers.CTRL);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("2 edited by hand"));
+            assertTrue(chat.reverts.isEmpty(), "nothing is reverted before the confirmation");
+
+            pilot.press(KeyCode.ENTER);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("Reverted 2"));
+            assertEquals(List.of(first + " confirmed", second + " confirmed"), List.copyOf(chat.reverts));
+        }
+    }
+
+    @Test
+    void altERevertsOnlyTheFilesWrittenByTheLatestTurn() throws Exception {
+        ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
+        UiWorkQueue uiWork = new UiWorkQueue();
+        Path dir = Files.createTempDirectory("vintelli-acp-turn-revert-");
+        String earlier = Files.writeString(dir.resolve("a.txt"), "a\n").toString();
+        String latest = Files.writeString(dir.resolve("b.txt"), "b\n").toString();
+        ScriptedChat chat = new ScriptedChat(List.of(), List.of());
+        chat.changes = List.of(
+                new AcpChatPort.AgentFileChange(earlier, true, "old a\n", true, "tool-a", "Edit a", 1, false),
+                new AcpChatPort.AgentFileChange(latest, true, "old b\n", true, "tool-b", "Edit b", 2, false));
+        AcpAgentsToolWindow window = new AcpAgentsToolWindow(() -> themes, chat, uiWork, IconMode.NERD);
+        AtomicReference<Buffer> rendered = new AtomicReference<>();
+        window.observeRenderedBuffer(buffer -> rendered.set(buffer.copy()));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(window), new ShellState(), themes));
+        shell.useUiWorkQueue(uiWork);
+        Size size = new Size(120, 42);
+        try (ToolkitTestRunner test = runShell(shell, size)) {
+            Pilot pilot = test.pilot();
+            pilot.press('8', KeyModifiers.ALT);
+            pilot.press(KeyCode.ENTER);
+            assertTrue(chat.opened.await(5, TimeUnit.SECONDS));
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("ACP session ready"));
+            pilot.press('l', KeyModifiers.CTRL);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("b.txt +1 -1 t2"));
+
+            pilot.press('e', KeyModifiers.ALT);
+
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("Reverted 1"));
+            assertEquals(List.of(latest), List.copyOf(chat.reverts));
+        }
+    }
+
+    @Test
+    void aCompletedEditCardOpensTheDiffOfItsFileWhenClicked() throws Exception {
+        ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
+        UiWorkQueue uiWork = new UiWorkQueue();
+        Path root = Files.createTempDirectory("vintelli-acp-card-diff-").toRealPath();
+        String file = Files.writeString(root.resolve("Main.java"), "new line\n").toString();
+        ScriptedChat chat = new ScriptedChat(List.of(), List.of(
+                new AcpChatPort.ToolCall("tool-1", "Edit source", "edit_file", "completed", "")));
+        chat.changes = List.of(new AcpChatPort.AgentFileChange(file, true, "old line\n", true, "tool-1", "Edit source", 1,
+                false));
+        BuiltinEditor editor = new BuiltinEditor(root, null, themes::editorPalette);
+        AcpAgentsToolWindow window = new AcpAgentsToolWindow(() -> themes, chat, uiWork, editor, IconMode.NERD);
+        AtomicReference<Buffer> rendered = new AtomicReference<>();
+        window.observeRenderedBuffer(buffer -> rendered.set(buffer.copy()));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(window), new ShellState(), themes));
+        shell.useUiWorkQueue(uiWork);
+        Size size = new Size(120, 42);
+        try (ToolkitTestRunner test = runShell(shell, size)) {
+            Pilot pilot = test.pilot();
+            pilot.press('8', KeyModifiers.ALT);
+            pilot.press(KeyCode.ENTER);
+            assertTrue(chat.opened.await(5, TimeUnit.SECONDS));
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("ACP session ready"));
+            pilot.press("go");
+            pilot.press(KeyCode.ENTER);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("Edit source"));
+
+            var area = pilot.findElement("tool-acp.agents");
+            pilot.click(area.x() + 4, findRow(rendered.get(), "Edit source"));
+
+            pauseUntil(pilot, rendered, size, editor::diffSelected);
+        }
+    }
+
+    @Test
+    void enterOnAChangedFileOpensItsDiffInTheEditor() throws Exception {
+        ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
+        UiWorkQueue uiWork = new UiWorkQueue();
+        Path root = Files.createTempDirectory("vintelli-acp-enter-diff-").toRealPath();
+        String file = Files.writeString(root.resolve("Main.java"), "new line\n").toString();
+        ScriptedChat chat = new ScriptedChat(List.of(), List.of());
+        chat.changes = List.of(new AcpChatPort.AgentFileChange(file, true, "old line\n", true, "tool-1", "Edit source", 1,
+                false));
+        BuiltinEditor editor = new BuiltinEditor(root, null, themes::editorPalette);
+        AcpAgentsToolWindow window = new AcpAgentsToolWindow(() -> themes, chat, uiWork, editor, IconMode.NERD);
+        AtomicReference<Buffer> rendered = new AtomicReference<>();
+        window.observeRenderedBuffer(buffer -> rendered.set(buffer.copy()));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(window), new ShellState(), themes));
+        shell.useUiWorkQueue(uiWork);
+        Size size = new Size(120, 42);
+        try (ToolkitTestRunner test = runShell(shell, size)) {
+            Pilot pilot = test.pilot();
+            pilot.press('8', KeyModifiers.ALT);
+            pilot.press(KeyCode.ENTER);
+            assertTrue(chat.opened.await(5, TimeUnit.SECONDS));
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("ACP session ready"));
+            pilot.press('l', KeyModifiers.CTRL);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("Main.java +1 -1 t1"));
+
+            pilot.press(KeyCode.ENTER);
+
+            pauseUntil(pilot, rendered, size, editor::diffSelected);
+        }
+    }
+
+    @Test
+    void revertingAChangedFileRestoresTheOpenEditorTextAsOneUndoableEdit() throws Exception {
+        ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
+        UiWorkQueue uiWork = new UiWorkQueue();
+        Path root = Files.createTempDirectory("vintelli-acp-revert-editor-").toRealPath();
+        Path file = root.resolve("Main.java");
+        Files.writeString(file, "new line\n");
+        ScriptedChat chat = new ScriptedChat(List.of(), List.of());
+        chat.changes = List.of(new AcpChatPort.AgentFileChange(file.toString(), true, "old line\n", true, "tool-1",
+                "Edit source", 1, false));
+        BuiltinEditor editor = new BuiltinEditor(root, null, themes::editorPalette);
+        editor.open(new OpenRequest(file, 0));
+        AcpAgentsToolWindow window = new AcpAgentsToolWindow(() -> themes, chat, uiWork, editor, IconMode.NERD);
+        AtomicReference<Buffer> rendered = new AtomicReference<>();
+        window.observeRenderedBuffer(buffer -> rendered.set(buffer.copy()));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(window), new ShellState(), themes));
+        shell.useUiWorkQueue(uiWork);
+        Size size = new Size(120, 42);
+        try (ToolkitTestRunner test = runShell(shell, size)) {
+            Pilot pilot = test.pilot();
+            pilot.press('8', KeyModifiers.ALT);
+            pilot.press(KeyCode.ENTER);
+            assertTrue(chat.opened.await(5, TimeUnit.SECONDS));
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("ACP session ready"));
+            pilot.press('l', KeyModifiers.CTRL);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("Main.java +1 -1 t1"));
+
+            pilot.press('u', KeyModifiers.CTRL);
+
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("Reverted 1"));
+            assertEquals("old line\n", editor.openText(file).orElseThrow());
+            assertTrue(editor.undo());
+            assertEquals("new line\n", editor.openText(file).orElseThrow());
+        }
+    }
+
+    @Test
+    void revertingAFileTheAgentCreatedClosesItsOpenEditorTab() throws Exception {
+        ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
+        UiWorkQueue uiWork = new UiWorkQueue();
+        Path root = Files.createTempDirectory("vintelli-acp-revert-created-").toRealPath();
+        Path file = root.resolve("Created.java");
+        Files.writeString(file, "created line\n");
+        ScriptedChat chat = new ScriptedChat(List.of(), List.of());
+        chat.changes = List.of(new AcpChatPort.AgentFileChange(file.toString(), false, "", true, "tool-1",
+                "Create source", 1, false));
+        BuiltinEditor editor = new BuiltinEditor(root, null, themes::editorPalette);
+        editor.open(new OpenRequest(file, 0));
+        AcpAgentsToolWindow window = new AcpAgentsToolWindow(() -> themes, chat, uiWork, editor, IconMode.NERD);
+        AtomicReference<Buffer> rendered = new AtomicReference<>();
+        window.observeRenderedBuffer(buffer -> rendered.set(buffer.copy()));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(window), new ShellState(), themes));
+        shell.useUiWorkQueue(uiWork);
+        Size size = new Size(120, 42);
+        try (ToolkitTestRunner test = runShell(shell, size)) {
+            Pilot pilot = test.pilot();
+            pilot.press('8', KeyModifiers.ALT);
+            pilot.press(KeyCode.ENTER);
+            assertTrue(chat.opened.await(5, TimeUnit.SECONDS));
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("ACP session ready"));
+            pilot.press('l', KeyModifiers.CTRL);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("Changes (1)"));
+
+            pilot.press('u', KeyModifiers.CTRL);
+
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("Reverted 1"));
+            assertTrue(editor.tabs().isEmpty());
+            assertTrue(editor.openText(file).isEmpty());
         }
     }
 
@@ -972,6 +1217,9 @@ class AcpAgentsToolWindowTest {
         private final LinkedBlockingQueue<String> modeChanges = new LinkedBlockingQueue<>();
         private final List<Update> replayed;
         private final List<Update> turn;
+        private volatile List<AcpChatPort.AgentFileChange> changes = List.of();
+        private final Set<String> editedByHand = ConcurrentHashMap.newKeySet();
+        private final List<String> reverts = Collections.synchronizedList(new ArrayList<>());
         private Consumer<Update> updates;
 
         private ScriptedChat(List<Update> replayed, List<Update> turn) {
@@ -993,6 +1241,20 @@ class AcpAgentsToolWindowTest {
         public String prompt(String sessionId, String text) {
             turn.forEach(updates);
             return "end_turn";
+        }
+
+        @Override
+        public List<AcpChatPort.AgentFileChange> fileChanges(String sessionId) {
+            return changes;
+        }
+
+        @Override
+        public AcpChatPort.RevertOutcome revertFileChange(String sessionId, String path, boolean confirmed) {
+            if (editedByHand.contains(path) && !confirmed) {
+                return AcpChatPort.RevertOutcome.NEEDS_CONFIRMATION;
+            }
+            reverts.add(confirmed ? path + " confirmed" : path);
+            return AcpChatPort.RevertOutcome.REVERTED;
         }
 
         @Override public void cancel(String sessionId) { }

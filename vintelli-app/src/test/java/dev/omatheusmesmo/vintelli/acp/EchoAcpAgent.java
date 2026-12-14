@@ -163,7 +163,9 @@ public final class EchoAcpAgent {
         if (text.contains(CANCEL_TRIGGER)) {
             return cancellable(context);
         }
-        if (text.contains("sparse-tool")) {
+        if (text.contains("two-files:")) {
+            writeTwoFiles(context, text.substring(text.indexOf("two-files:") + "two-files:".length()).trim());
+        } else if (text.contains("sparse-tool")) {
             streamSparseToolCall(context);
         } else if (text.contains("kinds")) {
             streamEveryKind(context);
@@ -264,6 +266,18 @@ public final class EchoAcpAgent {
         }
         context.writeFile(Path.of(root, "out.txt").toString(), "written-by-agent");
         context.sendMessage("result:fs-write=OK");
+    }
+
+    private static void writeTwoFiles(SyncPromptContext context, String root) {
+        Path notes = Path.of(root, "notes.txt");
+        AcpSchema.ToolCallDiff diff = new AcpSchema.ToolCallDiff("diff", notes.toString(), "notes-from-chat-session", "agent-notes");
+        context.sendSessionUpdate(new AcpSchema.ToolCall("tool_call", "tool-two-files", "Rewrite notes", "edit_file",
+                AcpSchema.ToolKind.EDIT, AcpSchema.ToolCallStatus.PENDING, List.of(diff), List.of(), null, null, Map.of()));
+        context.writeFile(notes.toString(), "agent-notes");
+        context.writeFile(Path.of(root, "created.txt").toString(), "agent-created");
+        context.sendSessionUpdate(new AcpSchema.ToolCallUpdateNotification("tool_call_update", "tool-two-files", null, null,
+                null, AcpSchema.ToolCallStatus.COMPLETED, null, null, null, null, Map.of()));
+        context.sendMessage("result:two-files=OK");
     }
 
     private static void exerciseTerminal(SyncPromptContext context) {
