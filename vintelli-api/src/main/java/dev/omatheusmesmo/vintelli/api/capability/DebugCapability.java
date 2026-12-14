@@ -282,6 +282,9 @@ public interface DebugCapability extends ProviderDescriptor {
         }
     }
 
+    /** Why an expression is evaluated: typed into the console, or read as a watch at every stop. */
+    enum EvaluationContext { REPL, WATCH }
+
     /**
      * An expression to evaluate in one stack frame of a suspended thread. Evaluation runs code in
      * the debuggee, so providers require {@code confirmed} to be true.
@@ -290,9 +293,15 @@ public interface DebugCapability extends ProviderDescriptor {
      * @param expression one line of Java source, at most {@link #MAX_EXPRESSION_LENGTH} characters
      * @param expectedInspectionGeneration the stop the frame was read from; a newer stop rejects the request
      * @param confirmed true only after the user explicitly approved running the expression
+     * @param context why the expression runs; null means {@link EvaluationContext#REPL}
      */
-    record EvaluationRequest(int frameId, String expression, long expectedInspectionGeneration, boolean confirmed) {
+    record EvaluationRequest(int frameId, String expression, long expectedInspectionGeneration, boolean confirmed,
+            EvaluationContext context) {
         public static final int MAX_EXPRESSION_LENGTH = 1000;
+
+        public EvaluationRequest(int frameId, String expression, long expectedInspectionGeneration, boolean confirmed) {
+            this(frameId, expression, expectedInspectionGeneration, confirmed, EvaluationContext.REPL);
+        }
 
         public EvaluationRequest {
             if (frameId < 0) {
@@ -309,6 +318,7 @@ public interface DebugCapability extends ProviderDescriptor {
                 throw new IllegalArgumentException("An expression can have at most " + MAX_EXPRESSION_LENGTH
                         + " characters");
             }
+            context = context == null ? EvaluationContext.REPL : context;
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.vintelli.tui;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
@@ -73,14 +74,34 @@ public final class DebugToolWindow implements ToolWindow {
     private volatile long evaluationStop = -1;
     private final DebugValuePrompt setValue = new DebugValuePrompt();
     private int setValueParent;
+    private final DebugWatches watches;
+    private final DebugValuePrompt watchInput = new DebugValuePrompt();
+    private int watchEditIndex = -1;
+    private boolean watchConsentPending;
+    private final ThreadPoolExecutor watchRequests = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(1), Thread.ofVirtual().factory(), new ThreadPoolExecutor.DiscardOldestPolicy());
+    private final AtomicLong watchToken = new AtomicLong();
+    private volatile Future<?> watchPending;
 
     public DebugToolWindow(Provider<ShellThemes> themes, RunToolWindow run, UiWorkQueue uiWork) {
         this(themes, run, uiWork, null);
     }
 
-    @Inject
     public DebugToolWindow(Provider<ShellThemes> themes, RunToolWindow run, UiWorkQueue uiWork, BuiltinEditor editor) {
+        this(themes, run, uiWork, editor, DebugWatchStore.unsaved());
+    }
+
+    @Inject
+    public DebugToolWindow(Provider<ShellThemes> themes, RunToolWindow run, UiWorkQueue uiWork, BuiltinEditor editor,
+            DebugWatchStore watchStore) {
         this.themes = themes; this.run = run; this.uiWork = uiWork; this.editor = editor;
+        this.watches = new DebugWatches(watchStore);
+        run.bindDebugStop(this::debugStopped);
+    }
+
+    private void debugStopped(DebugSession session) {
+        if (!watches.enabled() || session != run.activeDebugSession()) return;
+        refresh();
     }
 
     @Override public String id() { return "debug"; }
@@ -92,12 +113,12 @@ public final class DebugToolWindow implements ToolWindow {
     @Override public boolean capturesInput() { return true; }
     @Override public boolean claimsQuitChord() { return false; }
 
-    @PreDestroy void close() { requests.shutdownNow(); }
+    @PreDestroy void close() { requests.shutdownNow(); watchRequests.shutdownNow(); }
 
     String statusMessage() { return status; }
 
     @Override public boolean shouldHandleKeyBeforeShell(KeyEvent event) {
-        return isSetValueKey(event) || setValue.active() && Keys.is(event, KeyCode.ESCAPE);
+        return isSetValueKey(event) || (setValue.active() || watchInput.active()) && Keys.is(event, KeyCode.ESCAPE);
     }
 
     private static boolean isSetValueKey(KeyEvent event) {
@@ -112,11 +133,16 @@ public final class DebugToolWindow implements ToolWindow {
 
     @Override public boolean handleKey(KeyEvent event) {
         if (setValue.active()) { handleSetValueKey(event); return true; }
+        if (watchInput.active()) { handleWatchInputKey(event); return true; }
+        if (watchConsentPending) { handleWatchConsentKey(event); return true; }
         if (evaluation.active()) { handleEvaluationKey(event); return true; }
         if (isSetValueKey(event)) { startSetValue(); return true; }
         if (event.isCharIgnoreCase('e')) { startEvaluation(); return true; }
         if (event.isCharIgnoreCase('u')) { toggleExceptionBreakpoint(false); return true; }
         if (event.isCharIgnoreCase('c')) { toggleExceptionBreakpoint(true); return true; }
+        if (event.isCharIgnoreCase('w')) { toggleWatches(); return true; }
+        if (event.isChar('+') || Keys.is(event, KeyCode.INSERT)) { startWatchInput(-1); return true; }
+        if (Keys.is(event, KeyCode.DELETE)) { removeSelectedWatch(); return true; }
         List<String> rows = renderModel(Rect.ZERO).rows();
         if (Keys.is(event, KeyCode.UP) || event.isCharIgnoreCase('k')) { selection = Math.max(0, selection - 1); return true; }
         if (Keys.is(event, KeyCode.DOWN) || event.isCharIgnoreCase('j')) { selection = Math.min(Math.max(0, rows.size()-1), selection + 1); return true; }
@@ -213,6 +239,7 @@ public final class DebugToolWindow implements ToolWindow {
                 variableCache.clear();
                 variableCache.putAll(ok.value());
                 expandedReferences.retainAll(ok.value().keySet());
+                reevaluateWatches();
             }
         });
     }
@@ -292,6 +319,7 @@ public final class DebugToolWindow implements ToolWindow {
         request(session, token, inspectionGeneration, () -> session.evaluate(evaluationRequest), result -> {
             evaluationResult = result;
             status = result instanceof CapabilityResult.Ok ? "Evaluation finished" : "Evaluation failed";
+            reevaluateWatches();
         });
     }
 
@@ -389,6 +417,7 @@ public final class DebugToolWindow implements ToolWindow {
             if (!(result instanceof CapabilityResult.Ok<Boolean>)) { status = failure(result); return; }
             var bridge = run.debugEditorBridge();
             if (bridge != null) bridge.updateExecutionLocation(frame);
+            evaluateWatches(session, frame, inspectionGeneration);
             request(session, token, inspectionGeneration, () -> session.scopes(frame.frameId()), scopeResult -> {
                 if (scopeResult instanceof CapabilityResult.Ok<List<DebugScope>> ok) {
                     scopes = ok.value().stream().limit(32).toList(); status = scopes.isEmpty() ? "No scopes" : "Scopes loaded";
@@ -425,6 +454,8 @@ public final class DebugToolWindow implements ToolWindow {
     private void activateSelected(List<String> currentRows) {
         DebugSession session = run.activeDebugSession();
         if (session == null || currentRows.isEmpty()) return;
+        int watch = selectedWatch(currentRows);
+        if (watch >= 0) { startWatchInput(watch); return; }
         if (!session.snapshot().id().equals(selectedSessionId)
                 || session.inspectionGeneration() != selectedInspectionGeneration) {
             refresh();
@@ -469,6 +500,167 @@ public final class DebugToolWindow implements ToolWindow {
 
     private void clearInspection() {
         scopes = List.of(); variableCache.clear(); expandedReferences.clear();
+        cancelWatches(); watches.clearResults();
+    }
+
+    private void evaluateWatches(DebugSession session, DebugFrame frame, long stop) {
+        cancelWatches();
+        Optional<DebugWatches.Batch> planned = watches.planFor(frame.frameId(), stop);
+        if (planned.isEmpty()) return;
+        DebugWatches.Batch batch = planned.get();
+        long token = watchToken.get();
+        watchPending = watchRequests.submit(() -> {
+            List<DebugWatches.Evaluated> rows = batch.run(session::evaluate);
+            uiWork.execute(() -> {
+                if (watchToken.get() == token && watchStopCurrent(session, stop)) {
+                    watches.remember(stop, rows);
+                }
+            });
+        });
+    }
+
+    private void reevaluateWatches() {
+        cancelWatches();
+        DebugSession session = run.activeDebugSession();
+        if (session == null || frames.isEmpty() || !watches.enabled()) return;
+        DebugSessionSnapshot snapshot = session.snapshot();
+        boolean inspectable = snapshot.state() == DebugCapability.State.STOPPED && snapshot.id().equals(selectedSessionId)
+                && selectedInspectionGeneration == session.inspectionGeneration();
+        if (!inspectable) return;
+        evaluateWatches(session, frames.get(Math.min(frameIndex, frames.size() - 1)), selectedInspectionGeneration);
+    }
+
+    private boolean watchStopCurrent(DebugSession session, long stop) {
+        return run.activeDebugSession() == session && session.inspectionGeneration() == stop
+                && session.snapshot().state() == DebugCapability.State.STOPPED
+                && session.snapshot().id().equals(selectedSessionId);
+    }
+
+    private void cancelWatches() {
+        watchToken.incrementAndGet();
+        Future<?> current = watchPending;
+        if (current != null) current.cancel(true);
+    }
+
+    private void toggleWatches() {
+        try {
+            if (watches.enabled()) {
+                cancelWatches();
+                watches.setEnabled(false);
+                status = "Watches off";
+            } else if (!watches.consented()) {
+                watchConsentPending = true;
+                status = "Watches run code in the debuggee at each stop; y allows them for this project, any other key keeps them off";
+            } else {
+                watches.setEnabled(true);
+                status = "Watches on";
+                reevaluateWatches();
+            }
+        } catch (IOException failure) {
+            status = "Cannot save watches: " + failure.getMessage();
+        }
+    }
+
+    private void handleWatchConsentKey(KeyEvent event) {
+        watchConsentPending = false;
+        if (!event.isCharIgnoreCase('y')) { status = "Watches stay off"; return; }
+        try {
+            watches.grantConsent();
+            status = "Watches on";
+            reevaluateWatches();
+        } catch (IOException failure) {
+            status = "Cannot save watches: " + failure.getMessage();
+        }
+    }
+
+    private void startWatchInput(int index) {
+        if (index < 0 && watches.expressions().size() >= DebugWatches.MAX_WATCHES) {
+            status = "Watches are limited to " + DebugWatches.MAX_WATCHES + "; remove one first";
+            return;
+        }
+        watchEditIndex = index;
+        watchInput.start("watch", index < 0 ? "" : watches.expressions().get(index));
+        status = "Type the watch expression; Enter saves, Escape cancels";
+    }
+
+    private void handleWatchInputKey(KeyEvent event) {
+        switch (OverlayInput.key(event)) {
+            case ESCAPE -> { watchInput.cancel(); status = "Watch cancelled"; }
+            case ENTER -> applyWatchInput();
+            case BACKSPACE -> watchInput.backspace();
+            case TEXT -> watchInput.type(event.codePoint());
+            default -> { }
+        }
+    }
+
+    private void applyWatchInput() {
+        int index = watchEditIndex;
+        Optional<String> expression = watchInput.submit();
+        if (expression.isEmpty()) { status = "Watch cancelled: the expression is empty"; return; }
+        try {
+            if (index < 0) { watches.add(expression.get()); status = "Watch added"; }
+            else { watches.replace(index, expression.get()); status = "Watch updated"; }
+        } catch (IllegalArgumentException invalid) {
+            status = "Watch rejected: " + invalid.getMessage();
+            return;
+        } catch (IOException failure) {
+            status = "Cannot save watches: " + failure.getMessage();
+        }
+        reevaluateWatches();
+    }
+
+    private void removeSelectedWatch() {
+        int index = selectedWatch(renderModel(Rect.ZERO).rows());
+        if (index < 0) { status = "Select a watch to remove"; return; }
+        try {
+            watches.remove(index);
+            status = "Watch removed";
+        } catch (IOException failure) {
+            status = "Cannot save watches: " + failure.getMessage();
+        }
+        reevaluateWatches();
+    }
+
+    private int selectedWatch(List<String> rows) {
+        if (rows.isEmpty()) return -1;
+        String id = rows.get(Math.clamp(selection, 0, rows.size() - 1));
+        return id.startsWith("watch:") ? Integer.parseInt(id.substring(6)) : -1;
+    }
+
+    private String watchHeadline() {
+        if (watchConsentPending) {
+            return "Watches: run them in the debuggee at each stop? y allows it for this project, any other key keeps them off";
+        }
+        if (watches.enabled()) return "Watches: on, evaluated at each stop (w turns them off; + adds, Enter edits, Delete removes)";
+        if (watches.consented()) return "Watches: off (w turns them on; + adds, Enter edits, Delete removes)";
+        return "Watches: off until allowed once for this project (w; they run code in the debuggee)";
+    }
+
+    private void appendWatches(List<String> lines, List<String> rows, List<Integer> selectableLines, long shownStop) {
+        lines.add(watchHeadline());
+        if (watchInput.active()) lines.add("Watch: " + watchInput.text() + "_  (Enter saves, empty cancels)");
+        List<String> expressions = watches.expressions();
+        for (int index = 0; index < expressions.size(); index++) {
+            rows.add("watch:" + index); selectableLines.add(lines.size());
+            lines.add("  " + expressions.get(index) + watchOutcome(index, shownStop));
+        }
+        if (expressions.isEmpty()) lines.add("  no watches; + adds one");
+    }
+
+    private String watchOutcome(int index, long shownStop) {
+        if (!watches.enabled()) return "";
+        Optional<CapabilityResult<EvaluationResult>> result = watches.resultAt(index, shownStop);
+        if (result.isEmpty()) return " = not evaluated at this stop";
+        if (result.get() instanceof CapabilityResult.Ok<EvaluationResult> ok) {
+            EvaluationResult value = ok.value();
+            return " = " + singleLine(value.value()) + (value.type().isBlank() ? "" : " : " + singleLine(value.type()))
+                    + (value.truncated() ? " (truncated)" : "");
+        }
+        return " = failed: " + singleLine(((CapabilityResult.Failed<EvaluationResult>) result.get()).failure().reason());
+    }
+
+    private static String singleLine(String text) {
+        return text.replace('\r', ' ').replace('\n', ' ');
     }
 
     private static String failure(CapabilityResult<?> result) {
@@ -520,7 +712,10 @@ public final class DebugToolWindow implements ToolWindow {
             appendVariables(lines, selectableLines, rows, scope.variablesReference(), 1,
                     variableCache, expandedReferences, new HashSet<>(), remainingVariableRows);
         }
-        if (session != null) lines.addAll(evaluationLines(inspectionGeneration));
+        if (session != null) {
+            appendWatches(lines, rows, selectableLines, inspectable ? inspectionGeneration : -1);
+            lines.addAll(evaluationLines(inspectionGeneration));
+        }
         lines.add("j/k select  Enter inspect  r refresh  e evaluate  F2 set value");
         int currentSelection = Math.clamp(selection, 0, Math.max(0, rows.size() - 1));
         if (!rows.isEmpty()) {

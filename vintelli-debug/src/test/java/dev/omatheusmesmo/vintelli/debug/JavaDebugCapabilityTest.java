@@ -678,6 +678,83 @@ class JavaDebugCapabilityTest {
     }
 
     @Test
+    void watchExpressionsReachTheAdapterInTheWatchContextOnEachStop() throws Exception {
+        try (DapTwin twin = new DapTwin(DapTwin.Mode.NORMAL)) {
+            JavaDebugCapability capability = enabled(twin.port(), new FakeRun());
+            DebugCapability.DebugSession session = ok(capability.attach(
+                    new DebugCapability.AttachRequest(5005, "watches"), ignored -> { }));
+            awaitState(session, DebugCapability.State.STOPPED);
+            long firstStop = session.inspectionGeneration();
+            DebugCapability.DebugFrame frame = ok(session.stackTrace(1)).getFirst();
+
+            assertEquals("42", ok(session.evaluate(new DebugCapability.EvaluationRequest(
+                    frame.frameId(), "answer", firstStop, true, DebugCapability.EvaluationContext.WATCH))).value());
+            assertEquals(List.of("watch"), twin.evaluationContexts());
+
+            assertTrue(session.stepOver() instanceof CapabilityResult.Ok<Boolean>);
+            awaitStopAfter(session, firstStop);
+            DebugCapability.DebugFrame nextFrame = ok(session.stackTrace(1)).getFirst();
+            assertEquals("42", ok(session.evaluate(new DebugCapability.EvaluationRequest(
+                    nextFrame.frameId(), "answer", session.inspectionGeneration(), true,
+                    DebugCapability.EvaluationContext.WATCH))).value());
+            assertEquals(List.of("watch", "watch"), twin.evaluationContexts(),
+                    "each stop evaluates the watches again in the watch context");
+            session.disconnect();
+        }
+    }
+
+    @Test
+    void aWatchThatFailsReportsItsErrorWithoutStoppingTheNextRow() throws Exception {
+        try (DapTwin twin = new DapTwin(DapTwin.Mode.NORMAL)) {
+            JavaDebugCapability capability = enabled(twin.port(), new FakeRun());
+            DebugCapability.DebugSession session = ok(capability.attach(
+                    new DebugCapability.AttachRequest(5005, "watch errors"), ignored -> { }));
+            awaitState(session, DebugCapability.State.STOPPED);
+            long stop = session.inspectionGeneration();
+            DebugCapability.DebugFrame frame = ok(session.stackTrace(1)).getFirst();
+
+            CapabilityResult<DebugCapability.EvaluationResult> broken = session.evaluate(
+                    new DebugCapability.EvaluationRequest(frame.frameId(), "missing value", stop, true,
+                            DebugCapability.EvaluationContext.WATCH));
+            assertTrue(broken.failureOf().orElseThrow().reason().contains("Cannot find symbol"));
+
+            assertEquals("42", ok(session.evaluate(new DebugCapability.EvaluationRequest(
+                    frame.frameId(), "answer", stop, true, DebugCapability.EvaluationContext.WATCH))).value(),
+                    "a failing watch row must not affect the rows evaluated after it");
+            session.disconnect();
+        }
+    }
+
+    @Test
+    void noWatchReachesTheAdapterWithoutConfirmation() throws Exception {
+        try (DapTwin twin = new DapTwin(DapTwin.Mode.NORMAL)) {
+            JavaDebugCapability capability = enabled(twin.port(), new FakeRun());
+            DebugCapability.DebugSession session = ok(capability.attach(
+                    new DebugCapability.AttachRequest(5005, "watch consent"), ignored -> { }));
+            awaitState(session, DebugCapability.State.STOPPED);
+            DebugCapability.DebugFrame frame = ok(session.stackTrace(1)).getFirst();
+
+            CapabilityResult<DebugCapability.EvaluationResult> unconfirmed = session.evaluate(
+                    new DebugCapability.EvaluationRequest(frame.frameId(), "answer", session.inspectionGeneration(),
+                            false, DebugCapability.EvaluationContext.WATCH));
+            assertTrue(unconfirmed.isFailure());
+            assertEquals(List.of(), twin.evaluations(), "an unconfirmed watch must never reach the debuggee");
+            assertEquals(List.of(), twin.evaluationContexts());
+            session.disconnect();
+        }
+    }
+
+    private static void awaitStopAfter(DebugCapability.DebugSession session, long generation)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (!(session.snapshot().state() == DebugCapability.State.STOPPED
+                && session.inspectionGeneration() > generation) && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertTrue(session.inspectionGeneration() > generation, "the debuggee must stop again");
+    }
+
+    @Test
     void setsAVariableThroughTheAdapterAndTheNextReadSeesTheNewValue() throws Exception {
         try (DapTwin twin = new DapTwin(DapTwin.Mode.NORMAL)) {
             JavaDebugCapability capability = enabled(twin.port(), new FakeRun());

@@ -23,6 +23,8 @@ import dev.omatheusmesmo.vintelli.api.capability.DebugCapability.DebugSession;
 import dev.omatheusmesmo.vintelli.api.capability.DebugCapability.DebugSessionSnapshot;
 import dev.omatheusmesmo.vintelli.api.capability.DebugCapability.DebugThread;
 import dev.omatheusmesmo.vintelli.api.capability.DebugCapability.DebugVariable;
+import dev.omatheusmesmo.vintelli.api.capability.DebugCapability.EvaluationRequest;
+import dev.omatheusmesmo.vintelli.api.capability.DebugCapability.EvaluationResult;
 import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
 import dev.omatheusmesmo.vintelli.api.capability.RunCapability;
 import dev.omatheusmesmo.vintelli.tui.RunToolWindowInteractionContractTest.FakeRegistry;
@@ -32,6 +34,7 @@ import dev.tamboui.layout.Size;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyModifiers;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class DebugToolWindowInteractionContractTest {
 
@@ -131,6 +134,45 @@ class DebugToolWindowInteractionContractTest {
         }
     }
 
+    @Test
+    void watchesEvaluateOnEveryStopWithoutAKeyOnceTheProjectAllowedThem(@TempDir Path config, @TempDir Path project)
+            throws Exception {
+        new DebugWatchStore(config, project).save(new DebugWatchStore.State(List.of("answer"), true, true));
+        try (ToolWindowInteractionAssertions.Session session = newSession(false, new DebugWatchStore(config, project))) {
+            DebugContext context = session.context(DebugContext.class);
+
+            awaitUi(context.uiWork(), () -> context.provider().evaluations.contains("WATCH:answer@1"));
+            awaitUi(context.uiWork(), () -> context.window().statusMessage().equals("Scopes loaded"));
+
+            context.provider().generation.incrementAndGet();
+            awaitUi(context.uiWork(), () -> context.provider().evaluations.contains("WATCH:answer@2"));
+        }
+    }
+
+    @Test
+    void nothingIsEvaluatedOnAStopBeforeTheProjectAllowedWatches(@TempDir Path config, @TempDir Path project)
+            throws Exception {
+        new DebugWatchStore(config, project).save(new DebugWatchStore.State(List.of("answer"), false, false));
+        try (ToolWindowInteractionAssertions.Session session = newSession(false, new DebugWatchStore(config, project))) {
+            DebugContext context = session.context(DebugContext.class);
+
+            settle(context.uiWork());
+
+            assertEquals(List.of(), context.provider().evaluations, "watches stay off until the project allows them");
+            assertFalse(context.window().statusMessage().equals("Scopes loaded"),
+                    "a stop does not inspect the frame while watches are off");
+        }
+    }
+
+    private static void settle(UiWorkQueue uiWork) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofMillis(300).toNanos();
+        while (System.nanoTime() < deadline) {
+            uiWork.drain();
+            Thread.sleep(10);
+        }
+        uiWork.drain();
+    }
+
     private static void selectAnswerVariable(ToolWindowInteractionAssertions.Session session) {
         expandWithKeyboard(session);
         String screen = session.fixture().renderedText();
@@ -138,13 +180,19 @@ class DebugToolWindowInteractionContractTest {
     }
 
     private ToolWindowInteractionAssertions.Session newSession(boolean unicode) throws Exception {
+        return newSession(unicode, null);
+    }
+
+    private ToolWindowInteractionAssertions.Session newSession(boolean unicode, DebugWatchStore watchStore)
+            throws Exception {
         ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
         UiWorkQueue uiWork = new UiWorkQueue();
         RecordingRunProvider runProvider = new RecordingRunProvider();
         RecordingDebugProvider debugProvider = new RecordingDebugProvider();
         FakeRegistry registry = new FakeRegistry(runProvider, debugProvider);
         RunToolWindow run = new RunToolWindow(() -> themes, registry, uiWork, ".");
-        DebugToolWindow debug = new DebugToolWindow(() -> themes, run, uiWork);
+        DebugToolWindow debug = watchStore == null ? new DebugToolWindow(() -> themes, run, uiWork)
+                : new DebugToolWindow(() -> themes, run, uiWork, null, watchStore);
         run.refreshConfigurations();
         awaitUi(uiWork, () -> run.debugAvailable());
         assertTrue(run.performAction(KeyActions.RUN_DEBUG), run.statusMessage());
@@ -262,6 +310,7 @@ class DebugToolWindowInteractionContractTest {
         private final AtomicInteger variableReference = new AtomicInteger(-1);
         private final AtomicLong generation = new AtomicLong(1);
         private final List<String> assignments = new CopyOnWriteArrayList<>();
+        private final List<String> evaluations = new CopyOnWriteArrayList<>();
         private volatile String answer = "42";
         private volatile DebugSessionSnapshot snapshot;
 
@@ -308,6 +357,14 @@ class DebugToolWindowInteractionContractTest {
                     }
                     answer = value;
                     return CapabilityResult.ok(new DebugVariable(name, value, "int", 0, false));
+                }
+                @Override public CapabilityResult<EvaluationResult> evaluate(EvaluationRequest request) {
+                    evaluations.add(request.context() + ":" + request.expression() + "@"
+                            + request.expectedInspectionGeneration());
+                    if (!request.confirmed()) {
+                        return CapabilityResult.failed(new CapabilityFailure("Evaluation needs confirmation", ""));
+                    }
+                    return CapabilityResult.ok(new EvaluationResult(answer, "int", false));
                 }
                 @Override public long inspectionGeneration() { return generation.get(); }
                 @Override public CapabilityResult<Boolean> disconnect() { return CapabilityResult.ok(true); }
