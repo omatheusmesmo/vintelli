@@ -7,9 +7,9 @@ a profile through the LSP4J launcher (executor configured with daemon threads
 so the process never lingers after a session), runs `initialize`/`shutdown`,
 serves `didOpen`/`didChange`/`didClose`, the pushed diagnostics of
 `textDocument/publishDiagnostics`, hover, definition, references, completion
-and the `callHierarchy/*` requests. The diagnostics and call hierarchy ports of
-`vintelli-api` are implemented by providers whose identifier is the active
-profile, and the `vintelli-core` extension registers the LSP4J types and service
+the `callHierarchy/*` and `typeHierarchy/*` requests. The diagnostics, call
+hierarchy and type hierarchy ports of `vintelli-api` are implemented by providers
+whose identifier is the active profile, and the `vintelli-core` extension registers the LSP4J types and service
 proxies for the native image from the Jandex index at build time. When the
 optional DAP SDK is present, the same processor also registers the DAP types,
 callback implementation and proxy. An LSP4J upgrade needs no hand edited
@@ -55,7 +55,7 @@ over HTTP for the native ITs, which run against the fake language server of
 
 Without any `vintelli.lsp.profiles.<name>` key, Vintelli looks for a Java
 language server on `PATH`. The lookup runs only when a language feature asks for
-the server: Problems, quick fixes and call hierarchy. Nothing is started, and the
+the server: Problems, quick fixes, call hierarchy and type hierarchy. Nothing is started, and the
 lookup itself only checks files. The status line also reads provider health, so
 it may perform the `PATH` check on its first read; no process starts for it.
 

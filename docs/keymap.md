@@ -413,7 +413,10 @@ Chords a terminal cannot deliver, and their alternatives:
 - **`Ctrl+I`, `Ctrl+M`, `Ctrl+J`, `Ctrl+H`, `Ctrl+[`**: under `legacy` the
   same bytes as Tab, Enter, Backspace and Escape. Under `auto` the Kitty
   protocol tells `Ctrl+I` and `Ctrl+M` apart from Tab and Enter, and no action
-  is bound to them, so they are never given their own action.
+  is bound to them, so they are never given their own action. `Ctrl+H` is the
+  exception: under `auto` the protocol tells it apart from Backspace, so it runs
+  Type Hierarchy in the `intellij` profile; under `legacy` it stays Backspace,
+  and Type Hierarchy is reached from the Navigate menu or the palette.
 
 While a tool window with text input claims the keyboard
 (`ToolWindow.capturesInput()`), the shell keeps escape and the reserved
@@ -593,6 +596,22 @@ files, and reopens the file when its tab was closed. Repeated presses walk the
 older edits. Its Kitty chord is not sent by terminals without the keyboard
 protocol, so `Alt+Backspace` is the fallback there. Both actions are in the
 palette and the Navigate menu.
+
+## Type Hierarchy
+
+`Type Hierarchy` (`Ctrl+H` in the `intellij` profile) lists the supertypes of
+the type at the caret in the Type Hierarchy tool window, which opens in the
+bottom area as a tree. The chord needs the Kitty keyboard protocol: a legacy
+terminal sends `Ctrl+H` as Backspace, so under `legacy` the chord stays
+Backspace, and the Navigate menu and the command palette open the window.
+
+- `Right` expands a type and `Left` collapses it. A click on the marker of a
+  type expands or collapses it too. Each expansion asks the language server
+  once, off the render thread, so the window keeps drawing while it waits.
+- `Enter` or a double click opens the type at its declaration.
+- `s` switches between the supertypes and the subtypes of the type at the caret.
+- The header tells apart the loading, empty, unavailable and failed states, and
+  a node says why its types could not be loaded.
 
 ## Focus Editor
 
@@ -775,6 +794,7 @@ adding it to that test on purpose.
 | navigation_forward | Ctrl+Alt+Right | Ctrl+Alt+Right | same | Navigate Forward with the IntelliJ chord, which needs the Kitty keyboard protocol; tmux may intercept it, and the palette and the Navigate menu reach it (docs/keymap.md) |
 | navigation_recentLocations | Ctrl+Shift+E | Ctrl+Shift+E | same | Recent Locations with the IntelliJ chord, which needs the Kitty keyboard protocol; the palette and the Navigate menu reach it (docs/keymap.md) |
 | navigation_lastEditLocation | Alt+Backspace \| Ctrl+Shift+Backspace | Ctrl+Shift+Backspace | different | Last Edit Location is Ctrl+Shift+Backspace in IntelliJ, which needs the Kitty keyboard protocol; Alt+Backspace is the fallback for terminals without it (docs/keymap.md) |
+| navigation_typeHierarchy | Ctrl+H | Ctrl+H | same | Type Hierarchy with the IntelliJ chord, which needs the Kitty keyboard protocol because a legacy terminal sends Ctrl+H as Backspace; the palette and the Navigate menu reach it (docs/keymap.md) |
 | layout_project_wider | Alt+= | - | vintelli-only | Widens the project panel; no IntelliJ chord confirmed |
 | layout_project_narrower | Alt+- | - | vintelli-only | Narrows the project panel; no IntelliJ chord confirmed |
 | layout_bottom_taller | Alt+. | - | vintelli-only | Grows the bottom tool window; no IntelliJ chord confirmed |

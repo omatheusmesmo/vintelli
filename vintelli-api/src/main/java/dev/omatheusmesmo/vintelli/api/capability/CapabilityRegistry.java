@@ -42,6 +42,13 @@ public interface CapabilityRegistry {
     CapabilitySelection<CallHierarchyCapability> callHierarchy();
 
     /**
+     * @return the current type-hierarchy provider, or an explicit unavailable state
+     */
+    default CapabilitySelection<TypeHierarchyCapability> typeHierarchy() {
+        return CapabilitySelection.unavailable(CapabilityType.TYPE_HIERARCHY, "No type hierarchy provider is installed");
+    }
+
+    /**
      * @return the current code action provider, or an explicit unavailable state
      */
     CapabilitySelection<CodeActionCapability> codeActions();

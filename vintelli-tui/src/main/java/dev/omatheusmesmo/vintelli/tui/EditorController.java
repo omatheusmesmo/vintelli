@@ -6,6 +6,7 @@ import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnostic;
 import dev.omatheusmesmo.vintelli.api.capability.EditorBridge.OpenRequest;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
+import dev.omatheusmesmo.vintelli.api.capability.TypeHierarchyCapability;
 import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
 import dev.omatheusmesmo.vintelli.tui.editor.RecentLocationsModel;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcons;
@@ -76,6 +77,15 @@ final class EditorController {
          * @return false when the shell has no Find tool window, and the caller lists the usages in the popup
          */
         boolean showUsages(UsageSearch search);
+
+        /**
+         * Shows the supertypes and subtypes of the type in the Type Hierarchy tool window.
+         *
+         * @return false when the shell has no Type Hierarchy tool window
+         */
+        default boolean showTypeHierarchy(String symbol, TypeHierarchyCapability.SourcePosition position) {
+            return false;
+        }
     }
 
     private final Path projectRoot;
@@ -429,6 +439,24 @@ final class EditorController {
             openTarget(targetBuilder.build(ok.value(), symbol.text()).getFirst());
         } else {
             listTargets("Choose Declaration", targetBuilder.build(ok.value(), symbol.text()));
+        }
+    }
+
+    private void openTypeHierarchy() {
+        if (editor == null || editor.activeDocument().isEmpty()) {
+            host.status("No file open");
+            return;
+        }
+        BuiltinEditor.DocumentView document = editor.activeDocument().orElseThrow();
+        Identifier symbol = Identifier.at(document.text(), document.line(), document.column());
+        if (symbol.text().isEmpty()) {
+            host.status("No type at the caret");
+            return;
+        }
+        TypeHierarchyCapability.SourcePosition position = new TypeHierarchyCapability.SourcePosition(
+                Path.of(document.file()), document.line(), document.column());
+        if (!host.showTypeHierarchy(symbol.text(), position)) {
+            host.status("The Type Hierarchy tool window is not available");
         }
     }
 
@@ -806,6 +834,11 @@ final class EditorController {
             case KeyActions.LAST_EDIT_LOCATION -> {
                 closeOverlays.run();
                 navigateLastEdit();
+                yield true;
+            }
+            case KeyActions.TYPE_HIERARCHY -> {
+                closeOverlays.run();
+                openTypeHierarchy();
                 yield true;
             }
             case KeyActions.TOGGLE_IMPORT_FOLD -> {

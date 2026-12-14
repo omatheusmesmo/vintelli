@@ -64,6 +64,7 @@ public final class KeyActions {
     public static final String NAVIGATION_FORWARD = "navigation_forward";
     public static final String RECENT_LOCATIONS = "navigation_recentLocations";
     public static final String LAST_EDIT_LOCATION = "navigation_lastEditLocation";
+    public static final String TYPE_HIERARCHY = "navigation_typeHierarchy";
     public static final String PROJECT_WIDER = "layout_project_wider";
     public static final String PROJECT_NARROWER = "layout_project_narrower";
     public static final String BOTTOM_TALLER = "layout_bottom_taller";
@@ -188,6 +189,7 @@ public final class KeyActions {
                 new KeyAction(NAVIGATION_FORWARD, "Forward"),
                 new KeyAction(RECENT_LOCATIONS, "Recent Locations"),
                 new KeyAction(LAST_EDIT_LOCATION, "Last Edit Location"),
+                new KeyAction(TYPE_HIERARCHY, "Type Hierarchy"),
                 new KeyAction(PROJECT_WIDER, "Widen Project Panel"),
                 new KeyAction(PROJECT_NARROWER, "Narrow Project Panel"),
                 new KeyAction(BOTTOM_TALLER, "Grow Tool Window"),

@@ -22,6 +22,7 @@ import dev.omatheusmesmo.vintelli.api.capability.RenameCapability;
 import dev.omatheusmesmo.vintelli.api.capability.RunCapability;
 import dev.omatheusmesmo.vintelli.api.capability.SkippedProvider;
 import dev.omatheusmesmo.vintelli.api.capability.TerminalCapability;
+import dev.omatheusmesmo.vintelli.api.capability.TypeHierarchyCapability;
 import dev.omatheusmesmo.vintelli.api.capability.VersionControlCapability;
 import dev.omatheusmesmo.vintelli.api.statusbar.CapabilityStatusWidgets;
 import jakarta.enterprise.inject.Instance;
@@ -45,6 +46,7 @@ public final class DefaultCapabilityRegistry implements CapabilityRegistry {
     private final ProviderGroup<ReadFileCapability> readGroup;
     private final ProviderGroup<DiagnosticsCapability> diagnosticsGroup;
     private final ProviderGroup<CallHierarchyCapability> callHierarchyGroup;
+    private final ProviderGroup<TypeHierarchyCapability> typeHierarchyGroup;
     private final ProviderGroup<CodeActionCapability> codeActionGroup;
     private final ProviderGroup<CompletionCapability> completionGroup;
     private final ProviderGroup<HoverCapability> hoverGroup;
@@ -60,11 +62,13 @@ public final class DefaultCapabilityRegistry implements CapabilityRegistry {
             Instance<VersionControlCapability> versionControlProviders,
             Instance<CodeActionCapability> codeActionProviders, Instance<DebugCapability> debugProviders,
             Instance<CompletionCapability> completionProviders, Instance<HoverCapability> hoverProviders,
-            Instance<RenameCapability> renameProviders, CapabilityOrders orders) {
+            Instance<RenameCapability> renameProviders, Instance<TypeHierarchyCapability> typeHierarchyProviders,
+            CapabilityOrders orders) {
         this(collect(runProviders), collect(terminalProviders), collect(readFileProviders),
                 collect(diagnosticsProviders), collect(callHierarchyProviders), collect(editorBridgeProviders),
                 collect(versionControlProviders), collect(codeActionProviders), collect(debugProviders),
-                collect(completionProviders), collect(hoverProviders), collect(renameProviders), orders);
+                collect(completionProviders), collect(hoverProviders), collect(renameProviders),
+                collect(typeHierarchyProviders), orders);
     }
 
     DefaultCapabilityRegistry(List<RunCapability> runProviders, List<TerminalCapability> terminalProviders,
@@ -121,6 +125,18 @@ public final class DefaultCapabilityRegistry implements CapabilityRegistry {
             List<VersionControlCapability> versionControlProviders, List<CodeActionCapability> codeActionProviders,
             List<DebugCapability> debugProviders, List<CompletionCapability> completionProviders,
             List<HoverCapability> hoverProviders, List<RenameCapability> renameProviders, CapabilityOrders orders) {
+        this(runProviders, terminalProviders, readFileProviders, diagnosticsProviders, callHierarchyProviders,
+                editorBridgeProviders, versionControlProviders, codeActionProviders, debugProviders,
+                completionProviders, hoverProviders, renameProviders, List.of(), orders);
+    }
+
+    DefaultCapabilityRegistry(List<RunCapability> runProviders, List<TerminalCapability> terminalProviders,
+            List<ReadFileCapability> readFileProviders, List<DiagnosticsCapability> diagnosticsProviders,
+            List<CallHierarchyCapability> callHierarchyProviders, List<EditorBridge> editorBridgeProviders,
+            List<VersionControlCapability> versionControlProviders, List<CodeActionCapability> codeActionProviders,
+            List<DebugCapability> debugProviders, List<CompletionCapability> completionProviders,
+            List<HoverCapability> hoverProviders, List<RenameCapability> renameProviders,
+            List<TypeHierarchyCapability> typeHierarchyProviders, CapabilityOrders orders) {
         this.orders = orders;
         this.runGroup = ProviderGroup.of(CapabilityType.RUN, runProviders);
         this.terminalGroup = ProviderGroup.of(CapabilityType.TERMINAL, terminalProviders);
@@ -134,6 +150,7 @@ public final class DefaultCapabilityRegistry implements CapabilityRegistry {
         this.completionGroup = ProviderGroup.of(CapabilityType.COMPLETION, completionProviders);
         this.hoverGroup = ProviderGroup.of(CapabilityType.HOVER, hoverProviders);
         this.renameGroup = ProviderGroup.of(CapabilityType.RENAME, renameProviders);
+        this.typeHierarchyGroup = ProviderGroup.of(CapabilityType.TYPE_HIERARCHY, typeHierarchyProviders);
     }
 
     @Override
@@ -159,6 +176,11 @@ public final class DefaultCapabilityRegistry implements CapabilityRegistry {
     @Override
     public CapabilitySelection<CallHierarchyCapability> callHierarchy() {
         return select(callHierarchyGroup);
+    }
+
+    @Override
+    public CapabilitySelection<TypeHierarchyCapability> typeHierarchy() {
+        return select(typeHierarchyGroup);
     }
 
     @Override
@@ -211,6 +233,7 @@ public final class DefaultCapabilityRegistry implements CapabilityRegistry {
         rows.add(status(completionGroup));
         rows.add(status(hoverGroup));
         rows.add(status(renameGroup));
+        rows.add(status(typeHierarchyGroup));
         return List.copyOf(rows);
     }
 
@@ -220,7 +243,7 @@ public final class DefaultCapabilityRegistry implements CapabilityRegistry {
                 statusBarStatus(diagnosticsGroup), statusBarStatus(callHierarchyGroup),
                 statusBarStatus(editorBridgeGroup), statusBarStatus(versionControlGroup),
                 statusBarStatus(codeActionGroup), statusBarStatus(debugGroup), statusBarStatus(completionGroup),
-                statusBarStatus(hoverGroup), statusBarStatus(renameGroup));
+                statusBarStatus(hoverGroup), statusBarStatus(renameGroup), statusBarStatus(typeHierarchyGroup));
     }
 
     private <T extends ProviderDescriptor> CapabilityStatus status(ProviderGroup<T> group) {

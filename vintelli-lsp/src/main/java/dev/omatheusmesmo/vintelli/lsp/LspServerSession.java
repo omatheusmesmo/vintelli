@@ -95,6 +95,11 @@ import org.eclipse.lsp4j.TextDocumentContentChangeEvent;
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.eclipse.lsp4j.TextDocumentItem;
 import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.TypeHierarchyCapabilities;
+import org.eclipse.lsp4j.TypeHierarchyItem;
+import org.eclipse.lsp4j.TypeHierarchyPrepareParams;
+import org.eclipse.lsp4j.TypeHierarchySubtypesParams;
+import org.eclipse.lsp4j.TypeHierarchySupertypesParams;
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
 import org.eclipse.lsp4j.WorkspaceClientCapabilities;
 import org.eclipse.lsp4j.WorkspaceEdit;
@@ -458,6 +463,27 @@ final class LspServerSession implements AutoCloseable {
                 .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
     }
 
+    List<TypeHierarchyItem> prepareTypeHierarchy(String uri, Position position)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        return server.getTextDocumentService()
+                .prepareTypeHierarchy(new TypeHierarchyPrepareParams(new TextDocumentIdentifier(uri), position))
+                .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+    }
+
+    List<TypeHierarchyItem> supertypes(TypeHierarchyItem item)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        return server.getTextDocumentService()
+                .typeHierarchySupertypes(new TypeHierarchySupertypesParams(item))
+                .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+    }
+
+    List<TypeHierarchyItem> subtypes(TypeHierarchyItem item)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        return server.getTextDocumentService()
+                .typeHierarchySubtypes(new TypeHierarchySubtypesParams(item))
+                .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+    }
+
     synchronized void openDocument(Path file, String content) {
         String uri = uriFor(file);
         if (openDocuments.contains(uri)) {
@@ -635,6 +661,7 @@ final class LspServerSession implements AutoCloseable {
         textDocument.setCompletion(new CompletionCapabilities());
         textDocument.setCodeAction(codeActionCapabilities());
         textDocument.setRename(new RenameCapabilities(Boolean.TRUE, Boolean.FALSE));
+        textDocument.setTypeHierarchy(new TypeHierarchyCapabilities(Boolean.FALSE));
         ClientCapabilities capabilities = new ClientCapabilities();
         capabilities.setWorkspace(workspace);
         capabilities.setTextDocument(textDocument);

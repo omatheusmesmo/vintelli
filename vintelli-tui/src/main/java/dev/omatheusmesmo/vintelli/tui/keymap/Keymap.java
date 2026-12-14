@@ -332,10 +332,11 @@ public final class Keymap {
     }
 
     /**
-     * Ctrl+Shift and Ctrl+Alt chords of the {@code intellij} profile, which the Kitty keyboard protocol delivers as
-     * chords of their own. The IntelliJ chords are added on top of the existing fallbacks (Ctrl+O, Alt+F, Ctrl+Y,
-     * F4, Alt+C), so a terminal without the protocol still reaches every action; Back and Forward have no such
-     * fallback and stay in the palette and the Navigate menu there.
+     * Ctrl+Shift, Ctrl+Alt and Ctrl+H chords of the {@code intellij} profile, which the Kitty keyboard protocol
+     * delivers as chords of their own. The IntelliJ chords are added on top of the existing fallbacks (Ctrl+O, Alt+F,
+     * Ctrl+Y, F4, Alt+C), so a terminal without the protocol still reaches every action; Back, Forward and Type
+     * Hierarchy have no such fallback and stay in the palette and the Navigate menu there. A legacy terminal sends
+     * Ctrl+H as Backspace, so Type Hierarchy is bound only under the Kitty keyboard protocol.
      */
     private static void bindCtrlShiftChords(Bindings.Builder builder, KeymapProfile profile) {
         switch (profile) {
@@ -346,6 +347,7 @@ public final class Keymap {
                 builder.bind(KeyTrigger.key(KeyCode.RIGHT, true, true, false), KeyActions.NAVIGATION_FORWARD);
                 builder.bind(new ShiftedKeyTrigger(KeyTrigger.ctrl('e')), KeyActions.RECENT_LOCATIONS);
                 builder.bind(KeyTrigger.key(KeyCode.BACKSPACE, true, false, true), KeyActions.LAST_EDIT_LOCATION);
+                builder.bind(new UnshiftedKeyTrigger(KeyTrigger.ctrl('h')), KeyActions.TYPE_HIERARCHY);
                 builder.bind(new ShiftedKeyTrigger(KeyTrigger.ctrl('f')), KeyActions.FIND_IN_FILES);
                 builder.bind(new ShiftedKeyTrigger(KeyTrigger.ctrl('z')), KeyActions.REDO);
                 builder.bind(KeyTrigger.key(KeyCode.KP_ADD, true, false, true), KeyActions.PROJECT_EXPAND_ALL);

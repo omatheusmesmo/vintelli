@@ -90,6 +90,10 @@ import org.eclipse.lsp4j.SymbolKind;
 import org.eclipse.lsp4j.WorkspaceSymbol;
 import org.eclipse.lsp4j.WorkspaceSymbolParams;
 import org.eclipse.lsp4j.TextDocumentSyncKind;
+import org.eclipse.lsp4j.TypeHierarchyItem;
+import org.eclipse.lsp4j.TypeHierarchyPrepareParams;
+import org.eclipse.lsp4j.TypeHierarchySubtypesParams;
+import org.eclipse.lsp4j.TypeHierarchySupertypesParams;
 import org.eclipse.lsp4j.jsonrpc.Launcher;
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
@@ -229,6 +233,7 @@ public final class FakeLspServer {
             completion.setResolveProvider(arguments.contains("--resolve-provider"));
             capabilities.setCompletionProvider(completion);
             capabilities.setCallHierarchyProvider(true);
+            capabilities.setTypeHierarchyProvider(true);
             capabilities.setDocumentSymbolProvider(true);
             capabilities.setWorkspaceSymbolProvider(true);
             capabilities.setCodeActionProvider(true);
@@ -805,6 +810,34 @@ public final class FakeLspServer {
                     range, range);
             callee.setUri("file:///fake/callee.java");
             return CompletableFuture.completedFuture(List.of(new CallHierarchyOutgoingCall(callee, List.of(range))));
+        }
+
+        @Override
+        public CompletableFuture<List<TypeHierarchyItem>> prepareTypeHierarchy(TypeHierarchyPrepareParams params) {
+            server.trace("typeHierarchy/prepare");
+            Range range = new Range(new Position(0, 0), new Position(0, 4));
+            TypeHierarchyItem item = new TypeHierarchyItem("fakeType", SymbolKind.Class,
+                    params.getTextDocument().getUri(), range, range, "fake package");
+            return CompletableFuture.completedFuture(List.of(item));
+        }
+
+        @Override
+        public CompletableFuture<List<TypeHierarchyItem>> typeHierarchySupertypes(
+                TypeHierarchySupertypesParams params) {
+            server.trace("typeHierarchy/supertypes");
+            Range range = new Range(new Position(1, 0), new Position(1, 4));
+            TypeHierarchyItem parent = new TypeHierarchyItem("fakeSuperType", SymbolKind.Interface,
+                    "file:///fake/SuperType.java", range, range, "fake parent");
+            return CompletableFuture.completedFuture(List.of(parent));
+        }
+
+        @Override
+        public CompletableFuture<List<TypeHierarchyItem>> typeHierarchySubtypes(TypeHierarchySubtypesParams params) {
+            server.trace("typeHierarchy/subtypes");
+            Range range = new Range(new Position(2, 0), new Position(2, 4));
+            TypeHierarchyItem child = new TypeHierarchyItem("fakeSubType", SymbolKind.Class,
+                    "file:///fake/SubType.java", range, range, "fake child");
+            return CompletableFuture.completedFuture(List.of(child));
         }
     }
 
