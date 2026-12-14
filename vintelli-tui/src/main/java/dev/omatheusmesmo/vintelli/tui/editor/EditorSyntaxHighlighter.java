@@ -250,6 +250,10 @@ final class EditorSyntaxHighlighter implements SyntaxHighlighter {
         return previousLines;
     }
 
+    Line lineAt(int row) {
+        return previousLines != null && row >= 0 && row < previousLines.size() ? previousLines.get(row) : null;
+    }
+
     private static List<Line> plainLines(String code) {
         String normalized = code.endsWith("\n") ? code.substring(0, code.length() - 1) : code;
         String[] lines = normalized.isEmpty() ? new String[] { "" } : normalized.split("\n", -1);

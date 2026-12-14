@@ -4,6 +4,7 @@ import dev.omatheusmesmo.vintelli.api.ShellEditorPalette;
 import dev.omatheusmesmo.vintelli.api.capability.DebugCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnostic;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Severity;
+import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability.DocumentSymbol;
 import dev.omatheusmesmo.vintelli.tui.Keys;
 import dev.omatheusmesmo.vintelli.tui.VcsMarkers;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcon;
@@ -73,6 +74,9 @@ final class EditorElement implements Element {
     private static final String EXECUTION_LINE_ROLE = "editor-execution-line";
     private static final String CARET_ROLE = "editor-caret";
     private static final String MATCHED_BRACE_ROLE = "editor-matched-brace";
+    private static final String STICKY_LINE_ROLE = "editor-sticky-line";
+    private static final String STICKY_BORDER_ROLE = "editor-sticky-border";
+    private static final int REVEAL_PASSES = 8;
     private static final String QUICK_FIX_ROLE = "editor-quick-fix";
     private static final String QUICK_FIX = "☼ ";
     private static final String QUICK_FIX_ASCII = "* ";
@@ -97,6 +101,8 @@ final class EditorElement implements Element {
     private Rect caretCell;
     private Rect changePopupArea = Rect.ZERO;
     private int changeBarX = -1;
+    private Rect stickyArea = Rect.ZERO;
+    private List<DocumentSymbol> stickyHeaders = List.of();
 
     EditorElement(BuiltinEditor editor) {
         this.editor = editor;
@@ -364,6 +370,45 @@ final class EditorElement implements Element {
         scrollToDocumentRow(document, ErrorStripe.rowAtCell(cell, document.lineCount(), barArea.height()));
     }
 
+    private List<DocumentSymbol> pinnedHeaders(EditorDocument document, int bodyHeight) {
+        StickyScopeController scopes = editor.stickyScopes();
+        int limit = Math.min(editor.stickyLines(), bodyHeight - 1);
+        if (scopes == null || limit <= 0) {
+            return List.of();
+        }
+        return scopes.pinned(document, document.documentRow(document.scrollRow()), limit);
+    }
+
+    private void observeSymbols(EditorDocument document) {
+        StickyScopeController scopes = editor.stickyScopes();
+        if (scopes != null && document != null && editor.stickyLines() > 0) {
+            scopes.observe(document);
+        }
+    }
+
+    /**
+     * Brings the caret into the body that remains under the pinned headers. Pinning headers shrinks the body and
+     * scrolling changes which headers are pinned, so the reveal repeats until the number of pinned headers settles.
+     */
+    private List<DocumentSymbol> revealCaret(EditorDocument document, int bodyHeight, int codeWidth) {
+        List<DocumentSymbol> headers = pinnedHeaders(document, bodyHeight);
+        for (int pass = 0; pass < REVEAL_PASSES; pass++) {
+            document.state().ensureCursorVisible(bodyHeight - headers.size(), codeWidth);
+            List<DocumentSymbol> next = pinnedHeaders(document, bodyHeight);
+            if (next.size() == headers.size()) {
+                return next;
+            }
+            headers = next;
+        }
+        return headers;
+    }
+
+    private void jumpToStickyHeader(EditorDocument document, int y) {
+        DocumentSymbol header = stickyHeaders.get(Math.clamp(y - stickyArea.y(), 0, stickyHeaders.size() - 1));
+        document.goTo(header.selectionStartLine(), header.selectionStartColumn());
+        editor.requestFocus();
+    }
+
     /**
      * Paints the caret row across the whole text width, but only on cells that
      * still carry the plain editor background and are not reversed by the
@@ -458,6 +503,7 @@ final class EditorElement implements Element {
             find.syncTo(document);
             observeUsages(document);
             observeChanges(document);
+            observeSymbols(document);
             if (!area.equals(renderedArea)) {
                 dragDocument = null;
                 barDragDocument = null;
@@ -468,6 +514,8 @@ final class EditorElement implements Element {
             bodyArea = Rect.ZERO;
             barArea = Rect.ZERO;
             changeBarX = -1;
+            stickyArea = Rect.ZERO;
+            stickyHeaders = List.of();
             Column column = Toolkit.column().id("editor-document");
             if (document == null && editor.activeDiffTab() != null) {
                 column.add(diffView);
@@ -479,12 +527,17 @@ final class EditorElement implements Element {
                 int gutterWidth = Integer.toString(document.lineCount()).length() + 3;
                 boolean finding = find.isOpenOn(document);
                 int bodyHeight = Math.max(0, area.height() - (finding ? 2 : 1));
+                int codeWidth = Math.max(0, area.width() - gutterWidth);
+                stickyHeaders = pinnedHeaders(document, bodyHeight);
                 if (document.consumeReveal()) {
-                    document.state().ensureCursorVisible(bodyHeight, Math.max(0, area.width() - gutterWidth));
+                    stickyHeaders = revealCaret(document, bodyHeight, codeWidth);
                 }
-                bodyArea = new Rect(area.x(), area.y(), area.width(), bodyHeight);
+                int sticky = stickyHeaders.size();
+                int bodyRows = bodyHeight - sticky;
+                stickyArea = new Rect(area.x(), area.y(), area.width(), sticky);
+                bodyArea = new Rect(area.x(), area.y() + sticky, area.width(), bodyRows);
                 changeBarX = bodyArea.x() + gutterWidth - 1;
-                body.add(Toolkit.richText(gutter(document, bodyHeight, gutterWidth, context))
+                body.add(Toolkit.richText(gutter(document, bodyRows, gutterWidth, context))
                         .length(gutterWidth).id("editor-gutter"));
                 document.highlighter().editorPalette(editor.palette());
                 document.highlighter().setMatchedBraceStyle(roleStyle(context, MATCHED_BRACE_ROLE));
@@ -494,6 +547,11 @@ final class EditorElement implements Element {
                 body.add(menuAwareTextArea);
                 if (area.width() >= ErrorStripe.MIN_EDITOR_WIDTH && bodyHeight > 0) {
                     body.add(new MarkerBar().length(1));
+                }
+                if (sticky > 0) {
+                    column.add(Toolkit.richText(StickyRows.of(document, stickyHeaders, area.width(), gutterWidth,
+                            roleStyle(context, LINE_NUMBER_ROLE), roleStyle(context, STICKY_LINE_ROLE),
+                            roleStyle(context, STICKY_BORDER_ROLE))).length(sticky).id("editor-sticky"));
                 }
                 column.add(body);
                 if (finding) {
@@ -695,6 +753,10 @@ final class EditorElement implements Element {
                 }
                 dragDocument = null;
             }
+            if (event.isPress() && event.isLeftButton() && stickyArea.contains(event.x(), event.y())) {
+                jumpToStickyHeader(document, event.y());
+                return true;
+            }
             if (event.isPress() && event.isLeftButton() && barArea.contains(event.x(), event.y())) {
                 pressBar(document, event.y());
                 return true;
@@ -721,7 +783,7 @@ final class EditorElement implements Element {
                 editor.requestFocus();
                 return true;
             }
-            if (event.isScroll() && bodyArea.contains(event.x(), event.y())) {
+            if (event.isScroll() && (bodyArea.contains(event.x(), event.y()) || stickyArea.contains(event.x(), event.y()))) {
                 if (event.kind() == MouseEventKind.SCROLL_UP) {
                     document.scrollBy(-WHEEL_STEP, textBody.height());
                     return true;

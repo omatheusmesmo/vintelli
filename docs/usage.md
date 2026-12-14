@@ -313,6 +313,16 @@ The editor shows clickable project path breadcrumbs and, when an LSP provider
 returns document symbols, the containing type and method. `Alt+Home` focuses
 the breadcrumbs; arrows move between segments, Enter selects one, and Escape
 returns focus to the editor.
+
+While the first visible line lies inside a class or method, the editor pins the
+headers of those scopes to the top of the body, so the signature stays in view
+while you scroll. A click on a pinned header moves the caret to it. Up to three
+headers are pinned by default; set `vintelli.tui.editor.sticky-lines` (or
+`VINTELLI_TUI_EDITOR_STICKY_LINES`) to another count, and `0` turns the pinned
+headers off. Only the classes and methods that the language server reports as
+document symbols are pinned, not lexical blocks such as `if` or `for`, and the
+symbols come from the saved file, so unsaved edits show up after the next save.
+
 With no file open, the editor shows a start screen with the project name and the
 main shortcuts (Go to File, Find in Files, Search Everywhere, the menu and the keymap
 help). Its keys come from the active keymap, so a custom keymap file shows its own
