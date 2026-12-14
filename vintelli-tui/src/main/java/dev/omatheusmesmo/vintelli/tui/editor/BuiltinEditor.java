@@ -1003,6 +1003,8 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
 
     synchronized List<DiffTab> diffTabs() { return List.copyOf(diffs); }
 
+    public synchronized boolean diffSelected() { return activeDiffTab() != null; }
+
     /** Moves the cursor of the selected diff to the next or the previous change, as F7 and Shift+F7 do. */
     public synchronized boolean diffHunk(boolean next) {
         DiffTab tab = activeDiffTab();

@@ -4,14 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import dev.omatheusmesmo.vintelli.api.capability.CallHierarchyCapability;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityRegistry;
@@ -35,6 +41,7 @@ import dev.omatheusmesmo.vintelli.api.capability.ReadFileCapability;
 import dev.omatheusmesmo.vintelli.api.capability.RunCapability;
 import dev.omatheusmesmo.vintelli.api.capability.TerminalCapability;
 import dev.omatheusmesmo.vintelli.api.capability.VersionControlCapability;
+import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyActions;
 import dev.tamboui.layout.Size;
 import dev.tamboui.toolkit.app.ToolkitTestRunner;
@@ -42,15 +49,20 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyModifiers;
 import dev.tamboui.tui.pilot.Pilot;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The IntelliJ debugger chords through the real shell: F8, F7, Shift+F8 and F9 step while a session is suspended
- * and keep their other actions otherwise, and a terminal that holds the keyboard keeps them.
+ * and keep their other actions otherwise, a terminal that holds the keyboard keeps them, and a focused diff tab
+ * keeps F7 and Shift+F7 for the differences.
  */
 class DebugKeysShellTest {
 
     private static final Size SIZE = new Size(120, 30);
     private static final Duration SETTLE = Duration.ofMillis(120);
+
+    @TempDir
+    Path project;
 
     @Test
     void theStepChordsStepWhileASessionIsSuspendedEvenWhereTheProjectPaneOwnsThem() throws Exception {
@@ -67,6 +79,45 @@ class DebugKeysShellTest {
 
             assertEquals(List.of("stepOver", "stepInto", "stepOut", "resume"), fixture.session.calls);
             assertFalse(fixture.shell.status().startsWith("New "), fixture.shell.status());
+        }
+    }
+
+    @Test
+    void aFocusedDiffTabKeepsF7AndShiftF7WhileASessionIsSuspended() throws Exception {
+        Fixture fixture = Fixture.attached(State.STOPPED, allSupported(), project);
+        fixture.openThreeChangeDiff(project);
+        try (ToolkitTestRunner test = fixture.runShell()) {
+            Pilot pilot = test.pilot();
+            pilot.pause(SETTLE);
+            pilot.press('5', KeyModifiers.ALT);
+            pilot.pause(SETTLE);
+
+            pilot.press(KeyCode.F7);
+            pilot.pause(SETTLE);
+            assertEquals("Difference 2 of 3", fixture.editor.status());
+
+            pilot.press(KeyCode.F7, KeyModifiers.SHIFT);
+            pilot.pause(SETTLE);
+            assertEquals("Difference 1 of 3", fixture.editor.status());
+            assertEquals(List.of(), fixture.session.calls);
+
+            fixture.pressAndAwaitStep(pilot, KeyCode.F8, KeyModifiers.NONE, "stepOver");
+        }
+    }
+
+    @Test
+    void otherFocusKeepsF7SteppingIntoWhileADiffTabIsOpen() throws Exception {
+        Fixture fixture = Fixture.attached(State.STOPPED, allSupported(), project);
+        fixture.openThreeChangeDiff(project);
+        try (ToolkitTestRunner test = fixture.runShell()) {
+            Pilot pilot = test.pilot();
+            pilot.pause(SETTLE);
+            pilot.press('4', KeyModifiers.ALT);
+            pilot.pause(SETTLE);
+            String diffStatus = fixture.editor.status();
+
+            fixture.pressAndAwaitStep(pilot, KeyCode.F7, KeyModifiers.NONE, "stepInto");
+            assertEquals(diffStatus, fixture.editor.status());
         }
     }
 
@@ -182,9 +233,10 @@ class DebugKeysShellTest {
         private final FakeDebugProvider debugProvider = new FakeDebugProvider();
         private final RecordingSession session;
         private final RunToolWindow run;
+        private final BuiltinEditor editor;
         private final VintelliShell shell;
 
-        private Fixture(State state, DebugCapabilities capabilities) throws Exception {
+        private Fixture(State state, DebugCapabilities capabilities, Path project) throws Exception {
             session = new RecordingSession(state, capabilities);
             debugProvider.session = session;
             ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
@@ -193,13 +245,23 @@ class DebugKeysShellTest {
             run.refreshConfigurations();
             assertTrue(runProvider.listed.await(5, TimeUnit.SECONDS));
             awaitUi(uiWork, () -> run.configurations().size() == 1);
-            shell = new VintelliShell(ShellConfig.of(
-                    new ToolWindowRegistry(List.of(run, new TerminalToolWindow(() -> themes))).toolWindows(),
+            editor = project == null ? null : new BuiltinEditor(project.toRealPath(), null, themes::editorPalette);
+            List<ToolWindow> windows = new ArrayList<>();
+            windows.add(run);
+            windows.add(new TerminalToolWindow(() -> themes));
+            if (editor != null) {
+                windows.add(editor);
+            }
+            shell = new VintelliShell(ShellConfig.of(new ToolWindowRegistry(windows).toolWindows(),
                     new ShellState(), themes).withFileOperations(new NoopFileOperations()));
         }
 
         static Fixture attached(State state, DebugCapabilities capabilities) throws Exception {
-            Fixture fixture = new Fixture(state, capabilities);
+            return attached(state, capabilities, null);
+        }
+
+        static Fixture attached(State state, DebugCapabilities capabilities, Path project) throws Exception {
+            Fixture fixture = new Fixture(state, capabilities, project);
             assertTrue(fixture.run.performAction(KeyActions.RUN_DEBUG));
             assertTrue(fixture.runProvider.started.await(5, TimeUnit.SECONDS));
             awaitUi(fixture.uiWork, () -> fixture.run.debugging() && fixture.run.activeDebugSession() != null);
@@ -207,7 +269,23 @@ class DebugKeysShellTest {
         }
 
         static Fixture withoutSession() throws Exception {
-            return new Fixture(State.STOPPED, allSupported());
+            return new Fixture(State.STOPPED, allSupported(), null);
+        }
+
+        /**
+         * Opens a diff of a file with three changes, as Show Diff does, so the editor holds a diff tab.
+         */
+        void openThreeChangeDiff(Path project) throws IOException {
+            List<String> lines = IntStream.rangeClosed(1, 12).mapToObj(number -> "line " + number).toList();
+            String head = String.join("\n", lines) + "\n";
+            String working = lines.stream()
+                    .filter(line -> !line.equals("line 10"))
+                    .map(line -> line.equals("line 2") ? "line 2 changed" : line)
+                    .map(line -> line.equals("line 6") ? line + "\nadded" : line)
+                    .collect(Collectors.joining("\n")) + "\n";
+            Path file = project.toRealPath().resolve("Notes.txt");
+            Files.writeString(file, working);
+            editor.openDiff(file, Optional.of(head), Optional.of(working));
         }
 
         ToolkitTestRunner runShell() throws Exception {

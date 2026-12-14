@@ -243,7 +243,8 @@ public final class KeyActions {
 
     /**
      * Actions of the diff viewer. They are in the palette but not among the shell actions, so the shell
-     * never routes F7 globally: the diff tab handles its chords while it has the focus.
+     * never routes F7 globally: the diff tab handles its chords while it has the focus, also while a debug
+     * session is suspended.
      */
     public static List<KeyAction> diffActions() {
         return List.of(new KeyAction(VCS_SHOW_DIFF, "Show Diff"),
