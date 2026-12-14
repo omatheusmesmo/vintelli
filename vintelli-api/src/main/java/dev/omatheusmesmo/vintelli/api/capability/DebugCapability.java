@@ -194,10 +194,11 @@ public interface DebugCapability extends ProviderDescriptor {
      * @param logMessage one line printed on each hit instead of suspending, or empty
      * @param hitCondition a positive hit count such as {@code 3}, optionally with an operator
      *        ({@code >=}, {@code >}, {@code ==}, {@code <=}, {@code <}, {@code %}), or empty
+     * @param enabled false for a breakpoint the user disabled: it is kept, but providers never send it to an adapter
      */
     record SourceBreakpoint(String sourcePath, int line, BreakpointState state, String message,
             Integer resolvedLine, String resolvedSourcePath, String condition, String logMessage,
-            String hitCondition) {
+            String hitCondition, boolean enabled) {
         public static final int MAX_CONDITION_LENGTH = 500;
         public static final int MAX_LOG_MESSAGE_LENGTH = 500;
         public static final int MAX_HIT_CONDITION_LENGTH = 20;
@@ -229,6 +230,13 @@ public interface DebugCapability extends ProviderDescriptor {
         }
 
         public SourceBreakpoint(String sourcePath, int line, BreakpointState state, String message,
+                Integer resolvedLine, String resolvedSourcePath, String condition, String logMessage,
+                String hitCondition) {
+            this(sourcePath, line, state, message, resolvedLine, resolvedSourcePath, condition, logMessage,
+                    hitCondition, true);
+        }
+
+        public SourceBreakpoint(String sourcePath, int line, BreakpointState state, String message,
                 Integer resolvedLine, String resolvedSourcePath, String condition) {
             this(sourcePath, line, state, message, resolvedLine, resolvedSourcePath, condition, "", "");
         }
@@ -255,13 +263,19 @@ public interface DebugCapability extends ProviderDescriptor {
         public SourceBreakpoint withOutcome(BreakpointState newState, String newMessage, Integer newResolvedLine,
                 String newResolvedSourcePath) {
             return new SourceBreakpoint(sourcePath, line, newState, newMessage, newResolvedLine,
-                    newResolvedSourcePath, condition, logMessage, hitCondition);
+                    newResolvedSourcePath, condition, logMessage, hitCondition, enabled);
         }
 
         /** A pending copy of this breakpoint on another one based line, keeping its condition, log message and hit count. */
         public SourceBreakpoint pendingAt(int newLine, String newMessage) {
             return new SourceBreakpoint(sourcePath, newLine, BreakpointState.PENDING, newMessage, null,
-                    sourcePath, condition, logMessage, hitCondition);
+                    sourcePath, condition, logMessage, hitCondition, enabled);
+        }
+
+        /** A copy of this breakpoint that providers send, or keep without sending when {@code value} is false. */
+        public SourceBreakpoint withEnabled(boolean value) {
+            return new SourceBreakpoint(sourcePath, line, state, message, resolvedLine, resolvedSourcePath,
+                    condition, logMessage, hitCondition, value);
         }
 
         public static boolean isValidHitCondition(String value) {

@@ -8,6 +8,7 @@ import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnosti
 import dev.omatheusmesmo.vintelli.api.capability.EditorBridge.OpenRequest;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.api.capability.TypeHierarchyCapability;
+import dev.omatheusmesmo.vintelli.tui.editor.BreakpointsModel;
 import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
 import dev.omatheusmesmo.vintelli.tui.editor.RecentLocationsModel;
 import dev.omatheusmesmo.vintelli.tui.editor.SelectionCursor;
@@ -73,6 +74,9 @@ final class EditorController {
         /** Shows the Recent Locations popup as the top overlay, after the opener sets its places. */
         void openRecentLocations(Runnable opener);
 
+        /** Shows the View Breakpoints popup as the top overlay, after the opener sets its rows. */
+        void openBreakpoints(Runnable opener);
+
         /**
          * Shows the usages in the Find tool window.
          *
@@ -97,6 +101,7 @@ final class EditorController {
     private final FileIcons icons;
     private final NavigationTargets navigationTargets = new NavigationTargets();
     private final RecentLocationsModel recentLocations = new RecentLocationsModel();
+    private final BreakpointsModel breakpoints = new BreakpointsModel();
     private final NavigationTargetBuilder targetBuilder;
     private volatile ShellHighlightTarget highlight;
     private volatile ShellUnifiedDiff diff;
@@ -124,6 +129,15 @@ final class EditorController {
 
     RecentLocationsModel recentLocations() {
         return recentLocations;
+    }
+
+    BreakpointsModel breakpoints() {
+        return breakpoints;
+    }
+
+    /** Routes a click on the View Breakpoints popup: a click on a row opens that breakpoint. */
+    void pointBreakpoints(int x, int y, boolean click, int scroll) {
+        breakpoints.pointer(x, y, click, scroll).ifPresent(row -> openRevealed(row.file(), row.line()));
     }
 
     /**
@@ -589,6 +603,70 @@ final class EditorController {
         host.status("Recent Locations: type to filter, Tab shows changed only, Enter opens");
     }
 
+    void openBreakpoints() {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        List<BreakpointsModel.Row> rows = breakpointRows();
+        if (rows.isEmpty()) {
+            host.status("No breakpoints in this project");
+            return;
+        }
+        host.openBreakpoints(() -> breakpoints.open(rows));
+        host.status("Breakpoints: Enter opens, Space enables or disables, Delete removes");
+    }
+
+    /**
+     * Applies what the View Breakpoints popup chose: Enter opens the breakpoint, while Space and Delete change it
+     * through the editor and refresh the rows the popup shows.
+     */
+    void breakpointCommand(BreakpointsModel.Command command) {
+        BreakpointsModel.Row row = command.row();
+        switch (command.action()) {
+            case OPEN -> openRevealed(row.file(), row.line());
+            case REMOVE -> editor.removeBreakpoint(row.file(), row.line());
+            case TOGGLE -> editor.setBreakpointEnabled(row.file(), row.line(), !row.breakpoint().enabled());
+        }
+        if (command.action() == BreakpointsModel.Action.OPEN) {
+            return;
+        }
+        List<BreakpointsModel.Row> rows = breakpointRows();
+        if (rows.isEmpty()) {
+            breakpoints.close();
+        } else {
+            breakpoints.refresh(rows);
+        }
+        host.status(editor.status());
+    }
+
+    private void removeAllBreakpoints() {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        int removed = editor.removeAllBreakpoints();
+        host.status(removed == 0 ? "No breakpoints in this project" : editor.status());
+    }
+
+    private List<BreakpointsModel.Row> breakpointRows() {
+        Map<Path, Optional<String>> texts = new HashMap<>();
+        List<BreakpointsModel.Row> rows = new ArrayList<>();
+        for (BuiltinEditor.ProjectBreakpoint location : editor.breakpointLocations()) {
+            Path file = location.file();
+            Optional<String> text = texts.computeIfAbsent(file, this::sourceText);
+            String line = text.map(source -> lineOf(source, location.row())).orElse("");
+            rows.add(new BreakpointsModel.Row(file, editor.project().relativize(file).toString(), location.row(), line,
+                    location.breakpoint()));
+        }
+        return rows;
+    }
+
+    private static String lineOf(String source, int row) {
+        String[] lines = source.split("\n", -1);
+        return row >= 0 && row < lines.length ? lines[row] : "";
+    }
+
     private List<RecentLocationsModel.Row> recentRows() {
         Map<Path, List<NavigationCapability.DocumentSymbol>> symbolsByFile = new HashMap<>();
         List<RecentLocationsModel.Row> rows = new ArrayList<>();
@@ -903,6 +981,16 @@ final class EditorController {
             case KeyActions.DEBUG_EXCEPTION_CAUGHT -> {
                 closeOverlays.run();
                 toggleExceptionBreakpoint(true);
+                yield true;
+            }
+            case KeyActions.DEBUG_VIEW_BREAKPOINTS -> {
+                closeOverlays.run();
+                openBreakpoints();
+                yield true;
+            }
+            case KeyActions.DEBUG_REMOVE_ALL_BREAKPOINTS -> {
+                closeOverlays.run();
+                removeAllBreakpoints();
                 yield true;
             }
             case KeyActions.NEXT_PROBLEM -> {

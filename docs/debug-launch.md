@@ -169,6 +169,18 @@ breakpoint snapshot so a provider can clear stale adapter state; locations for
 a deleted source are not rendered until that path is opened again. If the
 adapter rejects a missing source, its rejection is retained with the anchor.
 
+**View Breakpoints** (`Ctrl+Shift+F8`, also in the Run menu and the palette)
+lists every stored breakpoint of the project across files, with its state
+(`verified`, `pending`, `rejected` or `disabled`), file and line, source line and
+condition. Enter or a click opens the location, Space enables or disables the
+selected breakpoint, and Delete removes it. **Remove All Breakpoints** clears
+the project. A disabled breakpoint keeps its anchor, is drawn dimmed in the
+gutter with the `editor-breakpoint-disabled` role, and is never sent to the
+Debug provider. Each line stores its disabled flag, and a store written before
+the flag existed loads with every breakpoint enabled. Every change goes through
+the same store and the same complete breakpoint set as the gutter, so an active
+session follows it.
+
 When no debug provider is available, stored locations remain pending. The Java
 DAP provider sends a complete replacement set for each source; adapter replies
 mark each location pending, verified, or rejected. Rejected locations remain

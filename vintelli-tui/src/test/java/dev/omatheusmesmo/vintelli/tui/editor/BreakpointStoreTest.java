@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -41,6 +42,33 @@ class BreakpointStoreTest {
                 new BreakpointStore.Source(canonicalProject.resolve("src/Removed.java"), List.of()),
                 new BreakpointStore.Source(canonicalProject.resolve("src/Z.java"), List.of(9))), store.load(firstProject));
         assertTrue(store.load(secondProject).isEmpty());
+    }
+
+    @Test
+    void persistsDisabledLinesAndLoadsStoresWrittenBeforeTheFlagAsEnabled() throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("disabled"));
+        Path storeFile = temporary.resolve("settings/disabled.properties");
+        BreakpointStore store = new BreakpointStore(storeFile);
+        Path canonicalProject = project.toRealPath();
+        store.save(project, List.of(new BreakpointStore.Source(project.resolve("src/A.java"), List.of(2, 5),
+                Map.of(), Map.of(), Map.of(), Set.of(5))));
+
+        BreakpointStore.Source restored = store.load(project).getFirst();
+        assertEquals(List.of(2, 5), restored.lines());
+        assertEquals(Set.of(5), restored.disabledLines());
+
+        Properties legacy = new Properties();
+        legacy.setProperty("project", canonicalProject.toString());
+        legacy.setProperty("source.count", "1");
+        legacy.setProperty("breakpoint.0.file", "src/A.java");
+        legacy.setProperty("breakpoint.0.lineCount", "2");
+        legacy.setProperty("breakpoint.0.line.0", "2");
+        legacy.setProperty("breakpoint.0.line.1", "5");
+        Files.createDirectories(storeFile.getParent());
+        try (Writer writer = Files.newBufferedWriter(storeFile, StandardCharsets.UTF_8)) {
+            legacy.store(writer, "written before the disabled flag");
+        }
+        assertEquals(Set.of(), new BreakpointStore(storeFile).load(project).getFirst().disabledLines());
     }
 
     @Test

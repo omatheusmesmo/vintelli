@@ -840,6 +840,8 @@ adding it to that test on purpose.
 | debug.set-value | - | F2 | different | Set Value is F2 in IntelliJ; F2 sets the value only while the Debug window holds the keyboard (a window key like e for Evaluate), because the keymap keeps F2 on Next Problem, so the palette runs the action |
 | debug.exception-uncaught | - | - | vintelli-only | Toggles breaking on uncaught exceptions; IntelliJ manages exception breakpoints from its Breakpoints dialog, so no chord is bound here |
 | debug.exception-caught | - | - | vintelli-only | Toggles breaking on caught exceptions; IntelliJ manages exception breakpoints from its Breakpoints dialog, so no chord is bound here |
+| debug.view-breakpoints | Ctrl+Shift+F8 | Ctrl+Shift+F8 | same | View Breakpoints with the IntelliJ chord; a terminal that does not send Ctrl+Shift+F8 reaches it from the palette and the Run menu (docs/keymap.md) |
+| debug.remove-all-breakpoints | - | - | vintelli-only | Removes every breakpoint of the project; no IntelliJ chord is bound here, the palette and the Run menu reach it |
 | debug.step-over | F8 | F8 | same | Step Over; answers only while a debug session is suspended, otherwise F8 keeps its action |
 | debug.step-into | F7 | F7 | same | Step Into; answers only while a debug session is suspended, except in a focused diff tab where F7 is Next Difference; otherwise F7 is New File in the project pane |
 | debug.step-out | Shift+F8 | Shift+F8 | same | Step Out; answers only while a debug session is suspended |
@@ -879,6 +881,19 @@ the table above.
 `run.debug` (**Debug Selected Configuration**) starts a supported selected run
 configuration waiting for an external debugger; it is available in the palette
 and on `Shift+F9`.
+
+`debug.view-breakpoints` (**View Breakpoints**, `Ctrl+Shift+F8`) opens a popup
+with every breakpoint of the project, across files: its state (`verified`,
+`pending`, `rejected` or `disabled`), the file and line, the source line and
+the condition. Enter or a click opens the location, Space enables or disables
+the selected breakpoint, Delete removes it, and Escape closes the popup. A
+disabled breakpoint stays in the store and in the gutter, drawn dimmed, but it
+is never sent to the debug adapter. Every change goes through the same store
+and the same breakpoint set as the gutter, so an active session follows it.
+`debug.remove-all-breakpoints` (**Remove All Breakpoints**) removes every
+breakpoint of the project; both actions are in the palette and the Run menu.
+Disabled breakpoints are saved with a `disabled` flag per line; a store
+written before the flag existed loads with every breakpoint enabled.
 
 `debug.exception-uncaught` (**Break on Uncaught Exceptions**) and
 `debug.exception-caught` (**Break on Caught Exceptions**) toggle which

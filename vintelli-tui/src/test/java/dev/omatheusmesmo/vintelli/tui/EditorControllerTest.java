@@ -7,6 +7,7 @@ import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Severity;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability.Location;
 import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
+import dev.omatheusmesmo.vintelli.tui.editor.BreakpointsModel;
 import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
 import dev.omatheusmesmo.vintelli.tui.editor.DebugProviderFixture;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcons;
@@ -461,6 +462,55 @@ class EditorControllerTest {
         assertEquals(editedLine, document.line());
     }
 
+    @Test
+    void viewBreakpointsListsTheBreakpointsOfEveryFileAndEnterOpensTheChosenOne() {
+        controller.openFile(project.resolve("src/Main.java"), 0);
+        assertTrue(editor.toggleBreakpointAtCaret());
+        controller.openFile(project.resolve("src/Util.java"), 0);
+        assertTrue(editor.toggleBreakpointAtCaret());
+
+        controller.openBreakpoints();
+
+        List<BreakpointsModel.Row> rows = controller.breakpoints().view().rows();
+        assertEquals(List.of(Path.of("src/Main.java").toString(), Path.of("src/Util.java").toString()),
+                rows.stream().map(BreakpointsModel.Row::relativePath).toList());
+        assertEquals("class Util {}", rows.get(1).text());
+        controller.breakpointCommand(new BreakpointsModel.Command(BreakpointsModel.Action.OPEN, rows.getFirst()));
+        assertEquals("Main.java", Path.of(editor.activeDocument().orElseThrow().file()).getFileName().toString());
+    }
+
+    @Test
+    void removingFromTheBreakpointPopupDropsTheBreakpointAndKeepsThePopupOpen() {
+        controller.openFile(project.resolve("src/Main.java"), 0);
+        assertTrue(editor.toggleBreakpointAtCaret());
+        controller.openFile(project.resolve("src/Util.java"), 0);
+        assertTrue(editor.toggleBreakpointAtCaret());
+        controller.openBreakpoints();
+        BreakpointsModel.Row main = controller.breakpoints().view().rows().getFirst();
+
+        controller.breakpointCommand(new BreakpointsModel.Command(BreakpointsModel.Action.REMOVE, main));
+
+        assertTrue(controller.breakpoints().isOpen());
+        assertEquals(List.of(Path.of("src/Util.java").toString()),
+                controller.breakpoints().view().rows().stream().map(BreakpointsModel.Row::relativePath).toList());
+        controller.openFile(project.resolve("src/Main.java"), 0);
+        assertTrue(editor.breakpointAtCaret().isEmpty());
+    }
+
+    @Test
+    void spaceDisablesTheSelectedBreakpointInThePopupAndShowsItAsDisabled() {
+        controller.openFile(project.resolve("src/Main.java"), 0);
+        assertTrue(editor.toggleBreakpointAtCaret());
+        controller.openBreakpoints();
+        BreakpointsModel.Row row = controller.breakpoints().view().rows().getFirst();
+
+        controller.breakpointCommand(new BreakpointsModel.Command(BreakpointsModel.Action.TOGGLE, row));
+
+        BreakpointsModel.Row shown = controller.breakpoints().view().rows().getFirst();
+        assertFalse(shown.breakpoint().enabled());
+        assertEquals("disabled", shown.stateLabel());
+    }
+
     private EditorController.Host host() {
         return new EditorController.Host() {
             @Override
@@ -517,6 +567,11 @@ class EditorControllerTest {
 
             @Override
             public void openRecentLocations(Runnable opener) {
+                opener.run();
+            }
+
+            @Override
+            public void openBreakpoints(Runnable opener) {
                 opener.run();
             }
 

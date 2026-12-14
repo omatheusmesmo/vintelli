@@ -379,7 +379,9 @@ public final class Keymap {
                 builder.bind(KeyTrigger.key(KeyCode.LEFT, false, true, false), KeyActions.PREVIOUS_TAB);
                 builder.bind(KeyTrigger.ctrl('b'), KeyActions.DEFINITION);
                 builder.bind(KeyTrigger.key(KeyCode.BACKSPACE, false, true, false), KeyActions.LAST_EDIT_LOCATION);
-                builder.bind(KeyTrigger.key(KeyCode.F8, true, false, false), KeyActions.TOGGLE_BREAKPOINT);
+                builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.F8, true, false, false)),
+                        KeyActions.TOGGLE_BREAKPOINT);
+                builder.bind(KeyTrigger.key(KeyCode.F8, true, false, true), bindingName(KeyActions.DEBUG_VIEW_BREAKPOINTS));
                 builder.bind(KeyTrigger.key(KeyCode.F8, false, true, false), KeyActions.EDIT_BREAKPOINT_CONDITION);
                 builder.bind(KeyTrigger.key(KeyCode.F7, false, true, false), KeyActions.USAGES);
                 builder.bind(KeyTrigger.ctrl('d'), KeyActions.DUPLICATE_LINE);
@@ -391,7 +393,8 @@ public final class Keymap {
                 builder.bind(new CtrlAltKeyTrigger('c'), KeyActions.EXTRACT_CONSTANT);
                 builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.F8)), bindingName(KeyActions.DEBUG_STEP_OVER));
                 builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.F7)), bindingName(KeyActions.DEBUG_STEP_INTO));
-                builder.bind(KeyTrigger.key(KeyCode.F8, false, false, true), bindingName(KeyActions.DEBUG_STEP_OUT));
+                builder.bind(new WithoutCtrlKeyTrigger(KeyTrigger.key(KeyCode.F8, false, false, true)),
+                        bindingName(KeyActions.DEBUG_STEP_OUT));
                 builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.F9)), bindingName(KeyActions.DEBUG_RESUME));
                 builder.bind(KeyTrigger.key(KeyCode.F9, false, false, true), bindingName(KeyActions.RUN_DEBUG));
                 builder.bind(new UnshiftedKeyTrigger(KeyTrigger.ctrl('w')), KeyActions.EXTEND_SELECTION);

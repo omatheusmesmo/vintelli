@@ -84,6 +84,9 @@ final class ShellMenuCatalog {
         addMenu(entries, "Navigate", KeyActions.NAVIGATION_FORWARD, "Forward", canEdit ? "" : editorUnavailable);
         addMenu(entries, "Navigate", KeyActions.RECENT_LOCATIONS, "Recent Locations", canEdit ? "" : editorUnavailable);
         addMenu(entries, "Navigate", KeyActions.LAST_EDIT_LOCATION, "Last Edit Location", canEdit ? "" : editorUnavailable);
+        String breakpointsUnavailable = host.editorAvailable() ? "" : "Built-in editor unavailable";
+        addMenu(entries, "Run", KeyActions.DEBUG_VIEW_BREAKPOINTS, "View Breakpoints", breakpointsUnavailable);
+        addMenu(entries, "Run", KeyActions.DEBUG_REMOVE_ALL_BREAKPOINTS, "Remove All Breakpoints", breakpointsUnavailable);
         addMenu(entries, "Code", KeyActions.NEXT_PROBLEM, "Next Problem", canEdit ? "" : editorUnavailable);
         addMenu(entries, "Code", KeyActions.PREVIOUS_PROBLEM, "Previous Problem", canEdit ? "" : editorUnavailable);
         addMenu(entries, "Code", KeyActions.QUICK_FIX, "Quick Fix", canEdit ? "" : editorUnavailable);

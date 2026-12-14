@@ -324,6 +324,21 @@ class JavaDebugCapabilityTest {
     }
 
     @Test
+    void aDisabledBreakpointIsKeptOutOfTheAdapterSet() throws Exception {
+        try (DapTwin twin = new DapTwin(DapTwin.Mode.REJECT_BREAKPOINT)) {
+            JavaDebugCapability capability = enabled(twin.port(), new FakeRun());
+            ok(capability.launch(new DebugCapability.DebugRequest(request(), "breakpoints"), ignored -> { }));
+
+            List<DebugCapability.SourceBreakpoint> applied = ok(capability.setBreakpoints("/project/Main.java",
+                    List.of(new DebugCapability.SourceBreakpoint("/project/Main.java", 9),
+                            new DebugCapability.SourceBreakpoint("/project/Main.java", 4).withEnabled(false))));
+
+            assertEquals(List.of(9), twin.breakpointLines());
+            assertEquals(List.of(9), applied.stream().map(DebugCapability.SourceBreakpoint::line).toList());
+        }
+    }
+
+    @Test
     void preservesRequestedLineAndExposesAdapterResolvedSourceLocation() throws Exception {
         try (DapTwin twin = new DapTwin(DapTwin.Mode.RESOLVE_BREAKPOINT)) {
             JavaDebugCapability capability = enabled(twin.port(), new FakeRun());

@@ -220,6 +220,10 @@ EditorTabBarElement-overflow {
   color: $editor-constant;
 }
 
+.editor-breakpoint-disabled {
+  color: $editor-comment;
+}
+
 .editor-execution-line {
   color: $editor-number;
   text-style: bold;

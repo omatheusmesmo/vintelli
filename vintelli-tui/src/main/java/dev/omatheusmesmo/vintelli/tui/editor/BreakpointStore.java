@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -28,12 +29,14 @@ import dev.omatheusmesmo.vintelli.api.capability.DebugCapability;
  */
 final class BreakpointStore {
     record Source(Path file, List<Integer> lines, Map<Integer, String> conditions, Map<Integer, String> logMessages,
-            Map<Integer, String> hitConditions) {
+            Map<Integer, String> hitConditions, Set<Integer> disabledLines) {
         Source {
             lines = lines == null ? List.of() : lines.stream().filter(line -> line >= 0).distinct().sorted().toList();
             conditions = retained(conditions, lines);
             logMessages = retained(logMessages, lines);
             hitConditions = retained(hitConditions, lines);
+            disabledLines = disabledLines == null ? Set.of()
+                    : Set.copyOf(disabledLines.stream().filter(lines::contains).toList());
         }
 
         private static Map<Integer, String> retained(Map<Integer, String> values, List<Integer> lines) {
@@ -41,6 +44,11 @@ final class BreakpointStore {
                     .filter(entry -> lines.contains(entry.getKey()) && entry.getValue() != null
                             && !entry.getValue().isBlank())
                     .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().strip())));
+        }
+
+        Source(Path file, List<Integer> lines, Map<Integer, String> conditions, Map<Integer, String> logMessages,
+                Map<Integer, String> hitConditions) {
+            this(file, lines, conditions, logMessages, hitConditions, Set.of());
         }
 
         Source(Path file, List<Integer> lines, Map<Integer, String> conditions) {
@@ -101,7 +109,8 @@ final class BreakpointStore {
                             restored(properties, prefix + ".condition.", lines, BreakpointStore::isStorableCondition),
                             restored(properties, prefix + ".logMessage.", lines, BreakpointStore::isStorableLogMessage),
                             restored(properties, prefix + ".hitCondition.", lines,
-                                    DebugCapability.SourceBreakpoint::isValidHitCondition)));
+                                    DebugCapability.SourceBreakpoint::isValidHitCondition),
+                            disabledLines(properties, prefix, lines)));
                 }
             } catch (IOException | IllegalArgumentException invalid) {
                 // A missing target behind a broken link is not a restorable in-project location.
@@ -118,7 +127,7 @@ final class BreakpointStore {
             try {
                 Path resolved = safeAbsolutePath(root, source.file());
                 return resolved == null ? null : new Source(resolved, source.lines(), source.conditions(), source.logMessages(),
-                        source.hitConditions());
+                        source.hitConditions(), source.disabledLines());
             } catch (IOException | IllegalArgumentException invalid) {
                 return null;
             }
@@ -136,6 +145,7 @@ final class BreakpointStore {
             source.conditions().forEach((line, value) -> properties.setProperty(prefix + ".condition." + line, value));
             source.logMessages().forEach((line, value) -> properties.setProperty(prefix + ".logMessage." + line, value));
             source.hitConditions().forEach((line, value) -> properties.setProperty(prefix + ".hitCondition." + line, value));
+            source.disabledLines().forEach(line -> properties.setProperty(prefix + ".disabled." + line, "true"));
         }
         writeAtomically(file, properties, "Vintelli source breakpoints");
     }
@@ -221,6 +231,12 @@ final class BreakpointStore {
             }
         }
         return values;
+    }
+
+    /** A line is disabled only when its key says so; a store written before the flag existed keeps every line enabled. */
+    private static Set<Integer> disabledLines(Properties properties, String prefix, List<Integer> lines) {
+        return lines.stream().filter(line -> "true".equals(properties.getProperty(prefix + ".disabled." + line)))
+                .collect(Collectors.toSet());
     }
 
     private static boolean isStorableCondition(String condition) {
