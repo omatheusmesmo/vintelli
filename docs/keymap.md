@@ -218,7 +218,9 @@ project tree) opens a read-only tab titled `Foo.java (HEAD ↔ Working)`. These
 chords work while that tab has the focus:
 
 - `F7` and `Shift+F7` go to the next and the previous change, as in IntelliJ.
-  `F7` stays New Project File while the project pane has the focus.
+  `F7` stays New Project File while the project pane has the focus, and it
+  stays Next Difference while a debug session is suspended, see
+  [Debugger keys](#debugger-keys).
 - `Alt+D` switches between side by side and unified, in both profiles. Below
   100 columns the tab starts unified; once switched, the chosen layout holds at
   any width. (`Alt+U` stays unbound in the `intellij` profile, which dropped it
@@ -637,6 +639,12 @@ the keyboard for text (the terminal and an open ACP chat): it keeps `F7`,
 `F8`, `F9` and their Shift variants, and so do open popups and overlays. The
 list windows (Debug, Structure, Maven) do not claim them.
 
+One more exception is the focused diff tab (see [Diff viewer](#diff-viewer)):
+while it has the focus, `F7` moves to the next difference and `Shift+F7` to the
+previous one, as IntelliJ does, and `F7` does not step into. `F8`, `F9` and
+`Shift+F8` still step there. Any other focus, including a diff tab that is
+open but not focused, sends `F7` to Step Into.
+
 ## IntelliJ comparison table
 
 The file `vintelli-tui/src/main/resources/dev/omatheusmesmo/vintelli/tui/keymap/intellij-keymap.csv`
@@ -712,7 +720,7 @@ adding it to that test on purpose.
 | KeymapHelp | F1 | - | vintelli-only | F1 is not on the IntelliJ default keymap page (it lists Ctrl+F1 for Error Description and Ctrl+Q for Quick Documentation); here it opens the keymap help |
 | shell_menu | F10 | - | vintelli-only | Opens the shell menu; no IntelliJ chord confirmed against the reference page |
 | navigation_focusBreadcrumbs | Alt+Home | - | vintelli-only | Focus the navigation bar; no IntelliJ chord confirmed against the reference page |
-| project_new_file | F7 | - | vintelli-only | New project file; no New File chord is confirmed here. While a debug session is suspended F7 is Step Into instead, see debug.step-into |
+| project_new_file | F7 | - | vintelli-only | New project file; no New File chord is confirmed here. While a debug session is suspended F7 is Step Into instead, except in a focused diff tab, see debug.step-into |
 | project_new_directory | F9 | - | vintelli-only | New project directory; no new-directory chord is confirmed here. While a debug session is suspended F9 is Resume instead, see debug.resume |
 | project_rename | Shift+F6 | Shift+F6 | same | Rename in the project pane; F2 is Next Highlighted Error in IntelliJ, so F2 moved to the editor action |
 | project_delete | Delete | - | vintelli-only | Deletes the project entry; no IntelliJ chord confirmed; shares Delete with deleteForward, the pane scope decides |
@@ -793,7 +801,7 @@ adding it to that test on purpose.
 | debug.exception-uncaught | - | - | vintelli-only | Toggles breaking on uncaught exceptions; IntelliJ manages exception breakpoints from its Breakpoints dialog, so no chord is bound here |
 | debug.exception-caught | - | - | vintelli-only | Toggles breaking on caught exceptions; IntelliJ manages exception breakpoints from its Breakpoints dialog, so no chord is bound here |
 | debug.step-over | F8 | F8 | same | Step Over; answers only while a debug session is suspended, otherwise F8 keeps its action |
-| debug.step-into | F7 | F7 | same | Step Into; answers only while a debug session is suspended, otherwise F7 is New File in the project pane |
+| debug.step-into | F7 | F7 | same | Step Into; answers only while a debug session is suspended, except in a focused diff tab where F7 is Next Difference; otherwise F7 is New File in the project pane |
 | debug.step-out | Shift+F8 | Shift+F8 | same | Step Out; answers only while a debug session is suspended |
 | terminal.execute | - | - | vintelli-only | Runs the typed command in the terminal window; IntelliJ has no chord for it |
 | problems.navigate | - | - | vintelli-only | Opens the selected problem; no IntelliJ chord confirmed on the reference page for the Problems window |
@@ -808,7 +816,7 @@ adding it to that test on purpose.
 | problems.toggle-group | - | - | vintelli-only | Toggles the selected problem group; no IntelliJ chord confirmed on the reference page for the Problems window |
 | project_show_hidden | - | - | vintelli-only | Shows hidden files from the project options menu; no IntelliJ chord confirmed on the reference page |
 | vcs_showDiff | - | Ctrl+D | different | Show Diff is Ctrl+D in the IntelliJ changes view; Ctrl+D duplicates the line here, so the palette and the project tree context menu open the diff |
-| diff_nextHunk | F7 | F7 | same | Next Difference in the diff viewer; F7 is New Project File only while the project pane has the focus |
+| diff_nextHunk | F7 | F7 | same | Next Difference in the diff viewer, which keeps F7 from Step Into while a debug session is suspended and the diff tab has the focus; F7 is New Project File only while the project pane has the focus |
 | diff_previousHunk | Shift+F7 | Shift+F7 | same | Previous Difference in the diff viewer |
 | diff_toggleUnified | Alt+D | - | vintelli-only | Switches the diff tab between side by side and unified; IntelliJ picks the viewer from a toolbar list |
 | maven.toggle-skip-tests | - | - | vintelli-only | Toggles -DskipTests for the next Maven goal in the Maven tool window; no IntelliJ chord confirmed |

@@ -32,7 +32,7 @@ SearchEverywhere,Ctrl+P,Double Shift,not-deliverable,"Double Shift needs key rel
 KeymapHelp,F1,,vintelli-only,"F1 is not on the IntelliJ default keymap page (it lists Ctrl+F1 for Error Description and Ctrl+Q for Quick Documentation); here it opens the keymap help"
 shell_menu,F10,,vintelli-only,"Opens the shell menu; no IntelliJ chord confirmed against the reference page"
 navigation_focusBreadcrumbs,Alt+Home,,vintelli-only,"Focus the navigation bar; no IntelliJ chord confirmed against the reference page"
-project_new_file,F7,,vintelli-only,"New project file; no New File chord is confirmed here. While a debug session is suspended F7 is Step Into instead, see debug.step-into"
+project_new_file,F7,,vintelli-only,"New project file; no New File chord is confirmed here. While a debug session is suspended F7 is Step Into instead, except in a focused diff tab, see debug.step-into"
 project_new_directory,F9,,vintelli-only,"New project directory; no new-directory chord is confirmed here. While a debug session is suspended F9 is Resume instead, see debug.resume"
 project_rename,Shift+F6,Shift+F6,same,"Rename in the project pane; F2 is Next Highlighted Error in IntelliJ, so F2 moved to the editor action"
 project_delete,Delete,,vintelli-only,"Deletes the project entry; no IntelliJ chord confirmed; shares Delete with deleteForward, the pane scope decides"
@@ -113,7 +113,7 @@ debug.set-value,,F2,different,"Set Value is F2 in IntelliJ; F2 sets the value on
 debug.exception-uncaught,,,vintelli-only,"Toggles breaking on uncaught exceptions; IntelliJ manages exception breakpoints from its Breakpoints dialog, so no chord is bound here"
 debug.exception-caught,,,vintelli-only,"Toggles breaking on caught exceptions; IntelliJ manages exception breakpoints from its Breakpoints dialog, so no chord is bound here"
 debug.step-over,F8,F8,same,"Step Over; answers only while a debug session is suspended, otherwise F8 keeps its action"
-debug.step-into,F7,F7,same,"Step Into; answers only while a debug session is suspended, otherwise F7 is New File in the project pane"
+debug.step-into,F7,F7,same,"Step Into; answers only while a debug session is suspended, except in a focused diff tab where F7 is Next Difference; otherwise F7 is New File in the project pane"
 debug.step-out,Shift+F8,Shift+F8,same,Step Out; answers only while a debug session is suspended
 terminal.execute,,,vintelli-only,Runs the typed command in the terminal window; IntelliJ has no chord for it
 problems.navigate,,,vintelli-only,Opens the selected problem; no IntelliJ chord confirmed on the reference page for the Problems window
@@ -128,7 +128,7 @@ problems.collapse,,,vintelli-only,Collapses the selected problem group; no Intel
 problems.toggle-group,,,vintelli-only,Toggles the selected problem group; no IntelliJ chord confirmed on the reference page for the Problems window
 project_show_hidden,,,vintelli-only,Shows hidden files from the project options menu; no IntelliJ chord confirmed on the reference page
 vcs_showDiff,,Ctrl+D,different,"Show Diff is Ctrl+D in the IntelliJ changes view; Ctrl+D duplicates the line here, so the palette and the project tree context menu open the diff"
-diff_nextHunk,F7,F7,same,"Next Difference in the diff viewer; F7 is New Project File only while the project pane has the focus"
+diff_nextHunk,F7,F7,same,"Next Difference in the diff viewer, which keeps F7 from Step Into while a debug session is suspended and the diff tab has the focus; F7 is New Project File only while the project pane has the focus"
 diff_previousHunk,Shift+F7,Shift+F7,same,"Previous Difference in the diff viewer"
 diff_toggleUnified,Alt+D,,vintelli-only,"Switches the diff tab between side by side and unified; IntelliJ picks the viewer from a toolbar list"
 maven.toggle-skip-tests,,,vintelli-only,Toggles -DskipTests for the next Maven goal in the Maven tool window; no IntelliJ chord confirmed

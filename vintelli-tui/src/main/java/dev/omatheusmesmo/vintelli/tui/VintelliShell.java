@@ -1630,6 +1630,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         }
         KeyContext context = keyContext();
         boolean debuggerKeysClaimed = debuggerKeysClaimed();
+        boolean diffKey = diffNavigationKey(parts, key);
         for (KeyAction action : KeyActions.shellActions()) {
             if (KeyActions.QUIT.equals(action.id()) || KeyActions.MENU.equals(action.id())) {
                 continue;
@@ -1641,6 +1642,9 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                 continue;
             }
             if (debuggerKeysClaimed && KeyActions.DEBUGGER_KEY_ACTIONS.contains(action.id())) {
+                continue;
+            }
+            if (diffKey && KeyActions.DEBUG_SESSION_ACTIONS.contains(action.id())) {
                 continue;
             }
             boolean matched = inputCaptured ? parts.keymap().matchesReserved(key, action.id(), context)
@@ -2546,6 +2550,22 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     private KeyContext keyContext() {
         RunToolWindow run = runWindow;
         return run != null && run.debugSessionSuspended() ? new KeyContext(true) : KeyContext.NONE;
+    }
+
+    /**
+     * Whether the focused diff tab takes the diff navigation chords from the debugger: while the diff has the focus
+     * F7 and Shift+F7 move between the differences, and every other focus keeps F7 for Step Into.
+     */
+    private boolean diffNavigationKey(KeymapParts parts, KeyEvent key) {
+        return diffViewHasFocus()
+                && (parts.keymap().matches(key, KeyActions.DIFF_NEXT_HUNK)
+                        || parts.keymap().matches(key, KeyActions.DIFF_PREVIOUS_HUNK));
+    }
+
+    private boolean diffViewHasFocus() {
+        FocusManager manager = focusManager;
+        return manager != null && editor != null && editor.diffSelected()
+                && BuiltinEditor.DIFF_ID.equals(manager.focusedId());
     }
 
     /**
