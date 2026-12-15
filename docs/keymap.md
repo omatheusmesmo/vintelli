@@ -57,7 +57,11 @@ chord and, when the IntelliJ chord differs and a terminal can send it, that chor
 too (Set Value is hidden until a variable row is selected in the Debug window);
 it filters by label or action id, and runs the picked action with `Enter`. The help overlay
 lists the active keymap (source plus shortcuts) with the IntelliJ chord in its
-own column. Both stay reachable while an input has focus. Bare
+own column. It filters the same way as you type (label or action id, ignoring
+case), lists the bound actions before the unbound ones, shows an unbound action
+as a dim `-` in the chord column, drops the IntelliJ chord when the action
+already answers to it, and its footer reads `n of m actions` for the matching and
+the total actions. Both stay reachable while an input has focus. Bare
 `q` and `Q` no longer quit in any profile (text input stays safe); `j/k`
 are reserved for the `vim` profile and the registry never assigns them as
 tool window shortcuts.
@@ -753,7 +757,7 @@ when the profile leaves it unbound), the IntelliJ Windows/Linux default chords o
 the same action, a status and a reason. The keymap reads it once. The command
 palette shows the IntelliJ chord only while it differs from the chords bound now
 and a terminal can send it, and the keymap help overlay shows it in its own
-column. The file is packaged with the native image through
+column while the action does not already answer to that chord. The file is packaged with the native image through
 `quarkus.native.resources.includes` in
 `vintelli-app/src/main/resources/application.properties`, and `KeymapTable`
 reads it with the JDK only, with no reflection. The table below states the same

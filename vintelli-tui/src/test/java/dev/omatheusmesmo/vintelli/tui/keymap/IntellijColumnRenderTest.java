@@ -79,11 +79,14 @@ class IntellijColumnRenderTest {
     @Test
     void helpRowCutsTheIntellijColumnFirstAndKeepsTheNameAndTheActiveChord() {
         Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, WINDOWS);
-        String terminal = KeyActions.activateToolWindow("terminal");
-        String row = helpRow(keymap, new Rect(0, 0, 52, 130), "Activate Terminal Tool Window");
+        assertTrue(helpRow(keymap, new Rect(0, 0, 80, 130), "Search Everywhere").contains("(IntelliJ: "),
+                "precondition: Search Everywhere shows an IntelliJ hint when there is room for it");
 
-        assertTrue(row.contains("Activate Terminal Tool Window"), "the action name is never cut: " + row);
-        assertTrue(row.contains(keymap.describeBindings(terminal)), "the active chord is never cut: " + row);
+        String row = helpRow(keymap, new Rect(0, 0, 52, 130), "Search Everywhere");
+
+        assertTrue(row.contains("Search Everywhere"), "the action name is never cut: " + row);
+        assertTrue(row.contains(keymap.describeBindings(KeyActions.SEARCH_EVERYWHERE)),
+                "the active chord is never cut: " + row);
         assertFalse(row.contains("IntelliJ"), "the IntelliJ column is the part that gives way: " + row);
     }
 
@@ -108,8 +111,45 @@ class IntellijColumnRenderTest {
         for (KeyAction action : keymap.actions()) {
             String row = rendered.lines().filter(line -> line.contains(action.label())).findFirst()
                     .orElseThrow(() -> new AssertionError("no help row for " + action.label()));
-            assertTrue(row.contains(keymap.describeBindings(action.id())), action.id() + " lost its chord: " + row);
+            if (keymap.isBound(action.id())) {
+                assertTrue(row.contains(keymap.describeBindings(action.id())), action.id() + " lost its chord: " + row);
+            } else {
+                assertTrue(row.contains("-"), action.id() + " shows no dash: " + row);
+            }
+            assertFalse(row.contains("(unbound)"), "an unbound row shows a dash, not the word: " + row);
         }
+    }
+
+    @Test
+    void helpRowOfAnActionThatAlreadyAnswersToItsIntellijChordRepeatsNothing() {
+        Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, WINDOWS);
+
+        assertFalse(helpRow(keymap, new Rect(0, 0, 80, 130), "Activate Run Tool Window").contains("IntelliJ"),
+                "Run is bound to Alt+4 already, so the help does not repeat Alt+4");
+        assertFalse(helpRow(keymap, new Rect(0, 0, 80, 130), "Activate Terminal Tool Window").contains("IntelliJ"),
+                "Terminal is bound to Alt+F12 already, so the help does not repeat Alt+F12");
+    }
+
+    @Test
+    void helpRowShowsTheIntellijChordWhileTheBoundChordDiffers(@TempDir Path directory) throws IOException {
+        Path userFile = Files.writeString(directory.resolve("keymap.properties"), "ActivateRunToolWindow = F6\n");
+        Keymap keymap = Keymap.load(KeymapProfile.DEFAULT, WINDOWS, userFile);
+
+        String row = helpRow(keymap, new Rect(0, 0, 80, 130), "Activate Run Tool Window");
+
+        assertTrue(row.contains("F6"), row);
+        assertTrue(row.contains("(IntelliJ: Alt+4)"), "the help shows the IntelliJ chord next to the bound one: " + row);
+    }
+
+    @Test
+    void helpRowOfAnUnboundActionShowsTheIntellijChordAndADash() {
+        Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, WINDOWS);
+
+        String row = helpRow(keymap, new Rect(0, 0, 80, 130), "Open Settings");
+
+        assertTrue(row.contains("(IntelliJ: Ctrl+Alt+S)"), row);
+        assertTrue(row.contains("-"), row);
+        assertFalse(row.contains("(unbound)"), row);
     }
 
     @Test
