@@ -146,7 +146,7 @@ class StatusBarTest {
 
         assertFalse(ids(healthy.right()).contains(StatusBar.PROVIDERS_ID), ids(healthy.right()).toString());
         assertEquals(StatusBar.PROVIDERS_ID, degraded.right().get(0).id());
-        assertEquals("⚠ 1 provider degraded", degraded.right().get(0).text());
+        assertEquals("⚠ 1 provider degraded: Terminal", degraded.right().get(0).text());
         assertEquals("⚠ 1 degraded", degraded.right().get(0).shortText());
     }
 
@@ -156,7 +156,22 @@ class StatusBarTest {
                 CapabilityStatus.unavailable(CapabilityType.TERMINAL, "pty is missing"),
                 CapabilityStatus.unavailable(CapabilityType.RUN, "no runner")));
 
-        assertEquals("! 2 providers degraded", bar.right().get(0).text());
+        assertEquals("! 2 providers degraded: Terminal, Run", bar.right().get(0).text());
+    }
+
+    @Test
+    void theIndicatorNamesTwoCapabilitiesAndCountsTheRestSoItFitsAnEightyColumnRow() {
+        StatusBar bar = bar(UNICODE, List.of(
+                CapabilityStatus.unavailable(CapabilityType.TERMINAL, "pty is missing"),
+                CapabilityStatus.unavailable(CapabilityType.RUN, "no runner"),
+                CapabilityStatus.unavailable(CapabilityType.DIAGNOSTICS, "no server"),
+                CapabilityStatus.unavailable(CapabilityType.HOVER, "no server"),
+                CapabilityStatus.unavailable(CapabilityType.RENAME, "no server")));
+
+        String text = bar.right().get(0).text();
+
+        assertEquals("⚠ 5 providers degraded: Terminal, Run +3", text);
+        assertTrue(text.length() < 50, text);
     }
 
     @Test

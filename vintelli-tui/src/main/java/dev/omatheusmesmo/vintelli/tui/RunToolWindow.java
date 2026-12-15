@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.vintelli.tui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.IOException;
 import java.time.Duration;
@@ -61,6 +62,12 @@ public final class RunToolWindow implements ToolWindow {
     private static final String PLAY_GLYPH = "";
     private static final int MAX_OUTPUT_LINES = 500;
     private static final String LOADING = "Loading run configurations…";
+    private static final String NO_PROJECT_MESSAGE = "Open a folder with pom.xml, build.gradle, build.gradle.kts, "
+            + "settings.gradle or settings.gradle.kts.";
+    private static final String NO_CONFIGURATION_MESSAGE = "No run configuration found for this project.";
+    private static final String NO_CONFIGURATION_TO_DEBUG = "No run configuration to debug";
+    private static final List<String> BUILD_FILES = List.of("pom.xml", "build.gradle", "build.gradle.kts",
+            "settings.gradle", "settings.gradle.kts");
     private static final Map<String, String> CONFIRMATIONS = Map.of("maven:clean",
             "Run clean deletes target/? Enter again");
 
@@ -72,8 +79,9 @@ public final class RunToolWindow implements ToolWindow {
     private final int debugPort;
     private final IconMode iconMode;
     private volatile boolean debugging;
+    private volatile boolean buildFilePresent;
     private volatile RunCapability.DebugSupport debugSupport = new RunCapability.DebugSupport(false,
-            "Select an available run configuration first");
+            NO_CONFIGURATION_TO_DEBUG);
     private String preferredConfiguration;
     private String pendingConfirmation;
     private final ArrayDeque<String> output = new ArrayDeque<>();
@@ -452,7 +460,9 @@ public final class RunToolWindow implements ToolWindow {
             lines.add(debugSnapshotLine());
         }
         if (!motion.active()) {
-            if (!debugSupport.available()) lines.add("Debug unavailable: " + debugSupport.reason());
+            if (!configurations.isEmpty() && !debugSupport.available()) {
+                lines.add("Debug unavailable: " + debugSupport.reason());
+            }
             lines.addAll(debugUnavailableActions());
             lines.addAll(capabilitySummary.skipped());
         } else {
@@ -469,12 +479,8 @@ public final class RunToolWindow implements ToolWindow {
         } else if (configurations.isEmpty()) {
             int consoleRows = consoleRows(bodyRows);
             int messageRows = bodyRows - consoleRows;
-            if (messageRows > 0) {
-                lines.add(emptyStateLine());
-            }
-            if (messageRows > 1 && !status.equals(LOADING)
-                    && !status.startsWith("Run configuration listing failed")) {
-                lines.add("Open a Maven/Gradle project or connect an IDEA provider.");
+            if (showRunHeader && messageRows > 0) {
+                lines.add(status);
             }
             appendConsole(lines, consoleRows);
         } else {
@@ -583,17 +589,15 @@ public final class RunToolWindow implements ToolWindow {
         return "%02d:%02d".formatted(seconds / 60, seconds % 60);
     }
 
-    private String emptyStateLine() {
-        if (status.equals(LOADING)) {
-            return LOADING;
-        }
-        if (status.startsWith("Run configuration listing failed")) {
-            return "Configuration listing failed.";
-        }
-        if (provider == null) {
+    private String emptyStateMessage() {
+        if (provider == null || status.startsWith("Run configuration listing failed")) {
             return status;
         }
-        return "No run configurations available.";
+        return buildFilePresent ? NO_CONFIGURATION_MESSAGE : NO_PROJECT_MESSAGE;
+    }
+
+    private boolean hasBuildFile() {
+        return BUILD_FILES.stream().anyMatch(name -> Files.isRegularFile(workingDirectory.resolve(name)));
     }
 
     private static int consoleRows(int availableRows) {
@@ -607,9 +611,11 @@ public final class RunToolWindow implements ToolWindow {
         String play = iconMode == IconMode.ASCII ? ">" : "▶";
         String refresh = iconMode == IconMode.ASCII ? "R" : "↻";
         String stop = iconMode == IconMode.ASCII ? "#" : "■";
-        return play + " Run [Enter]     " + refresh + " Refresh [r]     "
-                + (handle == null || !handle.supportsCancellation() ? "Stop unavailable" : stop + " Stop")
-                + (debugSession == null ? "" : "     " + debugControlsLine());
+        String controls = play + " Run [Enter]     " + refresh + " Refresh [r]";
+        if (handle != null) {
+            controls += "     " + (handle.supportsCancellation() ? stop + " Stop" : "Stop unavailable");
+        }
+        return controls + (debugSession == null ? "" : "     " + debugControlsLine());
     }
 
     private static String debugControlsLine() {
@@ -731,7 +737,7 @@ public final class RunToolWindow implements ToolWindow {
     private void refreshDebugSupport() {
         RunCapability current = provider;
         debugSupport = current == null || configurations.isEmpty() || selectedIndex >= configurations.size()
-                ? new RunCapability.DebugSupport(false, "Select an available run configuration first")
+                ? new RunCapability.DebugSupport(false, NO_CONFIGURATION_TO_DEBUG)
                 : current.debugSupport(configurations.get(selectedIndex).identifier());
     }
 
@@ -806,7 +812,8 @@ public final class RunToolWindow implements ToolWindow {
                     selectedIndex = defaultSelectionIndex();
                     pendingConfirmation = null;
                     refreshDebugSupport();
-                    status = configurations.isEmpty() ? "No configurations found" : "Ready";
+                    buildFilePresent = hasBuildFile();
+                    status = configurations.isEmpty() ? emptyStateMessage() : "Ready";
                 }
             });
         });
@@ -844,7 +851,11 @@ public final class RunToolWindow implements ToolWindow {
         if (motion.active()) {
             return;
         }
-        if (configurations.isEmpty() || selectedIndex >= configurations.size()) {
+        if (configurations.isEmpty()) {
+            status = emptyStateMessage();
+            return;
+        }
+        if (selectedIndex >= configurations.size()) {
             status = "Select an available run configuration first";
             return;
         }

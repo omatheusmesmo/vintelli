@@ -161,6 +161,11 @@ available it reads `Run unavailable: <reason>` (see "Capability states" below).
 Use Up/Down or `j`/`k` to select a configuration, Enter or the Run toolbar
 action to start it, and Stop or the `Stop Current Run` palette action to request cancellation. Maven and
 Gradle goals/tasks remain available without IDEA; an IDEA provider is optional.
+When the list is empty the Run window shows one line that names the next step:
+`Open a folder with pom.xml, build.gradle, build.gradle.kts, settings.gradle or
+settings.gradle.kts.` when the folder has no build file,
+or `No run configuration found for this project.` otherwise. Stop is shown only
+while a configuration runs.
 
 Decisions of the local provider:
 
@@ -256,8 +261,9 @@ and method appear once the provider answers. Each segment is clickable, and
 `Alt+Home` focuses the breadcrumb: arrows move between segments, Enter selects
 one, and Escape returns focus to the editor. On the right, from left to right:
 the shell message (a running task such as loading or connecting shows here), a
-`⚠ N providers degraded` indicator only while a capability has no healthy
-provider, the caret as `line:column`, the line separator, the encoding, the
+`⚠ N providers degraded: <capabilities>` indicator only while a capability has no
+healthy provider, naming each degraded capability (for example `⚠ 2 providers
+degraded: Terminal, Run`), the caret as `line:column`, the line separator, the encoding, the
 indent detected from the file (`4 spaces` or `Tab`, hidden for a file with no
 indented line), and a read only marker, a lock glyph in the Nerd Font face and
 `Read-only` otherwise, shown only for a read only file. Two blank columns separate the

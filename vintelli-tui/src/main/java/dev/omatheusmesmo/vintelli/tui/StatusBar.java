@@ -7,6 +7,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityRegistry;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityStatus;
@@ -79,6 +80,7 @@ final class StatusBar {
             "\\b(?:unavailable|offline|disconnected|connected|stopped|running|failed|error|degraded"
                     + "|incomplete|checking|missing|cancelled|closed)\\b",
             Pattern.CASE_INSENSITIVE);
+    private static final int MAX_DEGRADED_NAMES = 2;
     private static final int PRIORITY_CARET = 100;
     private static final int PRIORITY_FILE = 90;
     private static final int PRIORITY_PROVIDERS = 85;
@@ -307,8 +309,17 @@ final class StatusBar {
         int count = degradedCount();
         String plural = count == 1 ? "provider" : "providers";
         return new StatusBarLayout.Segment(PROVIDERS_ID, PRIORITY_PROVIDERS,
-                glyphs.warning() + " " + count + " " + plural + " degraded",
+                glyphs.warning() + " " + count + " " + plural + " degraded: " + degradedNames(),
                 glyphs.warning() + " " + count + " degraded");
+    }
+
+    private String degradedNames() {
+        List<String> names = registry.statusBarSnapshot().stream()
+                .filter(widgets -> !widgets.status().isAvailable())
+                .map(widgets -> CapabilityStateLine.label(widgets.status().capability()))
+                .toList();
+        String shown = names.stream().limit(MAX_DEGRADED_NAMES).collect(Collectors.joining(", "));
+        return names.size() > MAX_DEGRADED_NAMES ? shown + " +" + (names.size() - MAX_DEGRADED_NAMES) : shown;
     }
 
     private static boolean isTypeOrCallable(int kind) {

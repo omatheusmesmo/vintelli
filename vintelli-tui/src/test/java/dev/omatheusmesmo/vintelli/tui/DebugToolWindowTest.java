@@ -46,7 +46,7 @@ class DebugToolWindowTest {
         Buffer small = Buffer.empty(Rect.of(40, 4));
         debug.render(Frame.forTesting(small), Rect.of(40, 4));
         String shortFrame = text(small);
-        assertTrue(shortFrame.contains("Unavailable"), shortFrame);
+        assertTrue(shortFrame.contains("No debug session"), shortFrame);
         assertFalse(shortFrame.contains("Loading"), shortFrame);
 
         for (int index = 0; index < 50; index++) {

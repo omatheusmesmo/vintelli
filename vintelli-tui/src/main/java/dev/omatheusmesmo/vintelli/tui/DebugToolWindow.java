@@ -699,7 +699,7 @@ public final class DebugToolWindow implements ToolWindow {
 
     private RenderModel renderModel(Rect area) {
         DebugSession session = run.activeDebugSession();
-        String headline = "Unavailable - start or attach a debug session";
+        String headline = "No debug session: start one with Debug in the Run window";
         DebugSessionSnapshot snapshot = session == null ? null : session.snapshot();
         long inspectionGeneration = session == null ? -1 : session.inspectionGeneration();
         if (session != null) {

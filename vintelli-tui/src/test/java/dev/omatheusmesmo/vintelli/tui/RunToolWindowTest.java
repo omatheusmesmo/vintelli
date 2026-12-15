@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.AccessDeniedException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -523,7 +524,47 @@ class RunToolWindowTest {
         assertTrue(failureWindow.consoleLines().getFirst().contains("Run configuration listing failed"));
         awaitUi(uiWork, () -> failureWindow.providerLabel().equals("Run: idea (IDEA MCP)"));
         assertEquals("Run: idea (IDEA MCP)", failureWindow.providerLabel());
-        assertTrue(renderedText(failureWindow, uiWork).contains("Configuration listing failed."));
+        assertTrue(renderedText(failureWindow, uiWork).contains("Run configuration listing failed"));
+    }
+
+    @Test
+    void emptyConfigurationListNamesTheNextStepOnceAndNeverAsksToSelect() throws Exception {
+        String noProject = "Open a folder with pom.xml, build.gradle, build.gradle.kts, "
+                + "settings.gradle or settings.gradle.kts.";
+        String noConfiguration = "No run configuration found for this project.";
+        ShellThemes themes = themes();
+        UiWorkQueue uiWork = new UiWorkQueue();
+
+        FakeRunProvider emptyDirectory = new FakeRunProvider();
+        emptyDirectory.listResult = CapabilityResult.ok(List.of());
+        RunToolWindow withoutProject = new RunToolWindow(() -> themes, new FakeRegistry(emptyDirectory), uiWork,
+                directory.toString());
+        withoutProject.refreshConfigurations();
+        assertTrue(emptyDirectory.listed.await(5, TimeUnit.SECONDS));
+        awaitUi(uiWork, () -> withoutProject.statusMessage().equals(noProject));
+        String screen = renderedText(withoutProject, uiWork);
+        assertEquals(1, screen.lines().filter(line -> line.contains(noProject)).count(), screen);
+        assertFalse(screen.contains("Select"), screen);
+        assertFalse(screen.contains("Stop"), screen);
+        assertFalse(screen.contains("Debug unavailable"), screen);
+        assertFalse(screen.contains("No run configurations available"), screen);
+
+        assertTrue(withoutProject.performAction(KeyActions.RUN_DEBUG));
+        assertEquals(noProject, withoutProject.statusMessage());
+        assertFalse(withoutProject.debugging());
+
+        Files.writeString(directory.resolve("pom.xml"), "<project/>");
+        FakeRunProvider mavenDirectory = new FakeRunProvider();
+        mavenDirectory.listResult = CapabilityResult.ok(List.of());
+        RunToolWindow withProject = new RunToolWindow(() -> themes, new FakeRegistry(mavenDirectory), uiWork,
+                directory.toString());
+        withProject.refreshConfigurations();
+        assertTrue(mavenDirectory.listed.await(5, TimeUnit.SECONDS));
+        awaitUi(uiWork, () -> withProject.statusMessage().equals(noConfiguration));
+        String projectScreen = renderedText(withProject, uiWork);
+        assertEquals(1, projectScreen.lines().filter(line -> line.contains(noConfiguration)).count(), projectScreen);
+        assertFalse(projectScreen.contains("Open a folder"), projectScreen);
+        assertFalse(projectScreen.contains("Select"), projectScreen);
     }
 
     @Test
