@@ -125,8 +125,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private String status = "Open a file from Project or Go to File";
     private boolean sessionLoaded;
     private boolean menuNavigationActive;
-    private boolean overlayInputActive;
-    private BooleanSupplier searchOverlayOpen = () -> false;
+    private BooleanSupplier typedInputOverlayOpen = () -> false;
     private String focusRequest;
     private Map<String, VersionControlCapability.State> vcsStates = Map.of();
     private final VcsChanges changes = new VcsChanges(Runnable::run);
@@ -320,11 +319,10 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     }
     public synchronized void menuNavigationActive(boolean active) { menuNavigationActive = active; }
     synchronized boolean menuNavigationActive() { return menuNavigationActive; }
-    /** True while a shell overlay that takes typed text is open, so the text area yields every key to the shell. */
-    public synchronized void overlayInputActive(boolean active) { overlayInputActive = active; }
-    synchronized boolean overlayInputActive() { return overlayInputActive || searchOverlayOpen.getAsBoolean(); }
-    /** Sets a supplier that reports whether the project search overlay is open. The supplier is read on every key press, so closing the overlay needs no explicit reset. */
-    public synchronized void searchOverlayState(BooleanSupplier open) { searchOverlayOpen = open; }
+    /** True while a shell overlay or prompt that takes typed text is open, so the text area yields every key to the shell. */
+    synchronized boolean overlayInputActive() { return typedInputOverlayOpen.getAsBoolean(); }
+    /** Sets the supplier that reports whether a typed-input overlay is open. It is read on every key press, so closing an overlay needs no explicit reset. */
+    public synchronized void typedInputOverlayState(BooleanSupplier open) { typedInputOverlayOpen = open; }
     public synchronized Path project() { return project; }
     public synchronized String status() { return status; }
     synchronized ShellEditorPalette palette() { return palette.get(); }

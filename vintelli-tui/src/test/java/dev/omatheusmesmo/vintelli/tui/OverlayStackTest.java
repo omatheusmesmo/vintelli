@@ -163,6 +163,28 @@ class OverlayStackTest {
     }
 
     @Test
+    void aTypedInputOverlayOrPromptOpenMeansTheEditorMustYieldEveryKey() {
+        registered();
+        assertFalse(stack.typedInputOpen());
+
+        stack.open(Kind.COMMAND_PALETTE, palette::show);
+        assertTrue(stack.typedInputOpen());
+
+        palette.close();
+        vcsPrompt.show();
+        assertTrue(stack.typedInputOpen(), "a prompt that takes typed text also counts");
+    }
+
+    @Test
+    void thePassiveQuickDocumentationPopupDoesNotTakeTheEditorsKeys() {
+        stack.registerOverlay(Kind.QUICK_DOCUMENTATION, () -> palette.open, palette::close);
+        stack.open(Kind.QUICK_DOCUMENTATION, palette::show);
+
+        assertTrue(stack.overlayOpen());
+        assertFalse(stack.typedInputOpen());
+    }
+
+    @Test
     void aPromptCannotBeRegisteredAsAnOverlayAndAnOverlayCannotBeRegisteredAsAPrompt() {
         assertThrows(IllegalArgumentException.class,
                 () -> stack.registerOverlay(Kind.PROJECT_DELETE, () -> false, () -> { }));

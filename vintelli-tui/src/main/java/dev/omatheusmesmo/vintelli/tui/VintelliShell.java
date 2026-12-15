@@ -346,7 +346,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         this.editorController = new EditorController(this.projectRoot, editor, projects, editorHost(), fileIcons);
         this.editorPanel = new EditorPanel(editorController, editor, themes, () -> overlays().keymap(), this.projectRoot);
         if (editor != null) {
-            editor.searchOverlayState(() -> overlays().stack().isOpen(Kind.PROJECT_SEARCH));
+            editor.typedInputOverlayState(() -> overlays().stack().typedInputOpen());
         }
         this.navigationTargetsOverlay = new NavigationTargetsOverlay(editorController.navigationTargets(), fileIcons);
         this.findWindow = this.toolWindows.stream().filter(FindToolWindow.class::isInstance)
@@ -1139,12 +1139,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             @Override
             public void openNavigationTargets(Runnable opener) {
                 inputCaptured = false;
-                overlays().stack().open(Kind.NAVIGATION_TARGETS, () -> {
-                    if (editor != null) {
-                        editor.overlayInputActive(true);
-                    }
-                    opener.run();
-                });
+                overlays().stack().open(Kind.NAVIGATION_TARGETS, opener);
             }
 
             @Override
@@ -1624,13 +1619,13 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         if (statusBarElement.escape(key)) {
             return EventResult.HANDLED;
         }
-        if (editorPanel.handleNavigationKey(key)) {
+        KeymapParts parts = overlays();
+        if (!parts.stack().typedInputOpen() && editorPanel.handleNavigationKey(key)) {
             return EventResult.HANDLED;
         }
         if (projects.inputActive() && projectPanel.handleKey(key)) {
             return EventResult.HANDLED;
         }
-        KeymapParts parts = overlays();
         Kind prompt = parts.stack().topPrompt().orElse(null);
         if (prompt == Kind.PROJECT_DELETE) {
             if (key.isCharIgnoreCase('y')) {
@@ -2071,16 +2066,10 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
 
     private void openGoToLineInput(GoToLineOverlay overlay) {
         overlay.open();
-        if (editor != null) {
-            editor.overlayInputActive(true);
-        }
     }
 
     private void closeGoToLine(GoToLineOverlay overlay) {
         overlay.close();
-        if (editor != null) {
-            editor.overlayInputActive(false);
-        }
     }
 
     private void openBreakpointEditor(KeymapParts parts) {
@@ -2100,16 +2089,10 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
 
     private void openBreakpointEditorInput(BreakpointEditorOverlay overlay, DebugCapability.SourceBreakpoint current) {
         overlay.open(current);
-        if (editor != null) {
-            editor.overlayInputActive(true);
-        }
     }
 
     private void closeBreakpointEditor(BreakpointEditorOverlay overlay) {
         overlay.close();
-        if (editor != null) {
-            editor.overlayInputActive(false);
-        }
     }
 
     private void handleBreakpointEditorKey(KeymapParts parts, KeyEvent key) {
@@ -2119,7 +2102,6 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             status = overlay.status();
             return;
         }
-        editor.overlayInputActive(false);
         editor.requestFocus();
         inputCaptured = false;
         edit.ifPresentOrElse(value -> {
@@ -2136,7 +2118,6 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             return;
         }
         target.ifPresent(position -> editor.goToLine(position.line(), position.column()));
-        editor.overlayInputActive(false);
         editor.requestFocus();
         inputCaptured = false;
         status = target.isPresent() ? editor.status() : "Go to Line closed";
@@ -2150,10 +2131,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             return;
         }
         inputCaptured = false;
-        parts.stack().open(Kind.QUICK_FIX, () -> {
-            editor.overlayInputActive(true);
-            quickFix.open(request.get());
-        });
+        parts.stack().open(Kind.QUICK_FIX, () -> quickFix.open(request.get()));
         status = "Looking for quick fixes...";
     }
 
@@ -2165,10 +2143,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             return;
         }
         inputCaptured = false;
-        parts.stack().open(Kind.GENERATE, () -> {
-            editor.overlayInputActive(true);
-            generate.open(request.get());
-        });
+        parts.stack().open(Kind.GENERATE, () -> generate.open(request.get()));
         status = generate.popup().loadingText();
     }
 
@@ -2181,7 +2156,6 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         inputCaptured = false;
         parts.stack().open(Kind.RENAME, () -> {
             renameOverlay.open(site.get().word());
-            editor.overlayInputActive(true);
             renameController.begin(site.get());
         });
         status = renameOverlay.status();
@@ -2194,7 +2168,6 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             status = overlay.status();
             return;
         }
-        editor.overlayInputActive(false);
         editor.requestFocus();
         inputCaptured = false;
         if (name.isEmpty()) {
@@ -2208,9 +2181,6 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     private void releaseRename() {
         renameController.cancel();
         renameOverlay.close();
-        if (editor != null) {
-            editor.overlayInputActive(false);
-        }
     }
 
     /**
@@ -2303,9 +2273,6 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
 
     private void releaseQuickFix() {
         quickFix.close();
-        if (editor != null) {
-            editor.overlayInputActive(false);
-        }
     }
 
     private void afterGenerateInput(String message) {
@@ -2336,9 +2303,6 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
 
     private void releaseNavigationTargets() {
         editorController.navigationTargets().close();
-        if (editor != null) {
-            editor.overlayInputActive(false);
-        }
     }
 
     /**
@@ -2418,9 +2382,6 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
 
     private void releaseGenerate() {
         generate.close();
-        if (editor != null) {
-            editor.overlayInputActive(false);
-        }
     }
 
     private void focusProjectPanel() {
@@ -2613,13 +2574,11 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
 
     private void openQuitConfirmation() {
         quitConfirmation = true;
-        editor.overlayInputActive(true);
         status = quitConfirmationText();
     }
 
     private void closeQuitConfirmation() {
         quitConfirmation = false;
-        editor.overlayInputActive(false);
     }
 
     private String quitConfirmationText() {
