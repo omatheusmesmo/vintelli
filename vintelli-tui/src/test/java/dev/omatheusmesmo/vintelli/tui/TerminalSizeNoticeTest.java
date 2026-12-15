@@ -9,10 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TerminalSizeNoticeTest {
 
     @Test
-    void theNoticeReplacesTheLayoutOnlyBelowFortyColumnsOrTenRows() {
-        assertTrue(TerminalSizeNotice.tooSmall(new Rect(0, 0, 39, 10)));
-        assertTrue(TerminalSizeNotice.tooSmall(new Rect(0, 0, 40, 9)));
-        assertFalse(TerminalSizeNotice.tooSmall(new Rect(0, 0, 40, 10)));
+    void theNoticeReplacesTheLayoutOnlyBelowSixtyColumnsOrTwentyRows() {
+        assertTrue(TerminalSizeNotice.tooSmall(new Rect(0, 0, 59, 20)));
+        assertTrue(TerminalSizeNotice.tooSmall(new Rect(0, 0, 60, 19)));
+        assertFalse(TerminalSizeNotice.tooSmall(new Rect(0, 0, 60, 20)));
         assertFalse(TerminalSizeNotice.tooSmall(new Rect(0, 0, 80, 24)));
     }
 }

@@ -130,7 +130,7 @@ class CallHierarchyToolWindowInteractionContractTest {
             ToolWindowPilotFixture fixture = session.fixture();
             fixture.press('h', CTRL_ALT);
             assertTrue(fixture.await(() -> fixture.renderedText().contains(HEADER), WAIT), fixture.renderedText());
-            fixture.resize(80, 16);
+            fixture.resize(80, 20);
             assertTrue(fixture.await(() -> fixture.renderedText().contains(HEADER), WAIT), fixture.renderedText());
             Rect area = fixture.pilot().findElement("tool-call-hierarchy");
             int mainRow = rowContaining(fixture.renderedText(), "main  Caller");

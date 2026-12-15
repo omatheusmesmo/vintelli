@@ -27,6 +27,7 @@ final class PaneLayoutController {
     static final int TOOL_STRIP_WIDTH = ToolStripElement.WIDTH;
     static final int PANE_SEPARATOR_WIDTH = 1;
     static final int DEFAULT_EDITOR_WIDTH = 40;
+    static final int COMPACT_EDITOR_WIDTH = 46;
 
     /** A rectangle of terminal cells, free of any TamboUI type. */
     record Area(int x, int y, int width, int height) {
@@ -81,14 +82,16 @@ final class PaneLayoutController {
     private final ShellLayout layout;
     private final ShellLayoutStore store;
     private final Host host;
+    private final int compactWidth;
     private SplitterDrag splitter;
     private boolean dragChanged;
     private boolean projectRevealed;
 
-    PaneLayoutController(ShellLayout layout, ShellLayoutStore store, Host host) {
+    PaneLayoutController(ShellLayout layout, ShellLayoutStore store, Host host, int compactWidth) {
         this.layout = layout;
         this.store = store;
         this.host = host;
+        this.compactWidth = compactWidth;
     }
 
     /**
@@ -99,12 +102,16 @@ final class PaneLayoutController {
      * viewport keeps the fixed width.
      */
     static int defaultProjectWidth(int viewportWidth, int rightStripeWidth) {
+        return defaultProjectWidth(viewportWidth, rightStripeWidth, DEFAULT_EDITOR_WIDTH);
+    }
+
+    static int defaultProjectWidth(int viewportWidth, int rightStripeWidth, int editorWidth) {
         if (viewportWidth <= 0) {
             return PROJECT_PANEL_WIDTH;
         }
         int projectAndEditor = projectAndEditorColumns(viewportWidth, rightStripeWidth);
         return Math.max(ShellLayout.MIN_PROJECT_WIDTH,
-                Math.min(PROJECT_PANEL_WIDTH, projectAndEditor - DEFAULT_EDITOR_WIDTH));
+                Math.min(PROJECT_PANEL_WIDTH, projectAndEditor - editorWidth));
     }
 
     /**
@@ -113,11 +120,15 @@ final class PaneLayoutController {
      * that does not fit is not shown by default, and the left tool strip stays.
      */
     static boolean defaultProjectFits(int viewportWidth, int rightStripeWidth) {
+        return defaultProjectFits(viewportWidth, rightStripeWidth, ShellLayout.MIN_EDITOR_WIDTH);
+    }
+
+    static boolean defaultProjectFits(int viewportWidth, int rightStripeWidth, int minimumEditorWidth) {
         if (viewportWidth <= 0) {
             return true;
         }
         int editorAtMinimum = projectAndEditorColumns(viewportWidth, rightStripeWidth) - ShellLayout.MIN_PROJECT_WIDTH;
-        return editorAtMinimum >= ShellLayout.MIN_EDITOR_WIDTH;
+        return editorAtMinimum >= minimumEditorWidth;
     }
 
     private static int projectAndEditorColumns(int viewportWidth, int rightStripeWidth) {
@@ -137,7 +148,31 @@ final class PaneLayoutController {
         if (!layout.isProjectVisible() || layout.isEditorFocused()) {
             return false;
         }
-        return layout.isSizeCustomized() || projectRevealed || defaultProjectFits(viewportWidth(), rightStripeWidth());
+        return layout.isSizeCustomized() || projectRevealed
+                || defaultProjectFits(viewportWidth(), rightStripeWidth(), fitEditorMinimum());
+    }
+
+    /**
+     * Whether the viewport is narrower than the compact width. Decided at render
+     * time from the viewport, never stored, so the wider layout returns on resize.
+     */
+    boolean compact() {
+        int width = viewportWidth();
+        return width > 0 && width < compactWidth;
+    }
+
+    /**
+     * A right window drawn beside the editor in a compact viewport takes its
+     * narrow width and leaves the editor {@link #COMPACT_EDITOR_WIDTH} columns
+     * (its {@link #DEFAULT_EDITOR_WIDTH} text columns plus the line gutter), so
+     * the project pane gives way before the editor does.
+     */
+    private boolean compactBesideOpenRight() {
+        return compact() && host.rightVisible();
+    }
+
+    private int fitEditorMinimum() {
+        return compactBesideOpenRight() ? COMPACT_EDITOR_WIDTH : ShellLayout.MIN_EDITOR_WIDTH;
     }
 
     /**
@@ -166,6 +201,9 @@ final class PaneLayoutController {
         if (layout.isSizeCustomized()) {
             return sizedProjectWidth();
         }
+        if (compactBesideOpenRight()) {
+            return defaultProjectWidth(viewportWidth(), rightStripeWidth(), COMPACT_EDITOR_WIDTH);
+        }
         return defaultProjectWidth(viewportWidth(), reservedRightStripeWidth());
     }
 
@@ -185,7 +223,8 @@ final class PaneLayoutController {
         }
         int panelWidth = 0;
         if (host.rightVisible()) {
-            panelWidth = host.activeRightIsAgents() ? ACP_SIDE_PANEL_WIDTH : SIDE_PANEL_WIDTH;
+            boolean wideAgents = !compact() && host.activeRightIsAgents();
+            panelWidth = wideAgents ? ACP_SIDE_PANEL_WIDTH : SIDE_PANEL_WIDTH;
         }
         return panelWidth + TOOL_STRIP_WIDTH;
     }

@@ -138,6 +138,9 @@ class FocusEditorShellTest {
     private void assertFocusEditorRoundTrip(Size size) throws Exception {
         VintelliShell shell = shellWithIslands(null, true);
         try (ShellRunner test = new ShellRunner(shell, size)) {
+            if (test.area(PROJECT) == null) {
+                test.click(1, test.rowOf(1, "P"));
+            }
             widenProjectAndBottom(test);
             Rect projectBefore = test.area(PROJECT);
             Rect bottomBefore = test.area(BOTTOM);

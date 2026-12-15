@@ -28,7 +28,9 @@ final class TerminalSizeNotice {
 
     static Element element(Rect area) {
         RichTextElement content = Toolkit.richText(Text.from(
-                Line.from("Terminal too small: " + area.width() + "x" + area.height()),
+                Line.from("Terminal too small"),
+                Line.from("need " + ShellLayout.RECOMMENDED_TERMINAL_WIDTH + "x" + ShellLayout.RECOMMENDED_TERMINAL_HEIGHT
+                        + " (now " + area.width() + "x" + area.height() + ")"),
                 Line.from("(minimum " + ShellLayout.MIN_TERMINAL_WIDTH + "x" + ShellLayout.MIN_TERMINAL_HEIGHT + ")")))
                 .centered();
         content.id(ID);

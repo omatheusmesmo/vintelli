@@ -100,7 +100,7 @@ class ToolWindowInteractionAssertionsTest {
                     ToolWindowPilotFixture fixture = session.fixture();
                     var pilot = fixture.pilot();
                     fixture.press('1');
-                    fixture.resize(44, 12);
+                    fixture.resize(80, 20);
                     Rect area = pilot.findElement("tool-" + TOOL_ID);
                     pilot.click(area.x() + 2, area.y() + 1);
                     pilot.click(area.x() + 20, area.y() + 2);

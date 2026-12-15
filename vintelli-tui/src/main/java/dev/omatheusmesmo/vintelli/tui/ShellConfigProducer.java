@@ -29,7 +29,8 @@ final class ShellConfigProducer {
             @All List<ProjectDependencyGraphProvider> dependencyGraphProviders,
             Instance<IdeaMcpConnection> ideaMcpConnections,
             @ConfigProperty(name = "vintelli.idea.mcp.url") Optional<String> ideaUrl,
-            @ConfigProperty(name = "vintelli.tui.marquee", defaultValue = "true") boolean marquee) {
+            @ConfigProperty(name = "vintelli.tui.marquee", defaultValue = "true") boolean marquee,
+            @ConfigProperty(name = "vintelli.tui.compact-width", defaultValue = "100") int compactWidth) {
         IdeaMcpConnection ideaMcpConnection = ideaMcpConnections.isResolvable() ? ideaMcpConnections.get() : null;
         return ShellConfig.of(registry.toolWindows(), state, themes.get())
                 .withKeymapSupplier(keymapRegistry::get)
@@ -43,6 +44,7 @@ final class ShellConfigProducer {
                 .withDependencyGraphProviders(dependencyGraphProviders)
                 .withIdeaMcpConnection(ideaMcpConnection)
                 .withIdeaStatus(IdeaStatusBadge.of(ideaUrl, ideaMcpConnection))
-                .withMarquee(marquee);
+                .withMarquee(marquee)
+                .withCompactWidth(compactWidth);
     }
 }
