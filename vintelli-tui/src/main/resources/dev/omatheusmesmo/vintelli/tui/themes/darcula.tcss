@@ -8,7 +8,7 @@
  * platform Darcula editor color scheme (the Darcula scheme inside
  * DefaultColorSchemesManager.xml of the same build). Source keys are cited on
  * every variable against verbatim excerpts of those files; the packaged
- * `theme-source-*` test resolves both. Two roles reuse a value chosen from a
+ * `theme-source-*` test resolves both. Some roles reuse a value chosen from a
  * neighbouring official element rather than one named for that exact role;
  * those lines say "chosen from". No value is hand picked.
  *
@@ -27,7 +27,7 @@ $panel            : #3C3F41;       /* ui["*"].background */
 $chrome-fg        : #BBBBBB;       /* ui["*"].foreground */
 $chrome-fg-strong : #DEDEDE;       /* chosen from: ui["*"].selectionForeground */
 $muted            : #787878;       /* ui["Component"].infoForeground */
-$soft             : #808080;       /* ui["SearchEverywhere"].Advertiser.foreground */
+$soft             : #BBBBBB;       /* chosen from: ui["*"].foreground, the darkest sourced grey that reaches 4.5:1 on the panel */
 $selection-bg     : #2F65CA;       /* ui["*"].selectionBackground (os.default) */
 $selection-fg     : #DEDEDE;       /* ui["*"].selectionForeground */
 $tab-selected-bg  : #365880;       /* chosen from: ui["Button"].default.startBackground */

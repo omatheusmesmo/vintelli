@@ -28,7 +28,7 @@ public final class KeymapHelpOverlay {
     private static final int MAX_WIDTH = 78;
     private static final Style LABEL_STYLE = Style.create();
     private static final Style SHORTCUT_STYLE = Style.create().bold();
-    private static final Style HINT_STYLE = Style.create().dim().italic();
+    private static final Style HINT_STYLE = Style.create().italic();
     private static final Style FOOTER_STYLE = Style.create().dim();
 
     private final Keymap keymap;

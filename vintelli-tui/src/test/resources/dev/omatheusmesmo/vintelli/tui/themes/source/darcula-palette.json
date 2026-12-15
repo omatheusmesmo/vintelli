@@ -5,6 +5,7 @@
     "editor": "darcula-scheme-source.xml, the built in Darcula editor scheme inside DefaultColorSchemesManager.xml",
     "chosenFrom": {
       "chrome-fg-strong": "ui['*'].selectionForeground is a selection value reused as the strong chrome text role",
+      "soft": "ui['*'].foreground is the chrome text value reused as the soft role, the darkest sourced grey that reaches 4.5:1; the sourced greys ui['SearchEverywhere'].Advertiser (#808080, 2.69:1) and infoForeground (#787878, 2.40:1) do not reach 4.5:1 on the panel",
       "tab-selected-bg": "ui['Button'].default.startBackground is a button color reused as the selected tool window tab role",
       "tab-selected-fg": "ui['*'].selectionForeground is a selection value reused as the selected tab text role"
     }
@@ -28,7 +29,7 @@
     },
     "soft": {
       "file": "darcula-theme-source.json",
-      "path": "ui.SearchEverywhere.Advertiser.foreground"
+      "path": "ui.*.foreground"
     },
     "selection-bg": {
       "file": "darcula-theme-source.json",

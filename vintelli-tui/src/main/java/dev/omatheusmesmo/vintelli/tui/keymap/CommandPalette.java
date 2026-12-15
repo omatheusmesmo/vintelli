@@ -37,7 +37,7 @@ public final class CommandPalette {
     private static final Style PROMPT_STYLE = Style.create().bold();
     private static final Style LABEL_STYLE = Style.create();
     private static final Style SHORTCUT_STYLE = Style.create().dim();
-    private static final Style HINT_STYLE = Style.create().dim().italic();
+    private static final Style HINT_STYLE = Style.create().italic();
     private static final Style SELECTION_STYLE = Style.create().reversed().bold();
 
     private final Keymap keymap;
