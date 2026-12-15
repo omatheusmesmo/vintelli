@@ -15,8 +15,9 @@ import dev.tamboui.text.CharWidth;
  * right group is the message and the editor widgets, and the two groups never
  * overlap. When the row is too narrow the lowest priority segment goes first:
  * the leftmost breadcrumb ancestors, then the least important widgets. The
- * message gives up its width before any other segment is dropped, and it
- * shortens to its short text before it is clipped.
+ * message gives up its width before any other segment is dropped. Its short
+ * text is the state word: the detail after it is cut first, and the state word
+ * is clipped only when the row is too narrow to fit even the word alone.
  */
 public final class StatusBarLayout {
 
@@ -29,7 +30,9 @@ public final class StatusBarLayout {
     /**
      * One status bar segment. A higher priority survives longer when the row is
      * narrow; {@code shortText} replaces {@code text} before the segment is
-     * dropped or clipped.
+     * dropped or clipped. For the message, {@code shortText} is the state head
+     * that survives the detail after it being cut, and is clipped only when the
+     * row cannot fit it.
      */
     public record Segment(String id, int priority, String text, String shortText) {
 
@@ -85,9 +88,12 @@ public final class StatusBarLayout {
             return new Line(List.of(), Math.max(0, width));
         }
         Set<String> dropped = new HashSet<>();
-        while (minimumWidth(left, divider, right, gap, dropped) > width) {
+        while (minimumWidth(left, divider, right, gap, dropped, true) > width) {
             Segment victim = lowestPriority(left, right, dropped);
             if (victim == null) {
+                break;
+            }
+            if (MESSAGE_ID.equals(victim.id()) && minimumWidth(left, divider, right, gap, dropped, false) <= width) {
                 break;
             }
             dropped.add(victim.id());
@@ -172,7 +178,7 @@ public final class StatusBarLayout {
     }
 
     private static int minimumWidth(List<Segment> left, String divider, List<Segment> right, String gap,
-            Set<String> dropped) {
+            Set<String> dropped, boolean keepShortText) {
         List<Segment> keptLeft = kept(left, dropped);
         List<Segment> keptRight = kept(right, dropped);
         int leftWidth = keptLeft.isEmpty() ? 0 : segmentsWidth(keptLeft, divider)
@@ -180,7 +186,7 @@ public final class StatusBarLayout {
         int rightWidth = 0;
         for (Segment segment : keptRight) {
             rightWidth += MESSAGE_ID.equals(segment.id())
-                    ? Math.min(cellWidth(segment.shortText()), MESSAGE_MIN_WIDTH)
+                    ? messageMinimum(segment, keepShortText)
                     : cellWidth(segment.text());
         }
         rightWidth += gapWidth(keptRight.size(), gap);
@@ -200,6 +206,11 @@ public final class StatusBarLayout {
         return lowest;
     }
 
+    private static int messageMinimum(Segment message, boolean keepShortText) {
+        int shortWidth = cellWidth(message.shortText());
+        return keepShortText ? shortWidth : Math.min(shortWidth, MESSAGE_MIN_WIDTH);
+    }
+
     private static String fitMessage(Segment message, int room) {
         if (room <= 0) {
             return "";
@@ -207,10 +218,16 @@ public final class StatusBarLayout {
         if (cellWidth(message.text()) <= room) {
             return message.text();
         }
-        if (cellWidth(message.shortText()) <= room) {
-            return message.shortText();
+        String head = message.shortText();
+        int headWidth = cellWidth(head);
+        if (headWidth > room) {
+            return truncate(head, room);
         }
-        return truncate(message.shortText(), room);
+        int detailRoom = room - headWidth;
+        if (message.text().startsWith(head) && detailRoom > cellWidth(ELLIPSIS)) {
+            return head + truncate(message.text().substring(head.length()), detailRoom);
+        }
+        return head;
     }
 
     private static List<Segment> kept(List<Segment> segments, Set<String> dropped) {

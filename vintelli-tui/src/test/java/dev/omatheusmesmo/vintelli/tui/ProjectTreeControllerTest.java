@@ -334,6 +334,27 @@ class ProjectTreeControllerTest {
     }
 
     @Test
+    void theExternalLibrariesFooterShowsTheStateWordAndCountsInsteadOfArtifactNames() {
+        ProjectDependencyGraph.LibraryDependency missing = new ProjectDependencyGraph.LibraryDependency("example",
+                "transitive", "2.0", "compile", ProjectDependencyGraph.Disposition.MISSING, null, List.of());
+        ProjectDependencyGraph.LibraryDependency resolved = new ProjectDependencyGraph.LibraryDependency("example",
+                "library", "1.2", "runtime", ProjectDependencyGraph.Disposition.RESOLVED, null, List.of(missing));
+        ProjectDependencyGraph.LibraryDependency plain = new ProjectDependencyGraph.LibraryDependency("example",
+                "library", "1.2", "runtime", ProjectDependencyGraph.Disposition.RESOLVED, null, List.of());
+        ProjectDependencyGraph incomplete = new ProjectDependencyGraph(
+                List.of(new ProjectDependencyGraph.Module("demo", List.of(resolved))), false,
+                "Incomplete offline graph: example:transitive:2.0");
+        ProjectDependencyGraph complete = new ProjectDependencyGraph(
+                List.of(new ProjectDependencyGraph.Module("demo", List.of(plain))), true,
+                "Offline dependency metadata");
+        ProjectDependencyGraph failed = new ProjectDependencyGraph(List.of(), false, "Maven settings are unreadable");
+
+        assertEquals("1 module, 2 libraries, 1 not cached", ProjectTreeController.footerStatus(incomplete));
+        assertEquals("Offline: 1 module, 1 library", ProjectTreeController.footerStatus(complete));
+        assertEquals("Maven settings are unreadable", ProjectTreeController.footerStatus(failed));
+    }
+
+    @Test
     void finishingTheDependencyLoadAfterTheFilesLoadKeepsTheSelection() throws IOException {
         ProjectTreeController controller = controllerBeforeStart(dependencyGraphs(resolvedGraph()),
                 "src/main/A.java", "README.md");
