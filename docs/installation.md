@@ -90,6 +90,9 @@ The JVM launcher starts Vintelli with these flags:
   after the first frame and the resident memory.
 - `-Xmx768m`, the heap cap. It was measured on the Vintelli repository; large
   Maven projects were not tested with it.
+- `--enable-native-access=ALL-UNNAMED`, which lets the terminal library use the
+  foreign function API without the JDK's restricted-method warning. Without it,
+  that warning lands in the scrollback after the TUI exits.
 - `-XX:AOTCache=<file>` when all of these hold: the cache file is not empty, the
   selected JDK is 25 or newer, and the file `<file>.key` holds the same first
   line of `java -version` that the selected JDK prints. The cache is a JDK 25
@@ -112,9 +115,10 @@ launcher runs without `-XX:AOTCache`. `--uninstall` does not delete the cache fi
 remove them by hand if you want the space back.
 
 The native binary stays the fast path (see the build toolchain above). The
-launcher flags and the cache apply only to the Unix JVM launcher written by
-`install.sh`; `install.ps1` writes its own launcher without these flags and
-without a cache.
+tuning flags and the cache apply only to the Unix JVM launcher written by
+`install.sh`; `install.ps1` writes its own launcher without them and without a
+cache. That launcher passes only `--enable-native-access=ALL-UNNAMED`, for the
+same terminal warning.
 
 ## Font check
 

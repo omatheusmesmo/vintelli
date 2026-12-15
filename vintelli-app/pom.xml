@@ -110,6 +110,10 @@
             <artifactId>quarkus-elytron-security-properties-file</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.jboss.slf4j</groupId>
+            <artifactId>slf4j-jboss-logmanager</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.mvnpm.at.xterm</groupId>
             <artifactId>xterm</artifactId>
         </dependency>

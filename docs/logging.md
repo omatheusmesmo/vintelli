@@ -13,7 +13,9 @@ Quarkus boots and sets the `quarkus.log.*` properties for it:
 | no argument (headless server) | `INFO` on stdout | off |
 
 So a TUI never has log lines drawn over it, and `vintelli inspect | jq` receives
-only the command output. A property you set yourself (a `-Dquarkus.log.*`
+only the command output. Libraries that log through SLF4J are bound to the same
+JBoss LogManager setup, so their lines follow the same table, and the SLF4J
+provider notice never prints. `vintelli --version` writes nothing to stderr. A property you set yourself (a `-Dquarkus.log.*`
 system property or a `QUARKUS_LOG_*` environment variable) always wins over the
 mode defaults.
 

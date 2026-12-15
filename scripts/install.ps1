@@ -612,6 +612,7 @@ public static class VintelliLauncherShim {
         if (!string.IsNullOrEmpty(logLevel)) {
             allArgs.Add("-Dquarkus.log.level=" + logLevel);
         }
+        allArgs.Add("--enable-native-access=ALL-UNNAMED");
         allArgs.Add("-jar");
         allArgs.Add(jarPath);
         allArgs.AddRange(args);

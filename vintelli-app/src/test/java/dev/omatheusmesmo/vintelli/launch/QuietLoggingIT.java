@@ -42,6 +42,15 @@ class QuietLoggingIT {
     }
 
     @Test
+    void versionPrintsNothingToStderr(@TempDir Path state) throws Exception {
+        Run run = launch(state, "--version");
+
+        assertEquals(0, run.exitCode(), run.describe());
+        assertTrue(run.stdout().contains("vintelli "), run.describe());
+        assertTrue(run.stderr().isEmpty(), "--version must not print SLF4J or JVM warnings\n" + run.describe());
+    }
+
+    @Test
     void debugWritesTheLogFileAndPrintsItsPathOnStderr(@TempDir Path state) throws Exception {
         Run run = launch(state, "--debug", "inspect");
 

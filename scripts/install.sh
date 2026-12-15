@@ -7,7 +7,7 @@ readonly DEFAULT_RELEASES_API="${VINTELLI_RELEASES_API:-https://api.github.com/r
 readonly DEFAULT_RELEASE_DOWNLOAD_BASE="${VINTELLI_RELEASE_DOWNLOAD_BASE:-https://github.com/omatheusmesmo/vintelli/releases/download}"
 readonly REQUIRED_JAVA_MAJOR="${VINTELLI_REQUIRED_JAVA_MAJOR:-25}"
 readonly AOT_MIN_JAVA_MAJOR=25
-readonly JVM_TUNING_FLAGS=(-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xmx768m)
+readonly JVM_TUNING_FLAGS=(-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xmx768m --enable-native-access=ALL-UNNAMED)
 
 SOURCE_DIR=""
 PREFIX_DIR=""
