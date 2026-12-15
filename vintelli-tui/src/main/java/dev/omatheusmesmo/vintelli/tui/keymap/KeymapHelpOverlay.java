@@ -17,18 +17,24 @@ import java.util.List;
  * Help overlay listing the active keymap: every named action of the catalog
  * with the shortcuts the active profile (plus user file, when layered)
  * currently binds, and the IntelliJ chord of the action from the comparison
- * table as a reference column. A row that does not fit the panel drops the
- * IntelliJ column first, then shortens the action name, and never cuts the
- * active chord. Reachable through the {@code KeymapHelp} action ({@code F1} in
- * every shipped profile); Escape or F1 closes it.
+ * table as a reference column, unless the IntelliJ chord is already bound. Bound
+ * actions sort before unbound ones, an unbound action shows a dim dash, and
+ * typing filters the rows by label or action id, as the command palette does.
+ * A row that does not fit the panel drops the IntelliJ column first, then
+ * shortens the action name, and never cuts the active chord. Reachable through
+ * the {@code KeymapHelp} action ({@code F1} in every shipped profile); Escape or
+ * F1 closes it.
  */
 public final class KeymapHelpOverlay {
 
     private static final int MIN_WIDTH = 64;
     private static final int MAX_WIDTH = 78;
+    private static final String UNBOUND_MARK = "-";
     private static final Style LABEL_STYLE = Style.create();
     private static final Style SHORTCUT_STYLE = Style.create().bold();
+    private static final Style UNBOUND_STYLE = Style.create().dim();
     private static final Style HINT_STYLE = Style.create().italic();
+    private static final Style PROMPT_STYLE = Style.create().bold();
     private static final Style FOOTER_STYLE = Style.create().dim();
 
     private final Keymap keymap;
@@ -36,7 +42,8 @@ public final class KeymapHelpOverlay {
 
     public KeymapHelpOverlay(Keymap keymap) {
         this.keymap = keymap;
-        this.controller = new KeymapHelpController(keymap.actions());
+        this.controller = new KeymapHelpController(keymap.actions(),
+                action -> keymap.isBound(action.id()));
     }
 
     /**
@@ -57,16 +64,19 @@ public final class KeymapHelpOverlay {
 
     /**
      * Consumes every event while the overlay is open: Escape and the
-     * {@code KeymapHelp} action close it, the overlay stays modal otherwise.
+     * {@code KeymapHelp} action close it, typed text filters the rows, and the
+     * overlay stays modal otherwise.
      */
     public void handleKey(KeyEvent key) {
-        controller.press(OverlayInput.key(key), keymap.matchesReserved(key, KeyActions.KEYMAP_HELP));
+        controller.press(OverlayInput.key(key), key.codePoint(),
+                keymap.matchesReserved(key, KeyActions.KEYMAP_HELP));
     }
 
     /**
-     * Renders the overlay as a centered panel: one row per action, label left
-     * and the bound shortcut right-aligned, unbound actions marked as such;
-     * actions that do not fit are counted in the footer instead of being
+     * Renders the overlay as a centered panel: a filter prompt, one row per
+     * matching action with its bound shortcut right-aligned (a dim dash when
+     * unbound), and a footer with the count of matching and total actions.
+     * Actions that do not fit are counted in the footer instead of being
      * silently cut off.
      */
     public void render(Frame frame, Rect area) {
@@ -77,22 +87,29 @@ public final class KeymapHelpOverlay {
         Rect inner = OverlayPanel.renderChrome(frame, panel, "Keymap: " + keymap.source());
 
         List<Line> lines = new ArrayList<>();
-        int visibleRows = inner.height() - 1;
-        int shown = controller.shownActions(visibleRows);
-        for (int index = 0; index < shown; index++) {
-            lines.add(row(controller.actions().get(index), inner.width()));
+        lines.add(Line.from(Span.styled("> " + controller.filter(), PROMPT_STYLE)));
+        int visibleRows = Math.max(0, inner.height() - 2);
+        if (controller.matchCount() == 0) {
+            lines.add(Line.from(Span.styled("no matching action", FOOTER_STYLE)));
+        } else {
+            List<KeyAction> visible = controller.visibleActions();
+            for (int index = 0; index < controller.shownActions(visibleRows); index++) {
+                lines.add(row(visible.get(index), inner.width()));
+            }
         }
         int hidden = controller.hiddenActions(visibleRows);
         String clipped = hidden > 0 ? " (+" + hidden + " more)" : "";
-        lines.add(Line.from(Span.styled("Escape closes the overlay" + clipped, FOOTER_STYLE)));
+        lines.add(Line.from(Span.styled("Escape closes the overlay | " + controller.matchCount() + " of "
+                + controller.totalCount() + " actions" + clipped, FOOTER_STYLE)));
         frame.renderWidget(Paragraph.builder().text(Text.from(lines)).build(), inner);
     }
 
     private Line row(KeyAction action, int width) {
-        String shortcut = keymap.describeBindings(action.id());
+        boolean bound = keymap.isBound(action.id());
+        String shortcut = bound ? keymap.describeBindings(action.id()) : UNBOUND_MARK;
         OverlayPanel.ChordRow row = OverlayPanel.ChordRow.fit(action.label(), shortcut,
-                IntellijReference.helpText(action.id()), width);
-        Style chordStyle = shortcut.isEmpty() ? HINT_STYLE : SHORTCUT_STYLE;
+                IntellijReference.helpText(keymap, action.id()), width);
+        Style chordStyle = bound ? SHORTCUT_STYLE : UNBOUND_STYLE;
         List<Span> spans = new ArrayList<>();
         spans.add(Span.styled(" " + row.label(), LABEL_STYLE));
         spans.add(Span.styled(row.filler(), chordStyle));

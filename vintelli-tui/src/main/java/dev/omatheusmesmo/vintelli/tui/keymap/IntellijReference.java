@@ -11,7 +11,8 @@ import java.util.TreeSet;
  * table {@value KeymapTable#RESOURCE}, which is the one source of the palette
  * hint and the keymap help column. The palette shows the IntelliJ chord only
  * while the chord is one a terminal can send and differs from the chords bound
- * now; the help shows it for every action that has one.
+ * now; the help shows it for every action that has one, unless the chord is
+ * already bound.
  */
 final class IntellijReference {
 
@@ -40,12 +41,16 @@ final class IntellijReference {
 
     /**
      * Text of the IntelliJ column of the keymap help, for example
-     * {@code (IntelliJ: Alt+4)} or {@code (IntelliJ: Double Shift, not sent by
-     * terminals)}; empty when the action has no IntelliJ chord.
+     * {@code (IntelliJ: Double Shift, not sent by terminals)}; empty when the
+     * action has no IntelliJ chord or when every IntelliJ chord is already bound,
+     * so a row never repeats a chord it shows as bound.
      */
-    static String helpText(String actionId) {
+    static String helpText(Keymap keymap, String actionId) {
         KeymapTable.Row row = TABLE.rowOf(actionId);
         if (row == null || row.intellijChords().isEmpty()) {
+            return "";
+        }
+        if (activeChords(keymap, actionId).containsAll(comparable(row.intellijChords()))) {
             return "";
         }
         String note = row.status() == KeymapTable.Status.NOT_DELIVERABLE ? NOT_SENT_BY_TERMINALS : "";

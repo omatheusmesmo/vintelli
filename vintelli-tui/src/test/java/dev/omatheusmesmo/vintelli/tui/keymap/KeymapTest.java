@@ -134,12 +134,18 @@ class KeymapTest {
     void theIntellijReferenceOfEachWindowComesFromTheComparisonTable() {
         Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, WINDOWS);
 
-        assertEquals("(IntelliJ: Alt+4)", IntellijReference.helpText(KeyActions.activateToolWindow("run")));
-        assertEquals("(IntelliJ: Alt+6)", IntellijReference.helpText(KeyActions.activateToolWindow("problems")));
-        assertEquals("(IntelliJ: Alt+F12)", IntellijReference.helpText(KeyActions.activateToolWindow("terminal")));
-        assertEquals("", IntellijReference.helpText(KeyActions.activateToolWindow("acp.agents")),
+        assertEquals("", IntellijReference.helpText(keymap, KeyActions.activateToolWindow("run")),
+                "Run is bound to Alt+4 already, so the help does not repeat it");
+        assertEquals("", IntellijReference.helpText(keymap, KeyActions.activateToolWindow("problems")),
+                "Problems is bound to Alt+6 already, so the help does not repeat it");
+        assertEquals("", IntellijReference.helpText(keymap, KeyActions.activateToolWindow("terminal")),
+                "Terminal is bound to Alt+F12 already, so the help does not repeat it");
+        assertEquals("", IntellijReference.helpText(keymap, KeyActions.activateToolWindow("acp.agents")),
                 "ACP Agents has no IntelliJ window, so the help shows no reference");
-        assertEquals("(IntelliJ: Alt+1)", IntellijReference.helpText(KeyActions.ACTIVATE_PROJECT));
+        assertEquals("", IntellijReference.helpText(keymap, KeyActions.ACTIVATE_PROJECT),
+                "Project is bound to Alt+1 already, so the help does not repeat it");
+        assertEquals("(IntelliJ: Ctrl+Alt+S)", IntellijReference.helpText(keymap, KeyActions.SHELL_SETTINGS),
+                "an unbound action keeps its IntelliJ reference in the help");
         assertEquals("", IntellijReference.paletteHint(keymap, KeyActions.activateToolWindow("run")),
                 "Run answers to Alt+4 already, so the palette shows nothing extra");
         assertEquals("(IntelliJ: Alt+F12)", IntellijReference.paletteHint(keymap, KeyActions.activateToolWindow("terminal")),
@@ -229,12 +235,13 @@ class KeymapTest {
                 "editor_extendSelection", "editor_shrinkSelection",
                 "editor_toggleBookmark", "editor_toggleBookmarkWithMnemonic", "navigation_showBookmarks");
         assertEquals(expected, ids);
-        assertEquals("(IntelliJ: Double Shift, not sent by terminals)", IntellijReference.helpText(SEARCH_EVERYWHERE));
+        assertEquals("(IntelliJ: Double Shift, not sent by terminals)", IntellijReference.helpText(keymap, SEARCH_EVERYWHERE));
         assertEquals("", IntellijReference.paletteHint(keymap, SEARCH_EVERYWHERE),
                 "a chord a terminal cannot send is never a palette hint");
-        assertEquals("", IntellijReference.helpText(KEYMAP_HELP),
+        assertEquals("", IntellijReference.helpText(keymap, KEYMAP_HELP),
                 "F1 has no IntelliJ chord in the comparison table, the help overlay shows none");
-        assertEquals("(IntelliJ: Alt+4)", IntellijReference.helpText("ActivateRunToolWindow"));
+        assertEquals("", IntellijReference.helpText(keymap, "ActivateRunToolWindow"),
+                "Run is bound to Alt+4 already, so the help does not repeat it");
         for (KeyAction action : keymap.actions()) {
             assertFalse(keymap.describeBindings(action.id()).isBlank(),
                     "every shipped action must bind at least one chord: " + action.id());
