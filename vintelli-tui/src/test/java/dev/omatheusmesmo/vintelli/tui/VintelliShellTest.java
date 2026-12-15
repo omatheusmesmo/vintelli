@@ -3117,6 +3117,7 @@ class VintelliShellTest {
                 .withProjectSearch(new FixedProjectSearch(files, List.of()))
                 .withMarquee(true));
         shell.useUiWorkQueue(new UiWorkQueue());
+        shell.frameDrawn();
         awaitProjectTree(shell);
         return shell;
     }
@@ -5461,6 +5462,7 @@ class VintelliShellTest {
         VintelliShell shell = new VintelliShell(ShellConfig.of(windows, new ShellState(), themes)
                 .withKeymapSupplier(() -> Keymap.defaultKeymap(windows))
                 .withProjectSearch(new IdleProjectSearch()));
+        shell.frameDrawn();
         awaitProjectDiscovery(shell);
         return shell;
     }
@@ -5468,6 +5470,13 @@ class VintelliShellTest {
     private static void awaitProjectDiscovery(VintelliShell shell) {
         awaitShellStatus(shell, "No project files found");
         assertEquals("No project files found", shell.status());
+    }
+
+    private static void awaitStatusCalls(BranchVcs vcs, int expected) {
+        long deadline = System.nanoTime() + SETTLE_TIMEOUT.toNanos();
+        while (vcs.statusCalls.get() < expected && System.nanoTime() < deadline) {
+            napMillis(10);
+        }
     }
 
     private static void napMillis(long millis) {
@@ -5498,6 +5507,7 @@ class VintelliShellTest {
         BranchVcs vcs = new BranchVcs("main", null);
         VintelliShell shell = shellWithVcs(vcs);
         awaitToolbarRow(shell, "main");
+        awaitStatusCalls(vcs, 2);
         int before = vcs.statusCalls.get();
         for (int frame = 0; frame < 20; frame++) {
             offlineFrame(shell);
@@ -6409,6 +6419,7 @@ class VintelliShellTest {
         }
         VintelliShell shell = new VintelliShell(config);
         if (projectSearch) {
+            shell.frameDrawn();
             awaitProjectDiscovery(shell);
         }
         return new EditorShell(shell, editor, clipboard);
@@ -6647,10 +6658,12 @@ class VintelliShellTest {
         }
         List<ToolWindow> registered = new ToolWindowRegistry(windows).toolWindows();
         ProjectSearch search = new FixedProjectSearch(files, directories);
-        return new VintelliShell(ShellConfig.of(registered, new ShellState(), themes)
+        VintelliShell shell = new VintelliShell(ShellConfig.of(registered, new ShellState(), themes)
                 .withKeymapSupplier(() -> Keymap.defaultKeymap(registered))
                 .withProjectSearch(search)
                 .withFileOperations(operations));
+        shell.frameDrawn();
+        return shell;
     }
 
     private void awaitProjectTree(VintelliShell shell) {
