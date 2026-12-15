@@ -190,7 +190,11 @@ Hyprland list no Ctrl+Alt+L or Ctrl+Alt+O binding.
 
 Migration: `Ctrl+C` used to quit in every window, the editor included. Now it
 copies when editor text is selected. There has been no release, so no alias is
-kept. With no selection, `Ctrl+C` quits as before.
+kept. With no selection, `Ctrl+C` quits as before, except when editor files have
+unsaved changes: the quit then asks first. `s` saves all files and quits, `Enter`
+keeps the unsaved text for recovery and quits, `d` discards it and quits, and
+`Escape` cancels. A second `Ctrl+C` in a row keeps the text for recovery and
+quits. The palette and the File menu Quit ask the same way.
 
 ### Ctrl+click
 

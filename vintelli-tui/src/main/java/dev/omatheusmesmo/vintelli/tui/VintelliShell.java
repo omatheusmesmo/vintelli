@@ -242,6 +242,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     private final FileIcons fileIcons;
     private boolean pendingProjectFocus;
     private volatile Runnable quitAction;
+    private boolean quitConfirmation;
     private volatile KeymapParts overlays;
     private final ThreadLocal<ActionSurface> actionSurface = ThreadLocal.withInitial(() -> ActionSurface.TUI);
     @Inject
@@ -511,6 +512,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             stack.registerPrompt(Kind.EDITOR_CLOSE, editor::closeConfirmationPending);
         }
         stack.registerPrompt(Kind.VCS_PROMPT, vcsActions::promptOpen);
+        stack.registerPrompt(Kind.QUIT_UNSAVED, () -> quitConfirmation);
         return built;
     }
 
@@ -1587,6 +1589,10 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             answerEditorClose(key);
             return EventResult.HANDLED;
         }
+        if (prompt == Kind.QUIT_UNSAVED) {
+            answerQuitConfirmation(parts, key);
+            return EventResult.HANDLED;
+        }
         if (inputCaptured && Keys.is(key, KeyCode.ESCAPE)
                 && (capturedWindow == null || !capturedWindow.shouldHandleKeyBeforeShell(key))) {
             releaseCapture();
@@ -1603,7 +1609,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         ToolWindow quitHolder = capturedWindow;
         boolean quitClaimed = inputCaptured && (quitHolder == null || quitHolder.claimsQuitChord());
         if (!quitClaimed && parts.keymap().matches(key, KeyActions.QUIT)) {
-            return EventResult.UNHANDLED;
+            return quitChord();
         }
         if (parts.keymap().matchesReserved(key, KeyActions.SEARCH_EVERYWHERE)) {
             toggleCommandPalette(parts);
@@ -1836,10 +1842,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         switch (actionId) {
             case KeyActions.QUIT -> {
                 parts.stack().closeOverlays();
-                Runnable quit = quitAction;
-                if (quit != null) {
-                    quit.run();
-                }
+                quitOrConfirm();
             }
             case KeyActions.SEARCH_EVERYWHERE -> {
                 parts.stack().open(Kind.COMMAND_PALETTE, parts.commandPalette()::open);
@@ -2507,6 +2510,81 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         if (editor.tabs().size() < tabs) {
             refreshProblems();
         }
+    }
+
+    private EventResult quitChord() {
+        if (editor == null || editor.unsavedFileCount() == 0 || editorCopiesChord()) {
+            return EventResult.UNHANDLED;
+        }
+        openQuitConfirmation();
+        return EventResult.HANDLED;
+    }
+
+    private boolean editorCopiesChord() {
+        return editorHasFocus() && editor.hasActiveSelection();
+    }
+
+    private void quitOrConfirm() {
+        if (editor != null && editor.unsavedFileCount() > 0) {
+            openQuitConfirmation();
+            return;
+        }
+        quit();
+    }
+
+    private void quit() {
+        Runnable quit = quitAction;
+        if (quit != null) {
+            quit.run();
+        }
+    }
+
+    private void openQuitConfirmation() {
+        quitConfirmation = true;
+        editor.overlayInputActive(true);
+        status = quitConfirmationText();
+    }
+
+    private void closeQuitConfirmation() {
+        quitConfirmation = false;
+        editor.overlayInputActive(false);
+    }
+
+    private String quitConfirmationText() {
+        int count = editor.unsavedFileCount();
+        String files = count == 1 ? "1 file has" : count + " files have";
+        return files + " unsaved changes: Save all (s), Keep for recovery (Enter), Discard (d), Escape cancels";
+    }
+
+    private void answerQuitConfirmation(KeymapParts parts, KeyEvent key) {
+        if (parts.keymap().matches(key, KeyActions.QUIT) || Keys.is(key, KeyCode.ENTER)) {
+            keepForRecoveryAndQuit();
+        } else if (key.isCharIgnoreCase('s')) {
+            saveAllAndQuit();
+        } else if (key.isCharIgnoreCase('d')) {
+            editor.discardUnsaved();
+            closeQuitConfirmation();
+            quit();
+        } else if (Keys.is(key, KeyCode.ESCAPE)) {
+            closeQuitConfirmation();
+            status = "Quit cancelled";
+        }
+    }
+
+    private void keepForRecoveryAndQuit() {
+        editor.persist();
+        closeQuitConfirmation();
+        quit();
+    }
+
+    private void saveAllAndQuit() {
+        int failures = editor.saveUnsaved();
+        if (failures == 0) {
+            closeQuitConfirmation();
+            quit();
+            return;
+        }
+        status = "Cannot save " + failures + (failures == 1 ? " file" : " files") + "; " + quitConfirmationText();
     }
 
     private static VcsActions.PromptKey promptKey(KeyEvent key) {
