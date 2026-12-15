@@ -225,7 +225,8 @@ class KeymapTest {
                 "project_collapse_all", "project_options_menu", "project_show_hidden", "project_hide",
                 "ActivateProjectToolWindow", "ActivateRunToolWindow", "ActivateTerminalToolWindow",
                 "ActivateProblemsToolWindow", "ActivateAcpAgentsToolWindow",
-                "vcs_showDiff", "diff_nextHunk", "diff_previousHunk", "diff_toggleUnified",
+                "vcs_showDiff", "vcs_refresh", "vcs_diffWorkingTree", "vcs_stage", "vcs_unstage", "vcs_commit",
+                "vcs_switchBranch", "diff_nextHunk", "diff_previousHunk", "diff_toggleUnified",
                 "editor_extendSelection", "editor_shrinkSelection",
                 "editor_toggleBookmark", "editor_toggleBookmarkWithMnemonic", "navigation_showBookmarks");
         assertEquals(expected, ids);

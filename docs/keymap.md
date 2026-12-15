@@ -55,7 +55,12 @@ Key actions in the `intellij` profile:
 The command palette lists every action that is available now, with its active
 chord and, when the IntelliJ chord differs and a terminal can send it, that chord
 too (Set Value is hidden until a variable row is selected in the Debug window);
-it filters by label or action id, and runs the picked action with `Enter`. The help overlay
+it filters by label or action id, and runs the picked action with `Enter`. A
+disabled action (a VCS action while no version control provider is healthy, for
+example) stays in the list and shows the same reason the menu shows, in place of
+the IntelliJ chord.
+The VCS menu actions are all in the palette under their menu labels, such as
+`Diff Working Tree`. The help overlay
 lists the active keymap (source plus shortcuts) with the IntelliJ chord in its
 own column. Both stay reachable while an input has focus. Bare
 `q` and `Q` no longer quit in any profile (text input stays safe); `j/k`
@@ -923,6 +928,12 @@ adding it to that test on purpose.
 | problems.toggle-group | - | - | vintelli-only | Toggles the selected problem group; no IntelliJ chord confirmed on the reference page for the Problems window |
 | project_show_hidden | - | - | vintelli-only | Shows hidden files from the project options menu; no IntelliJ chord confirmed on the reference page |
 | vcs_showDiff | - | Ctrl+D | different | Show Diff is Ctrl+D in the IntelliJ changes view; Ctrl+D duplicates the line here, so the palette and the project tree context menu open the diff |
+| vcs_refresh | - | - | vintelli-only | Refreshes the version control status and the toolbar branch; no IntelliJ chord confirmed on the reference page |
+| vcs_diffWorkingTree | - | - | vintelli-only | Opens the diff of the whole working tree in the diff viewer; no IntelliJ chord confirmed on the reference page |
+| vcs_stage | - | - | vintelli-only | Stages the active file after a confirmation; no IntelliJ chord confirmed on the reference page |
+| vcs_unstage | - | - | vintelli-only | Unstages the active file after a confirmation; no IntelliJ chord confirmed on the reference page |
+| vcs_commit | - | - | vintelli-only | Commits the staged changes after a message prompt; no IntelliJ chord confirmed on the reference page |
+| vcs_switchBranch | - | - | vintelli-only | Switches the local branch after a name prompt; no IntelliJ chord confirmed on the reference page |
 | diff_nextHunk | F7 | F7 | same | Next Difference in the diff viewer, which keeps F7 from Step Into while a debug session is suspended and the diff tab has the focus; F7 is New Project File only while the project pane has the focus |
 | diff_previousHunk | Shift+F7 | Shift+F7 | same | Previous Difference in the diff viewer |
 | diff_toggleUnified | Alt+D | - | vintelli-only | Switches the diff tab between side by side and unified; IntelliJ picks the viewer from a toolbar list |

@@ -1,10 +1,13 @@
 package dev.omatheusmesmo.vintelli.tui;
 
+import dev.omatheusmesmo.vintelli.tui.keymap.KeyAction;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyActions;
 import dev.omatheusmesmo.vintelli.tui.menu.MenuEntry;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Builds the menu popup entries from the shell state at the moment the menu
@@ -111,6 +114,20 @@ final class ShellMenuCatalog {
         addMenu(entries, "VCS", KeyActions.VCS_COMMIT, "Commit Staged Changes...", writeUnavailable);
         addMenu(entries, "VCS", KeyActions.VCS_SWITCH_BRANCH, "Switch Branch...", branchUnavailable);
         return List.copyOf(entries);
+    }
+
+    /**
+     * The actions with the menu reason of each one attached, so the command palette shows the reason the
+     * menu shows; an action no menu entry names keeps an empty reason.
+     */
+    static List<KeyAction> withMenuReasons(List<KeyAction> actions, List<MenuEntry> entries) {
+        Map<String, String> reasons = new HashMap<>();
+        for (MenuEntry entry : entries) {
+            reasons.putIfAbsent(entry.actionId(), entry.unavailableReason());
+        }
+        return actions.stream()
+                .map(action -> action.withUnavailableReason(reasons.getOrDefault(action.id(), "")))
+                .toList();
     }
 
     private static void addMenu(List<MenuEntry> entries, String menu, String action, String label, String reason) {

@@ -2499,7 +2499,7 @@ class VintelliShellTest {
             Pilot pilot = test.pilot();
             pilot.pause(STARTUP);
             press(pilot, 'p', KeyModifiers.CTRL);
-            type(pilot, "connect to intellij idea");
+            type(pilot, "reconnect intellij idea");
             pilot.press(KeyCode.ENTER);
             settle(pilot);
 
@@ -2511,7 +2511,7 @@ class VintelliShellTest {
                             + "\nframe:\n" + connectingFrame);
 
             press(pilot, 'p', KeyModifiers.CTRL);
-            type(pilot, "connect to intellij idea");
+            type(pilot, "reconnect intellij idea");
             pilot.press(KeyCode.ENTER);
             settle(pilot);
             assertEquals(1, requests.get(), "repeated activation does not start another handshake");

@@ -35,7 +35,7 @@ IDEA's MCP settings; in headless operation brave mode may allow
 unauthenticated command execution, so enable it only with that risk in mind.
 
 In the TUI, choose **Tools | Connect / Reconnect IntelliJ IDEA** or run
-**Connect to IntelliJ IDEA** from the command palette. The connection attempt
+**Connect / Reconnect IntelliJ IDEA** from the command palette. The connection attempt
 runs in the background; the shell stays responsive and reports the classified
 result in its status line and IDEA status widget. The result refreshes the Run
 and Problems views, but never starts a Run or Terminal command. If the URL is
