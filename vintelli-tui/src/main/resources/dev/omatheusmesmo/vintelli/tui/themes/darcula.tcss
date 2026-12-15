@@ -426,6 +426,11 @@ EditorTabBarElement-overflow {
   color: $chrome-fg-strong;
 }
 
+#acp-input {
+  color: $chrome-fg-strong;
+  background: $editor-bg;
+}
+
 .run-accent {
   color: $focus-border;
 }

@@ -82,6 +82,15 @@ public interface ToolWindow extends StatusBarWidgetContributor {
     String title();
 
     /**
+     * Text of the pane header row above the window. Windows that show the state
+     * of an active item, such as an agent session, extend it; the default is
+     * {@link #title()}.
+     */
+    default String headerTitle() {
+        return title();
+    }
+
+    /**
      * Character that selects this tool window directly, for example {@code '4'}.
      * The keymap binds it as {@code Alt+<char>} and as the bare character.
      * {@link #NO_SHORTCUT} gives the window no direct chord: it is opened by the

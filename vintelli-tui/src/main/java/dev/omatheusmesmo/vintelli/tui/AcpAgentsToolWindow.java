@@ -102,6 +102,11 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private static final String BEFORE_AGENT = "Before agent";
     private static final String ACP_FILE_ATTACH = "acp.chat.file-attach";
     private static final String ACP_FILE_DISMISS = "acp.chat.file-dismiss";
+    private static final String ACP_INPUT_ID = "acp-input";
+    private static final int INPUT_BOX_ROWS = 3;
+    private static final int ROWS_BELOW_PROMPT = 2;
+    private static final String INPUT_PREFIX = "> ";
+    private static final String NEWLINE_MARK = "↵";
 
     private final Provider<ShellThemes> themes;
     private final AcpChatPort chat;
@@ -211,6 +216,10 @@ public final class AcpAgentsToolWindow implements ToolWindow {
 
     @Override public String id() { return "acp.agents"; }
     @Override public String title() { return "ACP Agents"; }
+    @Override public String headerTitle() {
+        ChatSession session = activeSession();
+        return session == null ? title() : session.agentName + " " + session.number + " · " + title();
+    }
     @Override public char shortcut() { return '8'; }
     @Override public int ordinal() { return 3; }
     @Override public String icon() { return CHAT_GLYPH; }
@@ -608,7 +617,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         renderedTools.clear();
         permissionStartRow = -1;
         permissionChoiceByVisibleRow = List.of();
-        promptRow = Math.max(TRANSCRIPT_TOP, area.height() - 1 - changesRows(area));
+        promptRow = Math.max(TRANSCRIPT_TOP + 1, area.height() - 1 - ROWS_BELOW_PROMPT - changesRows(area));
         ShellThemes active = activeThemes();
         Style bodyStyle = active.resolver("tool-window").toStyle();
         frame.renderWidget(Paragraph.builder().text(Text.from(" ")).style(bodyStyle).build(), area);
@@ -627,7 +636,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             renderEmpty(frame, area, active);
             return;
         }
-        inputTop = promptRow - (session.attachments.isEmpty() ? 0 : 1);
+        inputTop = promptRow - 1 - (session.attachments.isEmpty() ? 0 : 1);
         syncFileCompletion();
         renderTranscript(frame, area, session, active);
         renderPermission(frame, area, session, active);
@@ -815,7 +824,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private int changesRows(Rect area) {
         if (!changesVisible()) return 0;
         int body = changeRows.isEmpty() ? 1 : 2 * Math.min(changeRows.size(), CHANGE_ROWS_SHOWN);
-        return Math.min(1 + body, Math.max(0, area.height() - TRANSCRIPT_TOP - 3));
+        return Math.min(1 + body, Math.max(0, area.height() - TRANSCRIPT_TOP - 4));
     }
 
     private void toggleChanges() {
@@ -1010,7 +1019,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
 
     private void renderChanges(Frame frame, Rect area, ShellThemes active, int rows) {
         if (rows <= 0) return;
-        int relativeTop = promptRow + 1;
+        int relativeTop = promptRow + 2;
         int top = area.y() + relativeTop;
         int width = area.width() - 2 * CONTENT_INSET;
         Style heading = active.resolver("tool-window-title").toStyle();
@@ -1175,12 +1184,41 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     }
 
     private void renderPrompt(Frame frame, Rect area, ChatSession session, ShellThemes active) {
-        String action = session.prompting ? " [Enter] Cancel" : " [Enter] Send";
-        int promptWidth = Math.max(1, area.width() - 16);
-        String shown = input.length() <= promptWidth ? input : "…" + input.substring(input.length() - promptWidth + 1);
-        String text = "> " + shown + action;
-        frame.renderWidget(Paragraph.builder().text(Text.from(text)).style(active.resolver("tool-window").toStyle()).build(),
-                new Rect(area.x() + CONTENT_INSET, area.y() + promptRow, area.width() - 2 * CONTENT_INSET, 1));
+        int boxTop = promptRow - 1;
+        int width = area.width() - 2 * CONTENT_INSET;
+        if (boxTop <= TAB_ROW || promptRow + 1 >= area.height() - 1 || width < 4) return;
+        int inner = width - 2;
+        boolean ascii = iconMode == IconMode.ASCII;
+        String horizontal = ascii ? "-" : "─";
+        String vertical = ascii ? "|" : "│";
+        Style base = active.idResolver(ACP_INPUT_ID).toStyle();
+        String action = session.prompting ? "[Enter] Cancel" : "[Enter] Send";
+        int textRoom = Math.max(1, inner - INPUT_PREFIX.length() - action.length() - 1);
+        String body;
+        Style bodyStyle = base;
+        if (input.isEmpty()) {
+            body = fit(placeholder(session), textRoom);
+            bodyStyle = base.dim();
+        } else {
+            String flat = input.replace("\n", ascii ? "\\n" : NEWLINE_MARK);
+            body = flat.length() <= textRoom ? flat : "…" + flat.substring(flat.length() - textRoom + 1);
+        }
+        int padding = Math.max(0, inner - INPUT_PREFIX.length() - body.length() - 1 - action.length());
+        String topLeft = ascii ? "+" : "┌";
+        String topRight = ascii ? "+" : "┐";
+        String bottomLeft = ascii ? "+" : "└";
+        String bottomRight = ascii ? "+" : "┘";
+        List<Line> lines = List.of(
+                Line.styled(topLeft + horizontal.repeat(inner) + topRight, base),
+                Line.from(Span.styled(vertical, base), Span.styled(INPUT_PREFIX, base), Span.styled(body, bodyStyle),
+                        Span.styled(" " + action + " ".repeat(padding), base), Span.styled(vertical, base)),
+                Line.styled(bottomLeft + horizontal.repeat(inner) + bottomRight, base));
+        frame.renderWidget(Paragraph.builder().text(Text.from(lines)).style(base).build(),
+                new Rect(area.x() + CONTENT_INSET, area.y() + boxTop, width, INPUT_BOX_ROWS));
+    }
+
+    private String placeholder(ChatSession session) {
+        return "Message " + session.agentName + " (Enter sends, Shift+Enter adds a line)";
     }
 
     private void renderCommandPopup(Frame frame, Rect area, ChatSession session, ShellThemes active) {
@@ -1372,9 +1410,10 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             return;
         }
         agentPickerOpen = false;
-        String title = agent.id().equals("configured") ? "Chat " + (++sessionSequence)
-                : plainText(agent.name()) + " " + (++sessionSequence);
-        ChatSession session = new ChatSession("opening-" + UUID.randomUUID(), title);
+        int number = ++sessionSequence;
+        String agentName = plainText(agent.name());
+        String title = agent.id().equals("configured") ? "Chat " + number : agentName + " " + number;
+        ChatSession session = new ChatSession("opening-" + UUID.randomUUID(), title, agentName, number);
         session.attachments.addAll(pendingAttachments);
         pendingAttachments.clear();
         sessions.add(session);
@@ -1454,7 +1493,8 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         if (view == null || !view.canOpen()) return;
         AcpChatPort.SessionSummary stored = view.selectedSession();
         String agentId = view.agentId();
-        ChatSession session = new ChatSession("opening-" + UUID.randomUUID(), AcpSessionHistory.tabTitle(stored));
+        ChatSession session = new ChatSession("opening-" + UUID.randomUUID(), AcpSessionHistory.tabTitle(stored),
+                plainText(view.agentName()), ++sessionSequence);
         sessions.add(session);
         activeIndex = sessions.size() - 1;
         history = null;
@@ -1665,6 +1705,8 @@ public final class AcpAgentsToolWindow implements ToolWindow {
     private static final class ChatSession {
         private volatile String id;
         private final String title;
+        private final String agentName;
+        private final int number;
         private final List<ChatBlock> blocks = new ArrayList<>();
         private final List<ContextAttachment> attachments = new ArrayList<>();
         private final Map<String, ToolBlock> tools = new HashMap<>();
@@ -1679,9 +1721,11 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         private boolean prompting;
         private volatile boolean closed;
 
-        private ChatSession(String id, String title) {
+        private ChatSession(String id, String title, String agentName, int number) {
             this.id = id;
             this.title = title;
+            this.agentName = agentName;
+            this.number = number;
         }
 
         private synchronized void offerPermission(PendingPermission pending) {
