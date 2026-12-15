@@ -1126,6 +1126,59 @@ class AcpAgentsToolWindowTest {
         }
     }
 
+    @Test
+    void unavailableRowsNameOneReasonReadyRowsShowNoHintAndEnterNamesTheNextStep() throws Exception {
+        ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
+        UiWorkQueue uiWork = new UiWorkQueue();
+        HintChat chat = new HintChat(List.of(
+                new AcpChatPort.Agent("pi", "pi", true, ""),
+                new AcpChatPort.Agent("claude", "Claude Code", false, "Executable not found: claude-agent-acp",
+                        AcpChatPort.Unavailability.NOT_ON_PATH),
+                new AcpChatPort.Agent("opencode", "OpenCode", false, "Authentication required",
+                        AcpChatPort.Unavailability.LOGIN_NEEDED),
+                new AcpChatPort.Agent("old", "Old", false, "Unsupported protocol version\nthe agent refuses this client",
+                        AcpChatPort.Unavailability.HANDSHAKE_FAILED)));
+        AcpAgentsToolWindow window = new AcpAgentsToolWindow(() -> themes, chat, uiWork);
+        AtomicReference<Buffer> rendered = new AtomicReference<>();
+        window.observeRenderedBuffer(buffer -> rendered.set(buffer.copy()));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(window), new ShellState(), themes));
+        shell.useUiWorkQueue(uiWork);
+        Size size = new Size(120, 42);
+        try (ToolkitTestRunner test = runShell(shell, size)) {
+            Pilot pilot = test.pilot();
+            pilot.press('8', KeyModifiers.ALT);
+            pilot.press(KeyCode.ENTER);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("handshake failed"));
+            String picker = screen(rendered);
+            assertTrue(lineAfter(picker, "Claude Code (unavailable)").contains("not on PATH"), picker);
+            assertTrue(lineAfter(picker, "OpenCode (unavailable)").contains("login needed"), picker);
+            assertTrue(lineAfter(picker, "Old (unavailable)").contains("handshake failed"), picker);
+            assertFalse(picker.contains("the agent refuses this client"), picker);
+            String ready = lineContaining(picker, "pi (ready)");
+            assertTrue(ready.contains("pi (ready)"), picker);
+            assertFalse(ready.contains("PATH") || ready.contains("login") || ready.contains("handshake"), ready);
+            assertTrue(lineAfter(picker, "pi (ready)").contains("Claude Code (unavailable)"), picker);
+
+            pilot.press(KeyCode.DOWN);
+            pilot.press(KeyCode.ENTER);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("Install the agent"));
+            assertTrue(screen(rendered).contains("docs/acp-agents.md"), screen(rendered));
+            assertTrue(chat.opened.isEmpty(), "an unavailable agent must not start");
+        }
+    }
+
+    private static String lineAfter(String screen, String text) {
+        List<String> all = screen.lines().toList();
+        for (int index = 0; index < all.size() - 1; index++) {
+            if (all.get(index).contains(text)) return all.get(index + 1);
+        }
+        return "";
+    }
+
+    private static String lineContaining(String screen, String text) {
+        return screen.lines().filter(line -> line.contains(text)).findFirst().orElse("");
+    }
+
     private static String paneText(Buffer buffer, Rect area) {
         StringBuilder text = new StringBuilder();
         for (int row = area.y(); row < area.y() + area.height(); row++) {
@@ -1368,6 +1421,31 @@ class AcpAgentsToolWindowTest {
             updates.accept(new AcpChatPort.CurrentMode(modeId));
         }
 
+        @Override public void close(String sessionId) { }
+    }
+
+    private static final class HintChat implements AcpChatPort {
+        private final List<Agent> agents;
+        private final List<String> opened = Collections.synchronizedList(new ArrayList<>());
+
+        private HintChat(List<Agent> agents) { this.agents = agents; }
+
+        @Override public boolean isConfigured() { return true; }
+        @Override public List<Agent> agents() { return agents; }
+
+        @Override
+        public String openSession(Consumer<Update> updates, Function<PermissionRequest, PermissionChoice> permissionHandler) {
+            throw new IllegalStateException("the picker must pass the selected agent id");
+        }
+
+        @Override
+        public String openSession(String agentId, Consumer<Update> updates, Function<PermissionRequest, PermissionChoice> permissionHandler) {
+            opened.add(agentId);
+            return agentId;
+        }
+
+        @Override public String prompt(String sessionId, String text) { throw new IllegalStateException("no session"); }
+        @Override public void cancel(String sessionId) { }
         @Override public void close(String sessionId) { }
     }
 

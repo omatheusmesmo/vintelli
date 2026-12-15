@@ -18,6 +18,19 @@ the executable was found; authentication, credentials and provider connectivity
 are checked by the agent when it starts. Restart Vintelli after installing an
 executable or changing `PATH`.
 
+An unavailable agent shows one hint after its name in the picker:
+
+- `not on PATH`: the executable was not found on the `PATH` inherited by Vintelli.
+- `disabled`: `vintelli.acp.enabled` is `false`, so no agent starts.
+- `login needed`: the agent answered that authentication is required when a
+  conversation tried to start.
+- `handshake failed: <first line>`: the agent refused the protocol handshake or
+  the session start, and the hint shows the first line of its error.
+
+The last two come from a start that already failed in this run, so they stay
+until Vintelli restarts. Log in or fix the agent, then restart Vintelli. Ready
+agents show no hint.
+
 ## Configure
 
 Both properties have defaults, so the presets work without configuration. Set
@@ -62,7 +75,9 @@ production agents does not enable the HTTP probe endpoints.
 
 Open **ACP Agents** with `Alt+8`. Press Enter or `Ctrl+N` to choose an agent.
 Use Up/Down and Enter, or click a row. The picker shows unavailable agents
-and the selected agent's reason. Escape returns to the current conversation.
+with their hint, and the selected agent's reason. Enter on an unavailable agent
+starts nothing: it shows the next step, which names this page, below the
+picker. Escape returns to the current conversation.
 `Ctrl+O` on the picker lists the selected agent's earlier sessions (see
 [Earlier sessions](#earlier-sessions)).
 Each new conversation uses its own agent process and its tab shows the agent

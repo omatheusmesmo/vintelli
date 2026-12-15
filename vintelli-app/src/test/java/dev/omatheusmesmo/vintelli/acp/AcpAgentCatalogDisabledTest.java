@@ -24,6 +24,7 @@ class AcpAgentCatalogDisabledTest {
         assertFalse(catalog.agents().isEmpty());
         assertTrue(catalog.agents().stream().noneMatch(AcpChatPort.Agent::available));
         assertTrue(catalog.agents().stream().allMatch(agent -> agent.reason().contains("vintelli.acp.enabled")));
+        assertTrue(catalog.agents().stream().allMatch(agent -> agent.unavailability() == AcpChatPort.Unavailability.DISABLED));
     }
 
     public static class DisabledProfile implements QuarkusTestProfile {

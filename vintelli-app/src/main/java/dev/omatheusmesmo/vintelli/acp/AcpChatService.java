@@ -24,6 +24,9 @@ import java.util.stream.Collectors;
 
 import com.agentclientprotocol.sdk.capabilities.NegotiatedCapabilities;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
+import com.agentclientprotocol.sdk.error.AcpErrorCodes;
+import com.agentclientprotocol.sdk.error.AcpProtocolException;
+import com.agentclientprotocol.sdk.spec.AcpError;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort;
 import dev.omatheusmesmo.vintelli.api.acp.AcpSessionIdsView;
@@ -49,6 +52,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
     private final Path projectRoot;
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
     private final Map<AcpSyncClient, ClientResources> clients = new ConcurrentHashMap<>();
+    private final Map<String, Agent> startFailures = new ConcurrentHashMap<>();
     private final Object lifecycleLock = new Object();
     private boolean shuttingDown;
 
@@ -67,7 +71,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
 
     @Override
     public List<Agent> agents() {
-        return catalog.agents();
+        return catalog.agents().stream().map(agent -> startFailures.getOrDefault(agent.id(), agent)).toList();
     }
 
     @Override
@@ -89,7 +93,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
             AcpSchema.NewSessionResponse response = client.newSession(new AcpSchema.NewSessionRequest(projectRoot.toString()));
             announceModes(response.modes(), updates);
             return response.sessionId();
-        });
+        }, true);
     }
 
     @Override
@@ -117,7 +121,7 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
                     client.loadSession(new AcpSchema.LoadSessionRequest(remoteSessionId, projectRoot.toString(), List.of()));
             announceModes(response.modes(), updates);
             return remoteSessionId;
-        });
+        }, false);
     }
 
     @Override
@@ -310,16 +314,35 @@ public final class AcpChatService implements AcpChatPort, AcpSessionIdsView {
     }
 
     private String openRemoteSession(String agentId, Consumer<Update> updates,
-            Function<PermissionRequest, PermissionChoice> permissionHandler, RemoteSessionStart start) {
+            Function<PermissionRequest, PermissionChoice> permissionHandler, RemoteSessionStart start,
+            boolean startsAgent) {
         StartedClient started = startClient(agentId, updates, permissionHandler);
         AcpSyncClient client = started.client();
         try {
             client.initialize();
-            return registerSession(client, started.workspace(), start.open(client), updates);
+            String sessionId = registerSession(client, started.workspace(), start.open(client), updates);
+            startFailures.remove(agentId);
+            return sessionId;
         } catch (RuntimeException failure) {
+            if (startsAgent) recordStartFailure(agentId, failure);
             closeClient(client);
             throw failure;
         }
+    }
+
+    private void recordStartFailure(String agentId, RuntimeException failure) {
+        Agent known = catalog.agents().stream().filter(agent -> agent.id().equals(agentId)).findFirst().orElseThrow();
+        String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+        Unavailability cause = isAuthenticationRequired(failure) ? Unavailability.LOGIN_NEEDED : Unavailability.HANDSHAKE_FAILED;
+        startFailures.put(agentId, new Agent(known.id(), known.name(), false, message, cause));
+    }
+
+    private static boolean isAuthenticationRequired(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof AcpProtocolException protocol && protocol.isAuthenticationRequired()) return true;
+            if (cause instanceof AcpError error && error.getCode() == AcpErrorCodes.AUTHENTICATION_REQUIRED) return true;
+        }
+        return false;
     }
 
     private StartedClient startClient(String agentId, Consumer<Update> updates,

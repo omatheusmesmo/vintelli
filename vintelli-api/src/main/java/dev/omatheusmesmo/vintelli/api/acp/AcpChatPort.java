@@ -32,7 +32,15 @@ public interface AcpChatPort {
         return openSession(updates, permissionHandler);
     }
 
-    record Agent(String id, String name, boolean available, String reason) { }
+    record Agent(String id, String name, boolean available, String reason, Unavailability unavailability) {
+
+        public Agent(String id, String name, boolean available, String reason) {
+            this(id, name, available, reason, null);
+        }
+    }
+
+    /** Why an agent cannot start. Null on an available agent or when the cause was not classified. */
+    enum Unavailability { NOT_ON_PATH, DISABLED, LOGIN_NEEDED, HANDSHAKE_FAILED }
 
     /**
      * Lists the sessions the agent stored for the project. Fails with {@link UnsupportedAcpSessionException}

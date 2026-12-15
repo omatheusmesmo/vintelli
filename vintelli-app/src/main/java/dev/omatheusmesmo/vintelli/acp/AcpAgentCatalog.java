@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.Agent;
+import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort.Unavailability;
 import dev.omatheusmesmo.vintelli.web.AcpProbeConfig;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -38,13 +39,19 @@ public final class AcpAgentCatalog {
         String configuredDefault = legacy && !config.enabled() ? "configured" : config.defaultAgent();
         choices.sort(Comparator.comparing(Launch::id));
         launches = List.copyOf(choices);
-        List<Agent> discovered = launches.stream().map(launch -> {
-            String reason = !launch.enabled() ? "Enable vintelli.acp.enabled to start agents"
-                    : executable(launch.command(), environment, windows) ? "" : "Executable not found: " + launch.command();
-            return new Agent(launch.id(), launch.name(), reason.isEmpty(), reason);
-        }).toList();
+        List<Agent> discovered = launches.stream().map(launch -> discover(launch, environment, windows)).toList();
         defaultAgent = effectiveDefault(configuredDefault, discovered);
         agents = discovered.stream().sorted(Comparator.comparing((Agent agent) -> !agent.id().equals(defaultAgent))).toList();
+    }
+
+    private static Agent discover(Launch launch, Map<String, String> environment, boolean windows) {
+        if (!launch.enabled()) {
+            return new Agent(launch.id(), launch.name(), false, "Enable vintelli.acp.enabled to start agents", Unavailability.DISABLED);
+        }
+        if (executable(launch.command(), environment, windows)) {
+            return new Agent(launch.id(), launch.name(), true, "");
+        }
+        return new Agent(launch.id(), launch.name(), false, "Executable not found: " + launch.command(), Unavailability.NOT_ON_PATH);
     }
 
     private static String effectiveDefault(String configuredDefault, List<Agent> discovered) {

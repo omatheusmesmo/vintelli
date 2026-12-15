@@ -55,6 +55,8 @@ public final class EchoAcpAgent {
     private static int protocolVersion = 1;
     private static boolean mcpHttp = true;
     private static boolean mcpSse;
+    private static boolean authRequired;
+    private static boolean handshakeFails;
     private static boolean sessionsAdvertised;
     private static boolean modesAdvertised;
     private static boolean embeddedContextAdvertised;
@@ -69,7 +71,7 @@ public final class EchoAcpAgent {
         }
         AcpSyncAgent agent = AcpAgent.sync(new StdioAcpAgentTransport())
                 .agentInfo(new AcpSchema.Implementation("vintelli-echo", "0.1.0"))
-                .initializeHandler(request -> new AcpSchema.InitializeResponse(protocolVersion, capabilities(), List.of()))
+                .initializeHandler(EchoAcpAgent::initialize)
                 .newSessionHandler(EchoAcpAgent::newSession)
                 .promptHandler(EchoAcpAgent::prompt)
                 .setSessionModeHandler(EchoAcpAgent::setSessionMode)
@@ -126,6 +128,10 @@ public final class EchoAcpAgent {
                 modesAdvertised = true;
             } else if (arg.equals("--embedded-context")) {
                 embeddedContextAdvertised = true;
+            } else if (arg.equals("--auth-required")) {
+                authRequired = true;
+            } else if (arg.equals("--handshake-fails")) {
+                handshakeFails = true;
             } else if (arg.startsWith("--lifecycle-log=")) {
                 lifecycleLog = Path.of(arg.substring("--lifecycle-log=".length()));
             }
@@ -154,7 +160,17 @@ public final class EchoAcpAgent {
         return builder.build();
     }
 
+    private static AcpSchema.InitializeResponse initialize(AcpSchema.InitializeRequest request) {
+        if (handshakeFails) {
+            throw new AcpProtocolException(AcpErrorCodes.INTERNAL_ERROR, "Unsupported protocol version\nthe echo agent refuses this client");
+        }
+        return new AcpSchema.InitializeResponse(protocolVersion, capabilities(), List.of());
+    }
+
     private static AcpSchema.NewSessionResponse newSession(AcpSchema.NewSessionRequest request) {
+        if (authRequired) {
+            throw new AcpProtocolException(AcpErrorCodes.AUTHENTICATION_REQUIRED, "Authentication required: log in to the agent");
+        }
         boolean unadvertised = request.mcpServers().stream().anyMatch(server ->
                 (server instanceof AcpSchema.McpServerHttp && !mcpHttp)
                         || (server instanceof AcpSchema.McpServerSse && !mcpSse));
