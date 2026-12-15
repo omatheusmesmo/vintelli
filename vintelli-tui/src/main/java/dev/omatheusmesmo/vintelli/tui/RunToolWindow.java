@@ -60,6 +60,8 @@ public final class RunToolWindow implements ToolWindow {
     private static final String PLAY_GLYPH = "";
     private static final int MAX_OUTPUT_LINES = 500;
     private static final String LOADING = "Loading run configurations…";
+    private static final Map<String, String> CONFIRMATIONS = Map.of("maven:clean",
+            "Run clean deletes target/? Enter again");
 
     private final Provider<ShellThemes> themes;
     private final CapabilityRegistry capabilities;
@@ -72,6 +74,7 @@ public final class RunToolWindow implements ToolWindow {
     private volatile RunCapability.DebugSupport debugSupport = new RunCapability.DebugSupport(false,
             "Select an available run configuration first");
     private String preferredConfiguration;
+    private String pendingConfirmation;
     private final ArrayDeque<String> output = new ArrayDeque<>();
     private final AtomicLong listingSequence = new AtomicLong();
     private final AtomicLong runSequence = new AtomicLong();
@@ -644,17 +647,39 @@ public final class RunToolWindow implements ToolWindow {
     }
 
     boolean selectConfiguration(String identifier) {
+        int index = indexOf(identifier);
+        if (index < 0) {
+            return false;
+        }
+        selectIndex(index);
+        return true;
+    }
+
+    private int indexOf(String identifier) {
         for (int index = 0; index < configurations.size(); index++) {
             if (configurations.get(index).identifier().equals(identifier)) {
-                selectIndex(index);
-                return true;
+                return index;
             }
         }
-        return false;
+        return -1;
+    }
+
+    private int defaultSelectionIndex() {
+        int preferred = indexOf(preferredConfiguration);
+        if (preferred >= 0) {
+            return preferred;
+        }
+        for (int index = 0; index < configurations.size(); index++) {
+            if (!CONFIRMATIONS.containsKey(configurations.get(index).identifier())) {
+                return index;
+            }
+        }
+        return 0;
     }
 
     private void selectIndex(int index) {
         if (index < 0 || index >= configurations.size()) return;
+        pendingConfirmation = null;
         selectedIndex = index;
         refreshDebugSupport();
         preferredConfiguration = configurations.get(index).identifier();
@@ -760,10 +785,8 @@ public final class RunToolWindow implements ToolWindow {
                     append(status);
                 } else {
                     configurations = ((CapabilityResult.Ok<List<RunCapability.RunConfiguration>>) result).value();
-                    selectedIndex = 0;
-                    for (int index = 0; index < configurations.size(); index++) {
-                        if (configurations.get(index).identifier().equals(preferredConfiguration)) selectedIndex = index;
-                    }
+                    selectedIndex = defaultSelectionIndex();
+                    pendingConfirmation = null;
                     refreshDebugSupport();
                     status = configurations.isEmpty() ? "No configurations found" : "Ready";
                 }
@@ -812,7 +835,15 @@ public final class RunToolWindow implements ToolWindow {
             append(status);
             return;
         }
-        startRun(configurations.get(selectedIndex).identifier(), List.of(), debug);
+        String identifier = configurations.get(selectedIndex).identifier();
+        String confirmation = CONFIRMATIONS.get(identifier);
+        if (confirmation != null && !identifier.equals(pendingConfirmation)) {
+            pendingConfirmation = identifier;
+            status = confirmation;
+            append(confirmation);
+            return;
+        }
+        startRun(identifier, List.of(), debug);
     }
 
     /**
@@ -833,6 +864,7 @@ public final class RunToolWindow implements ToolWindow {
     }
 
     private void startRun(String identifier, List<String> arguments, boolean debug) {
+        pendingConfirmation = null;
         clearExecutionMarker();
         debugEditorBridge = null;
         RunCapability selected = provider;

@@ -44,7 +44,7 @@ class ApplicationRunDetectorTest {
                 + "<artifactId>quarkus-maven-plugin</artifactId></plugin></plugins></pluginManagement></build>"),
                 pom("<packaging>pom</packaging><build><plugins><plugin><artifactId>quarkus-maven-plugin</artifactId></plugin></plugins></build>"))) {
             Files.writeString(root.resolve("pom.xml"), descriptor);
-            assertEquals("maven:clean", new BuildToolDetector(new LocalProjectRoot(root)).specifications().getFirst().identifier());
+            assertEquals("maven:compile", new BuildToolDetector(new LocalProjectRoot(root)).specifications().getFirst().identifier());
         }
     }
 
@@ -52,7 +52,7 @@ class ApplicationRunDetectorTest {
     void execJavaRequiresAConfiguredMainClass() throws IOException {
         String plugin = "<build><plugins><plugin><artifactId>exec-maven-plugin</artifactId>%s</plugin></plugins></build>";
         Files.writeString(root.resolve("pom.xml"), pom(plugin.formatted("")));
-        assertEquals("maven:clean", new BuildToolDetector(new LocalProjectRoot(root)).specifications().getFirst().identifier());
+        assertEquals("maven:compile", new BuildToolDetector(new LocalProjectRoot(root)).specifications().getFirst().identifier());
         Files.writeString(root.resolve("pom.xml"), pom(plugin.formatted("<configuration><mainClass>example.Main</mainClass></configuration>")));
         assertEquals("maven:exec:java", new BuildToolDetector(new LocalProjectRoot(root)).specifications().getFirst().identifier());
     }
@@ -80,9 +80,9 @@ class ApplicationRunDetectorTest {
     @Test
     void doctypeAndOversizedDescriptorsAreNotReadAsApplications() throws IOException {
         Files.writeString(root.resolve("pom.xml"), "<!DOCTYPE project [<!ENTITY external SYSTEM 'file:///not-read'>]>" + pom(""));
-        assertEquals("maven:clean", new BuildToolDetector(new LocalProjectRoot(root)).specifications().getFirst().identifier());
+        assertEquals("maven:compile", new BuildToolDetector(new LocalProjectRoot(root)).specifications().getFirst().identifier());
         Files.writeString(root.resolve("pom.xml"), " ".repeat(2 * 1024 * 1024 + 1));
-        assertEquals("maven:clean", new BuildToolDetector(new LocalProjectRoot(root)).specifications().getFirst().identifier());
+        assertEquals("maven:compile", new BuildToolDetector(new LocalProjectRoot(root)).specifications().getFirst().identifier());
     }
 
     private static String pom(String body) {
