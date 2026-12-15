@@ -109,7 +109,7 @@ class IntellijColumnRenderTest {
         });
 
         for (KeyAction action : keymap.actions()) {
-            String row = rendered.lines().filter(line -> line.contains(action.label())).findFirst()
+            String row = rendered.lines().filter(line -> line.contains(action.label() + "  ")).findFirst()
                     .orElseThrow(() -> new AssertionError("no help row for " + action.label()));
             if (keymap.isBound(action.id())) {
                 assertTrue(row.contains(keymap.describeBindings(action.id())), action.id() + " lost its chord: " + row);
