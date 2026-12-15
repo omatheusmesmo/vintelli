@@ -36,7 +36,8 @@ final class OverlayStack {
         BREAKPOINTS(false),
         PROJECT_DELETE(true),
         EDITOR_CLOSE(true),
-        VCS_PROMPT(true);
+        VCS_PROMPT(true),
+        QUIT_UNSAVED(true);
 
         private final boolean prompt;
 

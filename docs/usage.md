@@ -455,7 +455,7 @@ terminal size, and until then the panes keep fixed default sizes.
 `Tab`/`Shift+Tab` move focus through the focusable panels
 (`#project-panel`, `#editor-panel`), clicking a panel focuses it, escape leaves
 captured input (a tool window that claims the keyboard) and returns to shell
-navigation, and `Ctrl+C` quits. Open editor tabs and their unsaved recovery
+navigation, and `Ctrl+C` quits (after asking to save, keep for recovery or discard when editor files have unsaved changes). Open editor tabs and their unsaved recovery
 text are also restored from the user config directory. Theme switching is
 exposed through the named action `shell.theme.switch`
 (`SwitchShellThemeAction`), for the keymap work to bind a key to; the switch

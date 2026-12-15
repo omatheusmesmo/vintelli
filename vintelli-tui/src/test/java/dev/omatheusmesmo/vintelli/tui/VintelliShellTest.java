@@ -5768,6 +5768,108 @@ class VintelliShellTest {
     }
 
     @Test
+    void pilotCtrlCWithUnsavedEditsAsksBeforeQuittingAndEscapeCancels() throws Exception {
+        EditorShell fixture = openEditorShell("Unsaved.txt", "alpha beta\n", 0);
+        try (ToolkitTestRunner test = runShell(fixture.shell())) {
+            Pilot pilot = test.pilot();
+            pilot.pause(STARTUP);
+            fixture.editor().requestFocus();
+            settle(pilot);
+            fixture.editor().insert("x");
+            settle(pilot);
+
+            pressCtrl(pilot, 'c');
+            settle(pilot);
+            assertTrue(test.runner().isRunning(), "Ctrl+C with unsaved edits waits for an answer");
+            assertTrue(fixture.shell().status().startsWith("1 file has unsaved changes"), fixture.shell().status());
+            assertTrue(fixture.editor().activeDocument().orElseThrow().dirty(), "the prompt keeps the edit in the buffer");
+
+            pilot.press(KeyCode.ESCAPE);
+            settle(pilot);
+            assertTrue(test.runner().isRunning(), "Escape cancels the quit");
+            assertEquals("Quit cancelled", fixture.shell().status());
+            assertTrue(fixture.editor().activeDocument().orElseThrow().dirty(), "a cancelled quit keeps the edit");
+        }
+    }
+
+    @Test
+    void pilotQuitPromptSaveAllWritesTheFilesAndQuits() throws Exception {
+        EditorShell fixture = openEditorShell("SaveAll.txt", "alpha beta\n", 0);
+        try (ToolkitTestRunner test = runShell(fixture.shell())) {
+            Pilot pilot = test.pilot();
+            pilot.pause(STARTUP);
+            fixture.editor().requestFocus();
+            settle(pilot);
+            fixture.editor().insert("x");
+            settle(pilot);
+            pressCtrl(pilot, 'c');
+            settle(pilot);
+
+            pilot.press('s');
+            settle(pilot);
+            assertFalse(test.runner().isRunning(), "Save all quits once every file is written");
+            assertEquals(fixture.editor().activeDocument().orElseThrow().text(),
+                    Files.readString(project.resolve("SaveAll.txt")));
+        }
+    }
+
+    @Test
+    void pilotQuitPromptDiscardQuitsWithoutWritingTheFile() throws Exception {
+        EditorShell fixture = openEditorShell("Discard.txt", "alpha beta\n", 0);
+        try (ToolkitTestRunner test = runShell(fixture.shell())) {
+            Pilot pilot = test.pilot();
+            pilot.pause(STARTUP);
+            fixture.editor().requestFocus();
+            settle(pilot);
+            fixture.editor().insert("x");
+            settle(pilot);
+            pressCtrl(pilot, 'c');
+            settle(pilot);
+
+            pilot.press('d');
+            settle(pilot);
+            assertFalse(test.runner().isRunning(), "Discard quits");
+            assertEquals("alpha beta\n", Files.readString(project.resolve("Discard.txt")));
+        }
+    }
+
+    @Test
+    void pilotQuitPromptEnterAndASecondCtrlCKeepTheTextForRecovery() throws Exception {
+        EditorShell fixture = openEditorShell("Recover.txt", "alpha beta\n", 0);
+        try (ToolkitTestRunner test = runShell(fixture.shell())) {
+            Pilot pilot = test.pilot();
+            pilot.pause(STARTUP);
+            fixture.editor().requestFocus();
+            settle(pilot);
+            fixture.editor().insert("x");
+            settle(pilot);
+            pressCtrl(pilot, 'c');
+            settle(pilot);
+
+            pressCtrl(pilot, 'c');
+            settle(pilot);
+            assertFalse(test.runner().isRunning(), "a second Ctrl+C at the prompt quits");
+            assertEquals("alpha beta\n", Files.readString(project.resolve("Recover.txt")),
+                    "keeping for recovery leaves the file on disk untouched");
+        }
+        EditorShell enter = openEditorShell("Enter.txt", "alpha beta\n", 0);
+        try (ToolkitTestRunner test = runShell(enter.shell())) {
+            Pilot pilot = test.pilot();
+            pilot.pause(STARTUP);
+            enter.editor().requestFocus();
+            settle(pilot);
+            enter.editor().insert("x");
+            settle(pilot);
+            pressCtrl(pilot, 'c');
+            settle(pilot);
+
+            pilot.press(KeyCode.ENTER);
+            settle(pilot);
+            assertFalse(test.runner().isRunning(), "Enter keeps the text for recovery and quits");
+        }
+    }
+
+    @Test
     void pilotCtrlCWithASelectionCopiesAndKeepsTheShellRunning() throws Exception {
         EditorShell fixture = openEditorShell("Keep.txt", "alpha beta\n", 0);
         try (MouseShellRunner test = runMouseShell(fixture.shell(), SIZE)) {

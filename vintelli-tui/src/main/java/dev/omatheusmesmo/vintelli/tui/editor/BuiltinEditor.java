@@ -1056,18 +1056,63 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
 
     public synchronized CapabilityResult<Boolean> save() {
         if (document() == null) { return failed("No file is open", ""); }
+        CapabilityResult<Boolean> result = saveDocument(document());
+        if (!result.isFailure()) {
+            status = "Saved " + project.relativize(document().file());
+            persist();
+        }
+        return result;
+    }
+
+    private CapabilityResult<Boolean> saveDocument(EditorDocument target) {
         try {
-            Path file = document().file();
+            Path file = target.file();
             Path root = project.toRealPath();
             if (!file.normalize().startsWith(root) || !file.getParent().toRealPath().startsWith(root)
                     || (Files.exists(file) && !file.toRealPath().startsWith(root))) {
                 return failed("The file is outside the project", file.toString());
             }
-            document().save();
-            status = "Saved " + project.relativize(file);
-            persist();
+            target.save();
             return CapabilityResult.ok(true);
         } catch (IOException failure) { return failed("Cannot save file", failure.getMessage()); }
+    }
+
+    public synchronized int unsavedFileCount() {
+        ensureSession();
+        return (int) documents.stream().filter(EditorDocument::dirty).count();
+    }
+
+    public synchronized boolean hasActiveSelection() {
+        EditorDocument current = document();
+        return current != null && current.hasSelection();
+    }
+
+    public synchronized int saveUnsaved() {
+        ensureSession();
+        int failures = 0;
+        for (EditorDocument document : documents) {
+            if (document.dirty() && saveDocument(document).isFailure()) {
+                failures++;
+            }
+        }
+        persist();
+        return failures;
+    }
+
+    public synchronized void discardUnsaved() {
+        ensureSession();
+        EditorDocument current = document();
+        documents.removeIf(EditorDocument::dirty);
+        if (current != null && documents.contains(current)) {
+            active = documents.indexOf(current);
+        } else {
+            active = Math.min(active, documents.size() - 1);
+        }
+        if (documents.isEmpty() && !diffs.isEmpty()) {
+            activeDiff = diffs.size() - 1;
+        }
+        cancelPointer();
+        persist();
     }
 
     public synchronized boolean undo() { boolean changed = document() != null && document().undo(); if (changed) { changed(); } return changed; }
