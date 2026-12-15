@@ -138,9 +138,12 @@ so a tab keeps its place when the kind arrives. The kind is cached per file, so
 a change to the declaration shows after the next tree refresh, as it does in the
 tree.
 
-The search overlay draws the icon of each result before its path, in both the
+The search overlay draws the icon of each result before its name, in both the
 Go to File and the Find in Files rows: one icon cell, one separator cell, then
-the path, clipped to the cells that remain. The navigation bar draws the icon of
+the file name in bold, then the parent directory in dim text. A directory that
+does not fit is cut in its middle, so the file name stays whole; in Find in Files
+the `:line:` location and the excerpt follow. The popup is the terminal width
+minus four columns, up to 120. The navigation bar draws the icon of
 the file segment at the end of the breadcrumb, in the colour of the mapping, and
 the ancestor folders have none. Both use the file name only and read no file
 while they draw, and both follow the face the session resolved.

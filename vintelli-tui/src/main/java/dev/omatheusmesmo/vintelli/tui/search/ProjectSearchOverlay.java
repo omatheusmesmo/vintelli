@@ -29,7 +29,11 @@ import dev.tamboui.widgets.paragraph.Paragraph;
 /** Immediate-mode renderer and keyboard handler for project search. */
 public final class ProjectSearchOverlay {
     private static final Style SELECTED = Style.create().reversed().bold();
+    private static final Style NAME = Style.create().bold();
+    private static final Style DIRECTORY = Style.create().dim();
     private static final String FIELD_SEPARATOR = " ";
+    private static final String ELLIPSIS = "…";
+    private static final int EXCERPT_RESERVE = 32;
 
     private final ProjectSearchController controller;
     private final FileIcons icons;
@@ -92,7 +96,8 @@ public final class ProjectSearchOverlay {
         for (int row = 0; row < count && first + row < results.size(); row++) {
             Path file = results.get(first + row).file();
             FileIcon icon = icons.iconFor(file.toString());
-            lines.add(resultRow(icon, displayPath(file), width, (first + row) == selected));
+            lines.add(resultRow(icon, new Row(fileName(file), directoryOf(file), "", ""), width,
+                    (first + row) == selected));
         }
     }
 
@@ -101,21 +106,85 @@ public final class ProjectSearchOverlay {
         for (int row = 0; row < count && first + row < results.size(); row++) {
             TextMatch match = results.get(first + row);
             FileIcon icon = icons.iconFor(match.file().toString());
-            String location = displayPath(match.file()) + ":" + (match.line() + 1) + ":";
-            int excerptWidth = labelWidth(icon, width) - CharWidth.of(location) - CharWidth.of(FIELD_SEPARATOR);
-            String label = location + FIELD_SEPARATOR + fit(match.text().strip(), excerptWidth);
-            lines.add(resultRow(icon, label, width, (first + row) == selected));
+            Row text = new Row(fileName(match.file()), directoryOf(match.file()),
+                    ":" + (match.line() + 1) + ":", match.text().strip());
+            lines.add(resultRow(icon, text, width, (first + row) == selected));
         }
     }
 
-    private Line resultRow(FileIcon icon, String label, int width, boolean chosen) {
+    private Line resultRow(FileIcon icon, Row row, int width, boolean chosen) {
         Span marker = chosen ? Span.styled(icon.symbol(icons.mode()), SELECTED) : icon.span(icons.mode());
-        Style style = chosen ? SELECTED : Style.create();
-        return Line.from(marker, Span.styled(FIELD_SEPARATOR + fit(label, labelWidth(icon, width)), style));
+        List<Span> spans = new ArrayList<>();
+        spans.add(marker);
+        spans.addAll(labelSpans(row, labelWidth(icon, width), chosen));
+        return Line.from(spans);
+    }
+
+    /**
+     * The name whole in bold, then the directory in dim text cut in its middle, then the
+     * location and the excerpt. The directory yields the room first, keeping
+     * {@link #EXCERPT_RESERVE} cells for the excerpt, and the name is cut only when it alone
+     * is wider than the row.
+     */
+    private static List<Span> labelSpans(Row row, int width, boolean chosen) {
+        int separator = CharWidth.of(FIELD_SEPARATOR);
+        String name = fit(row.name(), width);
+        List<Span> spans = new ArrayList<>();
+        spans.add(Span.styled(FIELD_SEPARATOR + name, style(chosen, NAME)));
+        int left = width - CharWidth.of(name);
+        String directory = directoryText(row, left);
+        if (!directory.isEmpty()) {
+            spans.add(Span.styled(FIELD_SEPARATOR + directory, style(chosen, DIRECTORY)));
+            left -= separator + CharWidth.of(directory);
+        }
+        int locationWidth = separator + CharWidth.of(row.location());
+        if (!row.location().isEmpty() && left >= locationWidth) {
+            spans.add(Span.styled(FIELD_SEPARATOR + row.location(), style(chosen, Style.create())));
+            left -= locationWidth;
+        }
+        if (!row.excerpt().isEmpty() && left > separator) {
+            spans.add(Span.styled(FIELD_SEPARATOR + fit(row.excerpt(), left - separator),
+                    style(chosen, Style.create())));
+        }
+        return spans;
+    }
+
+    private static String directoryText(Row row, int room) {
+        if (row.directory().isEmpty()) {
+            return "";
+        }
+        int width = room - CharWidth.of(FIELD_SEPARATOR) - reservedTailWidth(row);
+        if (width <= 0) {
+            return "";
+        }
+        return CharWidth.truncateWithEllipsis(row.directory(), width, ELLIPSIS, CharWidth.TruncatePosition.MIDDLE);
+    }
+
+    private static int reservedTailWidth(Row row) {
+        int separator = CharWidth.of(FIELD_SEPARATOR);
+        int location = row.location().isEmpty() ? 0 : separator + CharWidth.of(row.location());
+        int excerpt = row.excerpt().isEmpty()
+                ? 0
+                : separator + Math.min(CharWidth.of(row.excerpt()), EXCERPT_RESERVE);
+        return location + excerpt;
+    }
+
+    private static Style style(boolean chosen, Style base) {
+        return chosen ? SELECTED : base;
     }
 
     private int labelWidth(FileIcon icon, int width) {
         return Math.max(0, width - icon.symbolWidth(icons.mode()) - CharWidth.of(FIELD_SEPARATOR));
+    }
+
+    private static String fileName(Path file) {
+        Path name = file.getFileName();
+        return name == null ? displayPath(file) : name.toString();
+    }
+
+    private static String directoryOf(Path file) {
+        Path parent = file.getParent();
+        return parent == null ? "" : displayPath(parent);
     }
 
     private static String displayPath(Path file) {
@@ -137,4 +206,6 @@ public final class ProjectSearchOverlay {
     }
 
     public record Target(Path file, int line) { }
+
+    private record Row(String name, String directory, String location, String excerpt) { }
 }

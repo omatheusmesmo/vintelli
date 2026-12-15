@@ -29,7 +29,7 @@ final class ProjectSearchController {
 
     private static final int MIN_WIDTH = 8;
     private static final int MIN_HEIGHT = 4;
-    private static final int MAX_WIDTH = 76;
+    private static final int MAX_WIDTH = 120;
     private static final int MIN_PANEL_HEIGHT = 5;
     private static final int MAX_PANEL_HEIGHT = 20;
     private static final int WHEEL_STEP = 3;
@@ -93,7 +93,7 @@ final class ProjectSearchController {
                 || !renderedView.query().equals(view.query())) {
             scrollOffset = 0;
         }
-        int width = Math.min(MAX_WIDTH, area.width() - 2);
+        int width = Math.min(MAX_WIDTH, area.width() - 4);
         int size = size(view);
         int rows = size + (view.error() != null && size > 0 ? 1 : 0);
         int height = Math.min(area.height() - 2,
