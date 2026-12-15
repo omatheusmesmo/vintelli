@@ -74,6 +74,53 @@ class LocalProjectSearchTest {
     }
 
     @Test
+    void defaultExcludesHideBuildOutputAndIdeMetadataFromFileListsDirectoriesAndTextSearch() throws Exception {
+        write("src/Main.java", "needle");
+        write("target/classes/A.class", "needle");
+        write("module/target/classes/B.class", "needle");
+        write("build/out.txt", "needle");
+        write("out/out.txt", "needle");
+        write(".idea/workspace.xml", "needle");
+        write(".settings/org.eclipse.jdt.core.prefs", "needle");
+        write(".gradle/cache.bin", "needle");
+        write("node_modules/pkg/index.js", "needle");
+        write(".project", "needle");
+        write(".classpath", "needle");
+        LocalProjectSearch search = search();
+        assertEquals(List.of(Path.of("src/Main.java")), search.listFiles());
+        assertEquals(List.of(Path.of("module"), Path.of("src")), search.listDirectories());
+        AtomicReference<List<FileMatch>> files = new AtomicReference<>(List.of());
+        await(search.files("A.class", files::set));
+        assertTrue(files.get().isEmpty());
+        AtomicReference<List<TextMatch>> matches = new AtomicReference<>(List.of());
+        await(search.text("needle", false, matches::set));
+        assertEquals(List.of(new TextMatch(Path.of("src/Main.java"), 0, 0, "needle")), matches.get());
+    }
+
+    @Test
+    void anEmptyExcludeValueListsTheDefaultExcludedBuildOutputAgain() throws Exception {
+        write("target/classes/A.class", "needle");
+        assertEquals(List.of(Path.of("target/classes/A.class")), searchExcluding("").listFiles());
+    }
+
+    @Test
+    void aConfiguredExcludeListReplacesTheDefaultsAndIgnoresBlankEntries() throws Exception {
+        write("generated/A.java", "");
+        write("target/classes/A.class", "");
+        write("src/Main.java", "");
+        assertEquals(List.of(Path.of("src/Main.java"), Path.of("target/classes/A.class")),
+                searchExcluding(" generated , ,").listFiles());
+    }
+
+    @Test
+    void gitignoreStillHidesFilesOutsideTheDefaultExcludes() throws Exception {
+        write(".gitignore", "logs/\n");
+        write("logs/x.log", "secret");
+        write("src/Main.java", "visible");
+        assertEquals(List.of(Path.of(".gitignore"), Path.of("src/Main.java")), search().listFiles());
+    }
+
+    @Test
     void streamsGroupedLiteralAndRegexMatchesWithZeroBasedPositions() throws Exception {
         write("a.txt", "one needle\nneedle. needle!\n");
         write("b.txt", "needle7\n");
@@ -186,7 +233,11 @@ class LocalProjectSearchTest {
     }
 
     private LocalProjectSearch search() {
-        return new LocalProjectSearch(new LocalProjectRoot(root));
+        return searchExcluding(LocalProjectSearch.DEFAULT_EXCLUDES);
+    }
+
+    private LocalProjectSearch searchExcluding(String configuredExcludes) {
+        return new LocalProjectSearch(new LocalProjectRoot(root), LocalProjectSearch.excludedNames(configuredExcludes));
     }
 
     private void write(String path, String text) throws IOException {

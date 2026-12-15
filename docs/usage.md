@@ -158,6 +158,13 @@ Decisions of the local provider:
   root, and a directory that lands outside it, through `..` or a symlink, is
   refused before a process starts. A timed out one shot command reports the
   output read so far.
+- Go to File, Find in Files and the project tree skip build output and IDE
+  metadata before `.gitignore` is consulted: `target`, `build`, `out`, `.idea`,
+  `.settings`, `.gradle` and `node_modules` at any depth, and `.project` and
+  `.classpath` in the project root. `vintelli.search.exclude` replaces that list
+  with a comma separated set of names; an empty value turns the defaults off, so
+  the files appear again. Entries are names, not paths, and `.gitignore` still
+  hides everything else.
 - The Terminal tool window starts a persistent host shell for the window. It
   keeps shell state, including the current directory, between commands. The
   initial directory is checked against the project root; after startup, the
