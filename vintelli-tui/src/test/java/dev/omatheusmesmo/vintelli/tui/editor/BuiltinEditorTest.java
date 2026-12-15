@@ -219,6 +219,46 @@ class BuiltinEditorTest {
     }
 
     @Test
+    void plainPageDownAndPageUpMoveTheCaretAndTheViewportFollowsIt() throws IOException {
+        StringBuilder text = new StringBuilder();
+        for (int line = 1; line <= 100; line++) {
+            text.append("line ").append(line).append('\n');
+        }
+        BuiltinEditor editor = editor(null);
+        editor.open(new OpenRequest(write("Pages.txt", text.toString()), 0));
+        render(editor, 40, 21);
+
+        assertTrue(editor.handleKey(KeyEvent.ofKey(KeyCode.PAGE_DOWN)), "plain PageDown is handled");
+        Buffer paged = render(editor, 40, 21);
+        assertEquals(19, editor.pointerState().orElseThrow().line(), "the caret moves 19 rows: the 20 text rows minus one");
+        assertTrue(row(paged, 19).endsWith("line 20"), "the caret row is the last visible row: " + row(paged, 19));
+        assertTrue(row(paged, 0).endsWith("line 1"), "the first visible row does not move: " + row(paged, 0));
+
+        for (int page = 0; page < 6; page++) {
+            assertTrue(editor.handleKey(KeyEvent.ofKey(KeyCode.PAGE_DOWN)));
+            render(editor, 40, 21);
+            assertCaretInView(editor, 20);
+        }
+        assertEquals(editor.document().lineCount() - 1, editor.pointerState().orElseThrow().line(),
+                "paging past the end stops on the last row");
+
+        for (int page = 0; page < 6; page++) {
+            assertTrue(editor.handleKey(KeyEvent.ofKey(KeyCode.PAGE_UP)));
+            render(editor, 40, 21);
+            assertCaretInView(editor, 20);
+        }
+        assertEquals(0, editor.pointerState().orElseThrow().line(), "paging back up reaches the first row");
+        assertEquals(0, editor.pointerState().orElseThrow().scrollRow(), "the view returns to the top");
+        assertFalse(editor.activeDocument().orElseThrow().dirty(), "paging does not dirty the document");
+    }
+
+    private static void assertCaretInView(BuiltinEditor editor, int visibleRows) {
+        BuiltinEditor.PointerState state = editor.pointerState().orElseThrow();
+        assertTrue(state.line() >= state.scrollRow() && state.line() < state.scrollRow() + visibleRows,
+                "the caret row " + state.line() + " stays inside the viewport starting at " + state.scrollRow());
+    }
+
+    @Test
     void cursorMovesBetweenViewRowsAndDocumentRows() throws IOException {
         BuiltinEditor editor = foldedEditor();
         editor.document().position(8, 4);
