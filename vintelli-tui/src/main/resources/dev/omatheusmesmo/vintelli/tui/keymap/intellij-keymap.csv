@@ -136,6 +136,12 @@ problems.collapse,,,vintelli-only,Collapses the selected problem group; no Intel
 problems.toggle-group,,,vintelli-only,Toggles the selected problem group; no IntelliJ chord confirmed on the reference page for the Problems window
 project_show_hidden,,,vintelli-only,Shows hidden files from the project options menu; no IntelliJ chord confirmed on the reference page
 vcs_showDiff,,Ctrl+D,different,"Show Diff is Ctrl+D in the IntelliJ changes view; Ctrl+D duplicates the line here, so the palette and the project tree context menu open the diff"
+vcs_refresh,,,vintelli-only,"Refreshes the version control status and the toolbar branch; no IntelliJ chord confirmed on the reference page"
+vcs_diffWorkingTree,,,vintelli-only,"Opens the diff of the whole working tree in the diff viewer; no IntelliJ chord confirmed on the reference page"
+vcs_stage,,,vintelli-only,"Stages the active file after a confirmation; no IntelliJ chord confirmed on the reference page"
+vcs_unstage,,,vintelli-only,"Unstages the active file after a confirmation; no IntelliJ chord confirmed on the reference page"
+vcs_commit,,,vintelli-only,"Commits the staged changes after a message prompt; no IntelliJ chord confirmed on the reference page"
+vcs_switchBranch,,,vintelli-only,"Switches the local branch after a name prompt; no IntelliJ chord confirmed on the reference page"
 diff_nextHunk,F7,F7,same,"Next Difference in the diff viewer, which keeps F7 from Step Into while a debug session is suspended and the diff tab has the focus; F7 is New Project File only while the project pane has the focus"
 diff_previousHunk,Shift+F7,Shift+F7,same,"Previous Difference in the diff viewer"
 diff_toggleUnified,Alt+D,,vintelli-only,"Switches the diff tab between side by side and unified; IntelliJ picks the viewer from a toolbar list"

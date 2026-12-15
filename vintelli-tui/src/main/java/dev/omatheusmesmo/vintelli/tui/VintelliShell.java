@@ -463,9 +463,11 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     }
 
     private List<KeyAction> paletteActions(Keymap keymap) {
-        List<KeyAction> offered = keymap.actions().stream()
+        List<KeyAction> available = keymap.actions().stream()
                 .filter(action -> toolWindows.stream().allMatch(window -> window.actionAvailable(action.id())))
                 .toList();
+        List<KeyAction> offered = ShellMenuCatalog.withMenuReasons(available,
+                new ShellMenuCatalog(menuCatalogHost()).entries());
         if (editor == null) {
             return offered;
         }
@@ -478,7 +480,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     }
 
     private static KeyAction stateLabel(KeyAction action, boolean enabled) {
-        return new KeyAction(action.id(), action.label() + (enabled ? " (on)" : " (off)"));
+        return new KeyAction(action.id(), action.label() + (enabled ? " (on)" : " (off)"), action.unavailableReason());
     }
 
     private KeymapParts buildOverlays() {

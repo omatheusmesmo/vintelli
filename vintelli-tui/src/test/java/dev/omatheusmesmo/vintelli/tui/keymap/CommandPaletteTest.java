@@ -136,6 +136,22 @@ class CommandPaletteTest {
                 "a fresh open shows the whole catalog with the selection at the top");
     }
 
+    @Test
+    void diffWorkingTreeIsFoundByItsMenuLabelOnACleanRepository() {
+        assertEquals(Optional.of(action(KeyActions.VCS_DIFF_WORKING_TREE)), pick("Diff Working"),
+                "a clean repository still lists Diff Working Tree, so the palette must not lose the row");
+    }
+
+    @Test
+    void aDisabledRowShowsItsMenuReasonAsTheHintInsteadOfTheIntellijChord() {
+        KeyAction enabled = action(KeyActions.VCS_SHOW_DIFF);
+        KeyAction disabled = enabled.withUnavailableReason("Version control provider unavailable");
+
+        assertEquals("Version control provider unavailable", CommandPalette.hintFor(keymap, disabled));
+        assertEquals(IntellijReference.paletteHint(keymap, enabled.id()), CommandPalette.hintFor(keymap, enabled),
+                "an available row keeps the IntelliJ chord as its hint");
+    }
+
     private Optional<KeyAction> pick(String filter) {
         palette.open();
         type(filter);

@@ -211,13 +211,13 @@ public final class KeyActions {
                 new KeyAction(TYPE_HIERARCHY, "Type Hierarchy"),
                 new KeyAction(PROJECT_WIDER, "Widen Project Panel"),
                 new KeyAction(PROJECT_NARROWER, "Narrow Project Panel"),
-                new KeyAction(BOTTOM_TALLER, "Grow Tool Window"),
-                new KeyAction(BOTTOM_SHORTER, "Shrink Tool Window"),
+                new KeyAction(BOTTOM_TALLER, "Grow Tool Windows"),
+                new KeyAction(BOTTOM_SHORTER, "Shrink Tool Windows"),
                 new KeyAction(FOCUS_EDITOR, "Focus Editor"),
                 new KeyAction(SWITCH_THEME, "Switch Shell Theme"),
                 new KeyAction(ACTIVATE_PROJECT, "Activate Project Tool Window"),
                 new KeyAction(SHELL_SETTINGS, "Open Settings"),
-                new KeyAction(IDEA_MCP_CONNECT, "Connect to IntelliJ IDEA"),
+                new KeyAction(IDEA_MCP_CONNECT, "Connect / Reconnect IntelliJ IDEA"),
                 new KeyAction(RUN_DEBUG, "Debug Selected Configuration"),
                 new KeyAction(RUN_EXECUTE, "Run Selected Configuration"),
                 new KeyAction(RUN_REFRESH, "Refresh Run Configurations"),
@@ -280,6 +280,20 @@ public final class KeyActions {
                 new KeyAction(DIFF_NEXT_HUNK, "Next Difference"),
                 new KeyAction(DIFF_PREVIOUS_HUNK, "Previous Difference"),
                 new KeyAction(DIFF_TOGGLE_UNIFIED, "Toggle Unified Diff"));
+    }
+
+    /**
+     * Version control actions of the VCS menu, labelled as in the menu so the palette finds each one by its
+     * menu label. Show Diff is in {@link #diffActions()}. A disabled action keeps its row and shows the menu
+     * reason as the hint.
+     */
+    public static List<KeyAction> vcsActions() {
+        return List.of(new KeyAction(VCS_REFRESH, "Refresh"),
+                new KeyAction(VCS_DIFF_WORKING_TREE, "Diff Working Tree"),
+                new KeyAction(VCS_STAGE, "Stage Active File..."),
+                new KeyAction(VCS_UNSTAGE, "Unstage Active File..."),
+                new KeyAction(VCS_COMMIT, "Commit Staged Changes..."),
+                new KeyAction(VCS_SWITCH_BRANCH, "Switch Branch..."));
     }
 
     private KeyActions() {

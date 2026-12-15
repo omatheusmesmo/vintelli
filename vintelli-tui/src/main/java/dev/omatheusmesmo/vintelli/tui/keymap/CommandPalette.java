@@ -23,7 +23,8 @@ import java.util.function.Supplier;
  * keymap catalog with the active shortcut next to each action, and the IntelliJ
  * chord in parentheses only while it differs from the active one and a terminal
  * can send it, filters as the user types, moves with the arrow keys and confirms
- * with Enter; the shell dispatches the picked action.
+ * with Enter; the shell dispatches the picked action. A disabled action shows its
+ * menu reason in place of the IntelliJ chord.
  *
  * <p>While the palette is open it captures the whole keyboard, bare letters
  * included, so filter text never reaches the keymap; the shell keeps the quit
@@ -123,10 +124,19 @@ public final class CommandPalette {
         return Paragraph.builder().text(Text.from(lines)).build();
     }
 
+    /**
+     * The hint of a row: the menu reason of a disabled action, otherwise the IntelliJ chord the palette
+     * shows for the action when it differs from the active one.
+     */
+    static String hintFor(Keymap keymap, KeyAction action) {
+        return action.unavailableReason().isEmpty() ? IntellijReference.paletteHint(keymap, action.id())
+                : action.unavailableReason();
+    }
+
     private Line actionRow(KeyAction action, boolean selectedRow, int width) {
         String shortcut = keymap.describeBindings(action.id());
         OverlayPanel.ChordRow row = OverlayPanel.ChordRow.fit(action.label(), shortcut,
-                IntellijReference.paletteHint(keymap, action.id()), width);
+                hintFor(keymap, action), width);
         Style style = selectedRow ? SELECTION_STYLE : LABEL_STYLE;
         Style cushion = selectedRow ? style : SHORTCUT_STYLE;
         List<Span> spans = new ArrayList<>();

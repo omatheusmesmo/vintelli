@@ -435,6 +435,7 @@ public final class Keymap {
         catalog.addAll(KeyActions.shellActions());
         catalog.addAll(KeyActions.projectActions());
         catalog.addAll(KeyActions.diffActions());
+        catalog.addAll(KeyActions.vcsActions());
         for (ToolWindow toolWindow : toolWindows) {
             catalog.add(new KeyAction(activateToolWindow(toolWindow.id()),
                     "Activate " + toolWindow.title() + " Tool Window"));
