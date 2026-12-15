@@ -239,11 +239,14 @@ pressed, or the press of a mouse drag.
 - `Shift+Left`, `Shift+Right`, `Shift+Up` and `Shift+Down` move the caret one
   character or one row and extend the selection. `Shift+Home` and `Shift+End`
   go to the start and end of the line, and `Shift+PageUp` and `Shift+PageDown`
-  move by one page of visible rows. Shift in the opposite direction shrinks
-  the selection.
+  move by the full number of visible text rows. Shift in the opposite direction
+  shrinks the selection.
 - A caret key without `Shift` (arrows, `Home`, `End`) moves the caret and ends
-  the selection. Plain `PageUp` and `PageDown` do not move the caret in the
-  editor yet, so they do not change the selection either.
+  the selection. Plain `PageUp` and `PageDown` move the caret by one row less
+  than the visible text rows, so a page with 20 visible rows moves the caret
+  from row 1 to row 20, and the view scrolls to keep the caret on screen. They
+  end the selection too. `Ctrl+Home` and `Ctrl+End` go to the start and the end
+  of the text, and they also end the selection.
 - `Ctrl+A` selects the whole document in the `intellij` profile. Edit > Select
   All and the command palette run the same action.
 - A selection crosses folded import blocks: the hidden rows are part of the

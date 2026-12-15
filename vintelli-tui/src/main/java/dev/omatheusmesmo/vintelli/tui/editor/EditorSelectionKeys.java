@@ -50,6 +50,19 @@ final class EditorSelectionKeys {
         return event.hasShift() && !event.hasCtrl() && !event.hasAlt() && SELECTING_KEYS.contains(Keys.mainKey(event).code());
     }
 
+    static boolean movesCaretByPage(KeyEvent event) {
+        return plain(event) && (Keys.is(event, KeyCode.PAGE_UP) || Keys.is(event, KeyCode.PAGE_DOWN));
+    }
+
+    static boolean movesToTextEdge(KeyEvent event) {
+        return event.hasCtrl() && !event.hasShift() && !event.hasAlt()
+                && (Keys.is(event, KeyCode.HOME) || Keys.is(event, KeyCode.END));
+    }
+
+    private static boolean plain(KeyEvent event) {
+        return !event.hasShift() && !event.hasCtrl() && !event.hasAlt();
+    }
+
     static boolean selectsAll(KeyEvent event, Keymap keymap) {
         return keymap.matches(event, KeyActions.SELECT_ALL);
     }

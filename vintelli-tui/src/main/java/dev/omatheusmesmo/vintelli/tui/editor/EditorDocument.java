@@ -240,15 +240,36 @@ public final class EditorDocument {
     }
 
     void extendSelectionByPage(boolean down, int rows) {
-        extendSelection(() -> {
-            for (int step = 0; step < rows; step++) {
-                if (down) {
-                    state().moveCursorDown();
-                } else {
-                    state().moveCursorUp();
-                }
+        extendSelection(() -> movePage(down, rows));
+    }
+
+    /**
+     * Moves the caret by a page without extending a selection: the move ends the selection
+     * like any caret key, needs no undo step, and the next paint scrolls the viewport to keep the caret visible.
+     */
+    void pageCaret(boolean down, int rows) {
+        movePage(down, rows);
+        if (fold != null) { syncFold(); }
+        dropPointerSelection();
+        revealPending = true;
+    }
+
+    private void movePage(boolean down, int rows) {
+        for (int step = 0; step < rows; step++) {
+            if (down) {
+                state().moveCursorDown();
+            } else {
+                state().moveCursorUp();
             }
-        });
+        }
+    }
+
+    void goToTextStart() {
+        goTo(0, 0);
+    }
+
+    void goToTextEnd() {
+        goTo(lineCount() - 1, Integer.MAX_VALUE);
     }
 
     /** Whether Extend Selection has to ask the language server for the enclosing ranges, which it does once per walk. */

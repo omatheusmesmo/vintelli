@@ -80,6 +80,37 @@ class EditorKeyboardSelectionTest {
     }
 
     @Test
+    void plainPageDownMovesTheCaretOneRowLessThanAPageAndClearsTheSelection() throws IOException {
+        BuiltinEditor editor = open("PlainPage.txt", numberedLines(100));
+        render(editor, 40, 21);
+        shift(editor, KeyCode.DOWN, 2);
+        assertEquals("line 1\nline 2\n", selectedText(editor));
+
+        assertTrue(editor.handleKey(KeyEvent.ofKey(KeyCode.PAGE_DOWN)), "plain PageDown is handled");
+
+        assertEquals(21, editor.pointerState().orElseThrow().line(),
+                "the caret moves 19 rows, the 20 text rows minus one, from the row 3 selection end");
+        assertEquals("", selectedText(editor), "a plain page move ends the selection");
+        assertFalse(editor.activeDocument().orElseThrow().dirty(), "paging does not dirty the document");
+    }
+
+    @Test
+    void ctrlEndAndCtrlHomeGoToTheEndAndTheStartOfTheText() throws IOException {
+        BuiltinEditor editor = open("TextEdges.txt", "alpha\nbeta\ngamma");
+
+        assertTrue(editor.handleKey(KeyEvent.ofKey(KeyCode.END, KeyModifiers.CTRL)), "Ctrl+End is handled");
+        assertEquals(2, editor.pointerState().orElseThrow().line(), "Ctrl+End goes to the last row");
+        assertEquals(5, editor.pointerState().orElseThrow().column(), "Ctrl+End goes to the end of that row");
+
+        shift(editor, KeyCode.LEFT, 2);
+        assertEquals("ma", selectedText(editor));
+        assertTrue(editor.handleKey(KeyEvent.ofKey(KeyCode.HOME, KeyModifiers.CTRL)), "Ctrl+Home is handled");
+        assertEquals(0, editor.pointerState().orElseThrow().line(), "Ctrl+Home goes to the first row");
+        assertEquals(0, editor.pointerState().orElseThrow().column(), "Ctrl+Home goes to column 0");
+        assertEquals("", selectedText(editor), "Ctrl+Home ends the selection");
+    }
+
+    @Test
     void shiftDownAcrossAFoldedImportBlockSelectsTheHiddenLines() throws IOException {
         BuiltinEditor editor = open("A.java", IMPORTS);
         assertTrue(editor.toggleImportFold());

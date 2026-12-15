@@ -839,6 +839,20 @@ final class EditorElement implements Element {
                 editor.changed();
                 return EventResult.HANDLED;
             }
+            if (EditorSelectionKeys.movesCaretByPage(event)) {
+                document.pageCaret(Keys.is(event, KeyCode.PAGE_DOWN), caretPageRows());
+                caretKeyHandled(event);
+                return EventResult.HANDLED;
+            }
+            if (EditorSelectionKeys.movesToTextEdge(event)) {
+                if (Keys.is(event, KeyCode.END)) {
+                    document.goToTextEnd();
+                } else {
+                    document.goToTextStart();
+                }
+                caretKeyHandled(event);
+                return EventResult.HANDLED;
+            }
             int rowBefore = document.row();
             int columnBefore = document.column();
             boolean hadSelection = document.hasSelection();
@@ -874,6 +888,16 @@ final class EditorElement implements Element {
         } else {
             document.extendSelection(() -> textArea.handleKeyEvent(Keys.mainKey(event), focused));
         }
+    }
+
+    private int caretPageRows() {
+        return Math.max(1, textBody.height() - 1);
+    }
+
+    private void caretKeyHandled(KeyEvent event) {
+        editor.changed();
+        editor.completionKeyHandled(event);
+        editor.quickDocumentationKeyHandled();
     }
 
     private static boolean reserved(KeyEvent event) {
