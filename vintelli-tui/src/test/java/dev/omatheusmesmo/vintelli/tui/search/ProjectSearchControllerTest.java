@@ -76,6 +76,14 @@ class ProjectSearchControllerTest {
     }
 
     @Test
+    void thePanelIsTheScreenWidthMinusFourCappedAtOneHundredTwentyColumns() {
+        model.open(ProjectSearchModel.Mode.FILES);
+
+        assertEquals(76, controller.place(WIDE_SCREEN).orElseThrow().panel().width());
+        assertEquals(120, controller.place(new OverlayRegion(0, 0, 200, 40)).orElseThrow().panel().width());
+    }
+
+    @Test
     void aSearchThatIsClosedOrTooSmallIsNotPlaced() {
         assertTrue(controller.place(WIDE_SCREEN).isEmpty(), "a closed search has no panel");
 

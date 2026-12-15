@@ -88,7 +88,7 @@ class ProjectSearchOverlayTest {
         overlay.render(Frame.forTesting(buffer), area);
 
         String rendered = contentText(buffer);
-        assertTrue(rendered.contains("src/First.java"), rendered);
+        assertTrue(rendered.contains("First.java src"), rendered);
         assertTrue(rendered.contains("Results may be incomplete"), rendered);
         assertTrue(rendered.contains("Access denied"), rendered);
     }
@@ -97,14 +97,14 @@ class ProjectSearchOverlayTest {
     void aFileRowStartsWithTheAsciiMarkerInTheAsciiFace() {
         Buffer buffer = renderFiles(IconMode.ASCII, 80, new FileMatch(Path.of("src/Main.java"), 1));
 
-        assertTrue(rowWith(buffer, "src/Main.java").contains("│J src/Main.java"), bufferText(buffer));
+        assertTrue(rowWith(buffer, "Main.java").contains("│J Main.java src"), bufferText(buffer));
     }
 
     @Test
     void aFileRowStartsWithTheGlyphInTheNerdFace() {
         Buffer buffer = renderFiles(IconMode.NERD, 80, new FileMatch(Path.of("src/Main.java"), 1));
 
-        assertTrue(rowWith(buffer, "src/Main.java").contains("│" + JAVA_GLYPH + " src/Main.java"), bufferText(buffer));
+        assertTrue(rowWith(buffer, "Main.java").contains("│" + JAVA_GLYPH + " Main.java src"), bufferText(buffer));
     }
 
     @Test
@@ -118,7 +118,7 @@ class ProjectSearchOverlayTest {
 
         Buffer buffer = render(overlay, 80, 10);
 
-        assertTrue(rowWith(buffer, "src/Main.java:18:").contains("│" + JAVA_GLYPH + " src/Main.java:18: needle"),
+        assertTrue(rowWith(buffer, "Main.java").contains("│" + JAVA_GLYPH + " Main.java src :18: needle"),
                 bufferText(buffer));
     }
 
@@ -135,7 +135,7 @@ class ProjectSearchOverlayTest {
         int left = prompt.indexOf('│');
         int right = prompt.lastIndexOf('│');
 
-        for (String label : List.of("src/Main.java", "README.md", "pom.xml")) {
+        for (String label : List.of("Main.java", "README.md", "pom.xml")) {
             String asciiRow = rowWith(ascii, label);
             String nerdRow = rowWith(nerd, label);
             assertEquals(left + 3, asciiRow.indexOf(label), asciiRow);
@@ -147,11 +147,44 @@ class ProjectSearchOverlayTest {
     }
 
     @Test
-    void aLabelWiderThanTheRowIsClippedByCellWidthBeforeTheRightBorder() {
-        Buffer buffer = renderFiles(IconMode.ASCII, 20, new FileMatch(Path.of("数据目录/ProjectSearchOverlay.java"), 1));
+    void aNameWiderThanTheRowIsClippedByCellWidthBeforeTheRightBorder() {
+        Buffer buffer = renderFiles(IconMode.ASCII, 20, new FileMatch(Path.of("数据目录/数据目录数据目录.java"), 1));
 
         String row = rowWith(buffer, "数据目录");
-        assertTrue(row.contains("│J 数据目录/Proje│"), bufferText(buffer));
+        assertTrue(row.contains("│J 数据目录数据│"), bufferText(buffer));
+    }
+
+    @Test
+    void theWholeFileNameIsShownOnALongPathAtEightyAndOneHundredTwentyColumns() {
+        Path file = Path.of("vintelli-tui/src/main/java/dev/omatheusmesmo/vintelli/tui/editor/BuiltinEditor.java");
+
+        Buffer narrow = renderFiles(IconMode.ASCII, 80, new FileMatch(file, 1));
+        Buffer wide = renderFiles(IconMode.ASCII, 120, new FileMatch(file, 1));
+
+        String narrowRow = rowWith(narrow, "BuiltinEditor.java");
+        assertTrue(narrowRow.contains("BuiltinEditor.java vintelli-tui/src/main/java…"), bufferText(narrow));
+        assertTrue(narrowRow.contains("…"), bufferText(narrow));
+        assertTrue(narrowRow.contains("/tui/editor"), bufferText(narrow));
+        assertTrue(rowWith(wide, "BuiltinEditor.java")
+                .contains("BuiltinEditor.java vintelli-tui/src/main/java/dev/omatheusmesmo/vintelli/tui/editor"),
+                bufferText(wide));
+    }
+
+    @Test
+    void aFindInFilesRowKeepsTheExcerptVisibleAtOneHundredTwentyColumns() {
+        FakeSearch search = new FakeSearch();
+        ProjectSearchModel model = new ProjectSearchModel(search);
+        ProjectSearchOverlay overlay = new ProjectSearchOverlay(model,
+                FileIconsFixture.resolved(IconMode.ASCII, configDirectory));
+        model.open(ProjectSearchModel.Mode.TEXT);
+        Path file = Path.of("vintelli-tui/src/main/java/dev/omatheusmesmo/vintelli/tui/editor/BuiltinEditor.java");
+        search.textCallbacks.getLast().accept(List.of(new TextMatch(file, 17, 4, "    return needle;")));
+
+        Buffer buffer = render(overlay, 120, 10);
+
+        String row = rowWith(buffer, "BuiltinEditor.java");
+        assertTrue(row.contains("BuiltinEditor.java "), bufferText(buffer));
+        assertTrue(row.contains(":18: return needle;"), bufferText(buffer));
     }
 
     private Buffer renderFiles(IconMode mode, int width, FileMatch... matches) {
