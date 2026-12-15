@@ -58,6 +58,18 @@ class BuildToolDetectorTest {
     }
 
     @Test
+    void ordersMavenLifecycleGoalsWithCompileFirstAndCleanAfterPackage() throws IOException {
+        Files.writeString(temp.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+
+        BuildToolDetector detector = new BuildToolDetector(new LocalProjectRoot(temp));
+
+        assertEquals(List.of("maven:compile", "maven:test", "maven:package", "maven:clean", "maven:verify",
+                "maven:install"),
+                detector.specifications().stream().map(BuildToolDetector.RunConfigurationSpecification::identifier)
+                        .toList());
+    }
+
+    @Test
     void fallsBackToTheSystemCommandWhenNoWrapperExists() throws IOException {
         Files.writeString(temp.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
 

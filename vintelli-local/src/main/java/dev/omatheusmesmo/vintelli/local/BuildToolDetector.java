@@ -98,13 +98,13 @@ final class BuildToolDetector {
 
     /**
      * Common lifecycle goals and tasks of the detected tool, sorted by build
-     * frequency, as run configuration identifiers of the form
-     * {@code maven:clean}.
+     * frequency with {@code clean} after {@code package}, as run configuration
+     * identifiers of the form {@code maven:clean}.
      */
     List<RunConfigurationSpecification> specifications() {
         List<RunConfigurationSpecification> configurations = new ArrayList<>(applicationConfigurations);
         configurations.addAll(switch (tool) {
-            case MAVEN -> lifecycle("maven", List.of("clean", "compile", "test", "package", "verify", "install"));
+            case MAVEN -> lifecycle("maven", List.of("compile", "test", "package", "clean", "verify", "install"));
             case GRADLE -> lifecycle("gradle", List.of("clean", "build", "check", "test", "assemble"));
             case NONE -> List.of();
         });

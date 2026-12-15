@@ -14,8 +14,13 @@ evaluate build scripts, resolve dependencies, run Maven or start a Gradle daemon
 | Gradle `org.springframework.boot` plugin | `gradle:bootRun` | `bootRun` |
 | Gradle `application` plugin | `gradle:run` | `run` |
 
-The first detected application command is the default. Plain libraries keep
-their build phases without acquiring an application start command. Maven
+The first detected application command stays the default. Without one, the
+default is the first entry that is not `maven:clean`, so a plain Maven project
+starts on `maven:compile`. The configuration you last chose (and the one saved
+for the project) wins over both. Maven build phases are listed in the order
+`compile`, `test`, `package`, `clean`, `verify`, `install`; Gradle keeps its
+previous order and default. Plain libraries keep their build phases without
+acquiring an application start command. Maven
 aggregators (`packaging=pom`) and plugins present only in `pluginManagement`
 do not imply an executable application. The optional IDEA provider continues
 to supply its own configurations through the same `RunCapability` contract.
@@ -35,7 +40,11 @@ Selecting an entry does not run it. The toolbar and the Run tool window show
 the same choice; press Run to start it and Stop to terminate its process tree.
 The selected id is saved per canonical project root under
 `<config-root>/vintelli/run-configurations/`, outside the checkout. A removed
-configuration falls back to the first available entry.
+configuration falls back to the initial selection described above.
+
+`maven:clean` deletes `target/`, so Run does not start it on the first Enter.
+The console shows `Run clean deletes target/? Enter again`; a second Enter on
+the same configuration starts it. Moving the selection cancels the request.
 
 The CLI uses the same provider:
 

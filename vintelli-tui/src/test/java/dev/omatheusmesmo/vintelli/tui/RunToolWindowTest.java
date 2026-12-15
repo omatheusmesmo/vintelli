@@ -617,6 +617,85 @@ class RunToolWindowTest {
         assertTrue(window.consoleLines().contains(window.statusMessage()), window.consoleLines().toString());
     }
 
+    @Test
+    void aPlainMavenListSelectsCompileEvenWhenCleanIsListedFirst() throws Exception {
+        ShellThemes themes = themes();
+        UiWorkQueue uiWork = new UiWorkQueue();
+        FakeRunProvider provider = new FakeRunProvider();
+        provider.listResult = CapabilityResult.ok(List.of(
+                new RunCapability.RunConfiguration("maven:clean", "Runs clean with ./mvnw"),
+                new RunCapability.RunConfiguration("maven:compile", "Runs compile with ./mvnw"),
+                new RunCapability.RunConfiguration("maven:test", "Runs test with ./mvnw")));
+        RunToolWindow window = listedWindow(themes, uiWork, provider, 3);
+
+        assertEquals("maven:compile", window.selectedConfigurationLabel());
+    }
+
+    @Test
+    void aDetectedApplicationCommandStaysSelectedByDefault() throws Exception {
+        ShellThemes themes = themes();
+        UiWorkQueue uiWork = new UiWorkQueue();
+        FakeRunProvider provider = new FakeRunProvider();
+        provider.listResult = CapabilityResult.ok(List.of(
+                new RunCapability.RunConfiguration("maven:quarkus:dev", "Starts the application"),
+                new RunCapability.RunConfiguration("maven:clean", "Runs clean with ./mvnw"),
+                new RunCapability.RunConfiguration("maven:compile", "Runs compile with ./mvnw")));
+        RunToolWindow window = listedWindow(themes, uiWork, provider, 3);
+
+        assertEquals("maven:quarkus:dev", window.selectedConfigurationLabel());
+    }
+
+    @Test
+    void aListOfOnlyCleanSelectsItAndStillNeedsASecondEnter() throws Exception {
+        ShellThemes themes = themes();
+        UiWorkQueue uiWork = new UiWorkQueue();
+        FakeRunProvider provider = new FakeRunProvider();
+        provider.listResult = CapabilityResult.ok(List.of(
+                new RunCapability.RunConfiguration("maven:clean", "Runs clean with ./mvnw")));
+        RunToolWindow window = listedWindow(themes, uiWork, provider, 1);
+        assertEquals("maven:clean", window.selectedConfigurationLabel());
+
+        window.performAction(KeyActions.RUN_EXECUTE);
+        assertEquals("Run clean deletes target/? Enter again", window.statusMessage());
+        assertTrue(window.consoleLines().contains("Run clean deletes target/? Enter again"),
+                window.consoleLines().toString());
+        assertEquals(1L, provider.started.getCount());
+
+        window.performAction(KeyActions.RUN_EXECUTE);
+        assertTrue(provider.started.await(5, TimeUnit.SECONDS));
+        assertEquals("maven:clean", provider.startedConfiguration.get());
+    }
+
+    private RunToolWindow listedWindow(ShellThemes themes, UiWorkQueue uiWork, FakeRunProvider provider,
+            int expectedSize) throws Exception {
+        RunToolWindow window = new RunToolWindow(() -> themes, new FakeRegistry(provider), uiWork, ".");
+        window.refreshConfigurations();
+        assertTrue(provider.listed.await(5, TimeUnit.SECONDS));
+        awaitUi(uiWork, () -> window.configurations().size() == expectedSize);
+        return window;
+    }
+
+    @Test
+    void theConfigurationRunLastStaysSelectedAcrossARefreshWithinTheSession() throws Exception {
+        ShellThemes themes = themes();
+        UiWorkQueue uiWork = new UiWorkQueue();
+        FakeRunProvider provider = new FakeRunProvider();
+        provider.listResult = CapabilityResult.ok(List.of(
+                new RunCapability.RunConfiguration("maven:clean", ""),
+                new RunCapability.RunConfiguration("maven:compile", ""),
+                new RunCapability.RunConfiguration("maven:test", "")));
+        RunToolWindow window = new RunToolWindow(() -> themes, new FakeRegistry(provider), uiWork, ".");
+        window.refreshConfigurations();
+        assertTrue(provider.listed.await(5, TimeUnit.SECONDS));
+        awaitUi(uiWork, () -> window.configurations().size() == 3);
+        window.performAction(KeyActions.RUN_SELECT_NEXT);
+        assertEquals("maven:test", window.selectedConfigurationLabel());
+
+        window.refreshConfigurations();
+        awaitUi(uiWork, () -> "Ready".equals(window.statusMessage()));
+        assertEquals("maven:test", window.selectedConfigurationLabel());
+    }
+
     private static void awaitUi(UiWorkQueue queue, java.util.function.BooleanSupplier condition) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (!condition.getAsBoolean() && System.nanoTime() < deadline) {

@@ -48,8 +48,8 @@ class LocalRunCapabilityTest {
         LocalRunCapability capability = LocalRunCapability.of(root(), GENEROUS);
         List<RunCapability.RunConfiguration> configurations = assertOk(capability.listConfigurations());
 
-        assertEquals(List.of("maven:clean", "maven:compile", "maven:test",
-                "maven:package", "maven:verify", "maven:install"),
+        assertEquals(List.of("maven:compile", "maven:test", "maven:package",
+                "maven:clean", "maven:verify", "maven:install"),
                 configurations.stream().map(RunCapability.RunConfiguration::identifier).toList());
         assertTrue(configurations.getFirst().summary().contains("mvnw"));
         assertEquals("local process runner via ./mvnw", capability.provenance());

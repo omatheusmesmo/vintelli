@@ -143,7 +143,7 @@ class VintelliTuiStartupIT {
         String report = describe(exited, process, out, stderr.get(), castText);
 
         assertTrue(exited, "The TUI did not exit within " + EXIT_TIMEOUT_SECONDS + "s\n" + report);
-        assertTrue(castText.contains(completion + "   maven:clean"), "The completion header is missing\n" + report);
+        assertTrue(castText.contains(completion + "   maven:compile"), "The completion header is missing\n" + report);
         assertTrue(castText.contains("Run · " + completion), "The completion is not visible on the Run tab\n" + report);
         assertTrue(castText.contains("Rerun"), "The completion effect never reached its settled frame\n" + report);
     }
