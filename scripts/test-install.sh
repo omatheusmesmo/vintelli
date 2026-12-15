@@ -132,6 +132,8 @@ EOF
 main() {
     [ -f "$INSTALL_SCRIPT" ] || fail "Missing ${INSTALL_SCRIPT}"
     chmod 0755 "$INSTALL_SCRIPT"
+    export XDG_CACHE_HOME="${TEST_TMP}/xdg-cache"
+    local aot_cache_file="${XDG_CACHE_HOME}/vintelli/vintelli-latest.aot"
 
     # 1. --help
     local help_out
@@ -203,15 +205,21 @@ EOF
     local jvm_runtime="${TEST_TMP}/jvm-prefix/runtime"
     local jvm_profile="${TEST_TMP}/bashrc"
 
-    VINTELLI_BUILD_MODE=jvm \
+    local jvm_install_out
+    jvm_install_out="$(VINTELLI_BUILD_MODE=jvm \
     VINTELLI_RUNTIME_DIR="$jvm_runtime" \
     VINTELLI_SHELL_PROFILE="$jvm_profile" \
     VINTELLI_NONINTERACTIVE=true \
-        "$INSTALL_SCRIPT" --source "$jvm_src" --prefix "$jvm_prefix"
+        "$INSTALL_SCRIPT" --source "$jvm_src" --prefix "$jvm_prefix" 2>&1)" \
+        || fail "JVM install failed: ${jvm_install_out}"
 
     [ -x "${jvm_prefix}/vintelli" ] || fail "Expected installed binary at ${jvm_prefix}/vintelli"
     [ -f "$jvm_profile" ] || fail "Expected shell profile ${jvm_profile} to be updated"
     assert_contains "$(cat "$jvm_profile")" "$jvm_prefix" "PATH export in shell profile"
+    assert_contains "$jvm_install_out" "Mode:    clone-jvm, because --source given and VINTELLI_BUILD_MODE=jvm" "JVM mode line names the mode and the reason"
+    assert_contains "$(cat "${jvm_prefix}/vintelli")" "JVM_OPTS=(-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xmx768m)" "JVM launcher tuning flags"
+    assert_contains "$(cat "${jvm_prefix}/vintelli")" "readonly VINTELLI_AOT_CACHE=\"${aot_cache_file}\"" "JVM launcher AOT cache path"
+    [ -s "$aot_cache_file" ] || fail "Expected a non-empty AOT cache at ${aot_cache_file}"
 
     # Delete the source/clone tree completely and verify installed binary still works!
     rm -rf "$jvm_src"
@@ -221,7 +229,7 @@ EOF
     installed_ver="$("${jvm_prefix}/vintelli" --version)"
     assert_contains "$installed_help" "Available commands:" "installed vintelli --help after source deletion"
     assert_contains "$installed_ver" "vintelli " "installed vintelli --version after source deletion"
-    pass "Clone mode (JVM) installs persistent binary that survives source tree deletion"
+    pass "Clone mode (JVM) installs persistent binary that survives source tree deletion, with the mode line, tuned launcher and AOT cache"
 
     local old_java_dir="${TEST_TMP}/old-java"
     mkdir -p "$old_java_dir"
@@ -247,6 +255,48 @@ EOF_OLD_JAVA
     assert_contains "$LAST_FAILURE_OUT" "JDK 25+ not found" "launcher without a usable JDK"
     pass "Installed launcher explains the missing JDK instead of failing with a class version error"
 
+    rm -f "$aot_cache_file"
+    local no_cache_ver
+    no_cache_ver="$("${jvm_prefix}/vintelli" --version)"
+    assert_contains "$no_cache_ver" "vintelli " "launcher without the AOT cache file"
+    printf 'cache written for another jar\n' > "$aot_cache_file"
+    local stale_cache_ver
+    stale_cache_ver="$("${jvm_prefix}/vintelli" --version)"
+    assert_contains "$stale_cache_ver" "vintelli " "launcher with an AOT cache that does not match"
+    pass "Launcher still starts when the AOT cache is missing or does not match the jar"
+
+    local echo_java="${TEST_TMP}/echo-java/bin/java"
+    mkdir -p "$(dirname "$echo_java")"
+    cat > "$echo_java" <<'EOF_ECHO_JAVA'
+#!/usr/bin/env bash
+if [ "${1:-}" = "-version" ]; then
+    printf 'openjdk version "25.0.5" 2026-01-20\n' >&2
+    exit 0
+fi
+printf '%s\n' "$@"
+EOF_ECHO_JAVA
+    chmod 0755 "$echo_java"
+    local aot_key_file="${aot_cache_file}.key"
+    rm -f "$aot_cache_file" "$aot_key_file"
+    local argv_no_cache
+    argv_no_cache="$(VINTELLI_JAVA="$echo_java" "${jvm_prefix}/vintelli" --version)"
+    assert_contains "$argv_no_cache" "-XX:TieredStopAtLevel=1" "tuning flags reach java without a cache"
+    assert_not_contains "$argv_no_cache" "-XX:AOTCache=" "no AOT flag when the cache file is missing"
+    printf 'cache placeholder\n' > "$aot_cache_file"
+    local argv_no_key
+    argv_no_key="$(VINTELLI_JAVA="$echo_java" "${jvm_prefix}/vintelli" --version)"
+    assert_not_contains "$argv_no_key" "-XX:AOTCache=" "no AOT flag when the cache has no JDK key"
+    printf 'openjdk version "24.0.1" 2026-01-20\n' > "$aot_key_file"
+    local argv_other_jdk
+    argv_other_jdk="$(VINTELLI_JAVA="$echo_java" "${jvm_prefix}/vintelli" --version)"
+    assert_not_contains "$argv_other_jdk" "-XX:AOTCache=" "no AOT flag when the key names another JDK"
+    printf 'openjdk version "25.0.5" 2026-01-20\n' > "$aot_key_file"
+    local argv_with_cache
+    argv_with_cache="$(VINTELLI_JAVA="$echo_java" "${jvm_prefix}/vintelli" --version)"
+    assert_contains "$argv_with_cache" "-XX:AOTCache=${aot_cache_file}" "AOT flag reaches java when the cache and its JDK key match"
+    assert_contains "$argv_with_cache" "-Xlog:aot=off" "AOT load errors are kept off the terminal"
+    pass "Launcher passes -XX:AOTCache to java only when the cache file and its JDK key match"
+
     # 7. Idempotency & --force: re-running does not corrupt install or duplicate PATH entry
     cp -R "$mock_src" "$jvm_src"
     VINTELLI_BUILD_MODE=jvm \
@@ -259,7 +309,11 @@ EOF_OLD_JAVA
     [ "$path_count" -eq 1 ] || fail "Expected exactly 1 PATH entry in ${jvm_profile}, found ${path_count}"
     rm -rf "$jvm_src"
     "${jvm_prefix}/vintelli" --help >/dev/null
-    pass "Idempotent re-install (--force) preserves working binary and avoids duplicate PATH entries"
+    if grep -Fq "cache placeholder" "$aot_cache_file"; then
+        fail "Re-install must regenerate a stale AOT cache"
+    fi
+    [ -s "$aot_cache_file" ] || fail "Re-install must leave a non-empty AOT cache at ${aot_cache_file}"
+    pass "Idempotent re-install (--force) preserves working binary, avoids duplicate PATH entries and regenerates the AOT cache"
 
     # 8. Release mode: checksum verification failure rolls back to backup; valid checksum succeeds
     local release_dir="${TEST_TMP}/release-assets"
@@ -320,11 +374,14 @@ EOF
 ${archive_sha}  vintelli-0.1.0-linux-amd64.tar.gz
 EOF
 
-    VINTELLI_RELEASE_ASSET_URL="file://${archive_file}" \
+    local release_archive_out
+    release_archive_out="$(VINTELLI_RELEASE_ASSET_URL="file://${archive_file}" \
     VINTELLI_RELEASE_CHECKSUM_URL="file://${sha256sums_file}" \
     VINTELLI_RUNTIME_DIR="$jvm_runtime" \
     VINTELLI_SHELL_PROFILE="$jvm_profile" \
-        "$INSTALL_SCRIPT" --prefix "$jvm_prefix" --force
+        "$INSTALL_SCRIPT" --prefix "$jvm_prefix" --force 2>&1)" \
+        || fail "Release archive install failed: ${release_archive_out}"
+    assert_contains "$release_archive_out" "Mode:    release-native, because release asset found" "release mode line"
 
     rel_ver="$("${jvm_prefix}/vintelli" --version)"
     assert_contains "$rel_ver" "vintelli 0.1.0-release" "release tar.gz archive binary version"
@@ -349,9 +406,12 @@ EOF
     chmod 0755 "${fake_graal}/native-image"
 
     local native_prefix="${TEST_TMP}/native-prefix/bin"
-    GRAALVM_HOME="${TEST_TMP}/fake-graal" \
+    local native_install_out
+    native_install_out="$(GRAALVM_HOME="${TEST_TMP}/fake-graal" \
     VINTELLI_SHELL_PROFILE="$jvm_profile" \
-        "$INSTALL_SCRIPT" --source "$native_src" --prefix "$native_prefix" --force
+        "$INSTALL_SCRIPT" --source "$native_src" --prefix "$native_prefix" --force 2>&1)" \
+        || fail "Native install failed: ${native_install_out}"
+    assert_contains "$native_install_out" "Mode:    clone-native, because --source given and native-image toolchain found" "native mode line"
 
     rm -rf "$native_src"
     local native_ver
@@ -389,6 +449,20 @@ EOF
     assert_contains "$toolchain_out" "falling back to JVM runner mode" "no toolchain falls back to the JVM runner"
     assert_contains "$toolchain_out" "sdk install java 25-mandrel" "fallback explains how to get Mandrel"
     pass "Auto mode explains the JVM fallback when no Mandrel is installed"
+
+    local fake_releases="${TEST_TMP}/fake-releases"
+    mkdir -p "$fake_releases"
+    printf '{"tag_name":"v9.9.9","assets":[]}\n' > "${fake_releases}/latest"
+    local fallback_out
+    fallback_out="$(env -i PATH="$path_without_native_image" VINTELLI_RELEASES_API="file://${fake_releases}" VINTELLI_SKIP_NETWORK_CHECK=true VINTELLI_TOOLCHAIN_DIRS="${toolchain_root}/missing" VINTELLI_SHELL_PROFILE="${TEST_TMP}/font-profile" \
+        "$INSTALL_SCRIPT" --dry-run --prefix "${TEST_TMP}/fallback-bin" 2>&1)"
+    assert_contains "$fallback_out" "does not contain asset" "fake release lookup without a matching asset"
+    assert_contains "$fallback_out" "Mode:    clone-jvm (dry-run), because no release asset and no native-image toolchain" "JVM mode line after a release lookup without an asset"
+    local fallback_native_out
+    fallback_native_out="$(env -i PATH="$path_without_native_image" VINTELLI_RELEASES_API="file://${fake_releases}" VINTELLI_SKIP_NETWORK_CHECK=true VINTELLI_TOOLCHAIN_DIRS="$toolchain_root" VINTELLI_SHELL_PROFILE="${TEST_TMP}/font-profile" \
+        "$INSTALL_SCRIPT" --dry-run --prefix "${TEST_TMP}/fallback-bin" 2>&1)"
+    assert_contains "$fallback_native_out" "Mode:    clone-native (dry-run), because no release asset and native-image toolchain found" "native mode line after a release lookup without an asset"
+    pass "Mode line names the install mode and the reason after a release lookup without an asset"
 
     # 11. Font check: warns without a Nerd Font, never changes the exit code, honours the skip variable
     local font_root="${TEST_TMP}/font-cases"
