@@ -97,6 +97,7 @@ import dev.tamboui.tui.event.MouseEventKind;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.jboss.logging.Logger;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.nio.file.Files;
@@ -107,6 +108,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
@@ -163,6 +165,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     static final int PROJECT_PANEL_WIDTH = PaneLayoutController.PROJECT_PANEL_WIDTH;
     static final int TOOL_STRIP_WIDTH = PaneLayoutController.TOOL_STRIP_WIDTH;
     private static final int PANE_SEPARATOR_WIDTH = PaneLayoutController.PANE_SEPARATOR_WIDTH;
+    private static final Logger LOG = Logger.getLogger(VintelliShell.class);
 
     private static final List<String> MENUS = List.of("File", "Edit", "View", "Navigate", "Code", "Refactor", "Run", "Tools", "VCS", "Help");
 
@@ -182,6 +185,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     private final List<ToolWindow> toolWindows;
     private final BuiltinEditor editor;
     private final ProjectSearch projectSearch;
+    private final boolean versionControlConfigured;
     private final List<NavigationCapability> navigationProviders;
     private final CapabilityRegistry capabilityRegistry;
     private final ReadFileSummary readFileSummary;
@@ -202,6 +206,8 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     private final ToolWindowPanel toolWindowPanel;
     private Rect shellArea = Rect.ZERO;
     private final ReentrantLock frameLock = new ReentrantLock();
+    private final AtomicBoolean startupDeferred = new AtomicBoolean();
+    private volatile boolean constructing = true;
     private final Supplier<Keymap> keymapSupplier;
     private final StackElement rootBase;
     private final Element lockedRoot;
@@ -280,6 +286,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         this.themes = themes;
         this.state = state;
         this.projectSearch = projectSearch;
+        this.versionControlConfigured = !vcsProviders.isEmpty();
         this.fileOperations = fileOperations;
         this.navigationProviders = List.copyOf(navigationProviders);
         this.capabilityRegistry = capabilityRegistry;
@@ -324,6 +331,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         this.mavenWindows.forEach(window -> window.onMarqueeChange(ticker::sync));
         this.vcsActions = new VcsActions(vcsProviders, frameLock, message -> status = message, this::show,
                 projects, editor);
+        this.vcsActions.onPublished(() -> deliverToRenderThread(() -> { }));
         this.fileIcons = FileIcons.resolve();
         this.editorController = new EditorController(this.projectRoot, editor, projects, editorHost(), fileIcons);
         this.editorPanel = new EditorPanel(editorController, editor, themes, () -> overlays().keymap(), this.projectRoot);
@@ -404,29 +412,9 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         this.statusBarElement = new StatusBarElement(statusBar, editorController::navigateToBreadcrumb);
         this.rootBase = buildRootContent();
         this.lockedRoot = new LockedElement(rootBase, frameLock, this, true);
-        if (projectSearch != null) {
-            Thread.ofVirtual().start(projectPanel::discoverFiles);
-        }
-        if (dependencyGraphProvider != null) {
-            Thread.ofVirtual().start(() -> {
-                ProjectDependencyGraph graph;
-                try {
-                    graph = dependencyGraphProvider.read(this.projectRoot);
-                } catch (RuntimeException failure) {
-                    graph = new ProjectDependencyGraph(List.of(), false,
-                            failure.getMessage() == null ? "Dependency graph unavailable" : failure.getMessage());
-                }
-                frameLock.lock();
-                try {
-                    projects.finishDependencyLoad(graph);
-                } finally {
-                    frameLock.unlock();
-                }
-            });
-        }
         readFileSummary.refresh();
-        vcsActions.refreshToolbarVcs();
         restoreSessionThenRefreshProblems();
+        this.constructing = false;
     }
 
     /**
@@ -2440,7 +2428,41 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     }
 
     public void refreshVcs() {
-        vcsActions.refresh();
+        if (!constructing) {
+            vcsActions.refresh();
+        }
+    }
+
+    void frameDrawn() {
+        if (!startupDeferred.compareAndSet(false, true)) {
+            return;
+        }
+        LOG.info("First frame drawn, starting deferred project startup");
+        if (versionControlConfigured) {
+            vcsActions.refreshToolbarVcs();
+            vcsActions.refreshVcsAsync();
+        }
+        if (projectSearch != null) {
+            Thread.ofVirtual().start(projectPanel::discoverFiles);
+        }
+        ProjectDependencyGraphProvider dependencyGraphProvider = projects.dependencyGraphProvider();
+        if (dependencyGraphProvider != null) {
+            Thread.ofVirtual().start(() -> {
+                ProjectDependencyGraph graph;
+                try {
+                    graph = dependencyGraphProvider.read(this.projectRoot);
+                } catch (RuntimeException failure) {
+                    graph = new ProjectDependencyGraph(List.of(), false,
+                            failure.getMessage() == null ? "Dependency graph unavailable" : failure.getMessage());
+                }
+                frameLock.lock();
+                try {
+                    projects.finishDependencyLoad(graph);
+                } finally {
+                    frameLock.unlock();
+                }
+            });
+        }
     }
 
     private void refreshProblems() {
@@ -2947,6 +2969,9 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                     }
                 }
                 delegate.render(frame, area, context);
+                if (shellRoot && projectOwner != null) {
+                    projectOwner.frameDrawn();
+                }
             } finally {
                 lock.unlock();
             }

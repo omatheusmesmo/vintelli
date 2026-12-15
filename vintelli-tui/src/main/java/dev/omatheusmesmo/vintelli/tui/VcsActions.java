@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import org.jboss.logging.Logger;
 
 /**
  * Owns the version control actions: the status refresh that feeds the project
@@ -30,6 +31,7 @@ import java.util.function.Consumer;
  */
 final class VcsActions {
 
+    private static final Logger LOG = Logger.getLogger(VcsActions.class);
     static final String NOT_UNDER_VERSION_CONTROL = "Not under version control";
 
     enum VcsWriteAction { STAGE, UNSTAGE, COMMIT, SWITCH_BRANCH }
@@ -63,6 +65,7 @@ final class VcsActions {
     private final List<VersionControlCapability> providers;
     private final ReentrantLock frameLock;
     private final Consumer<String> statusSink;
+    private volatile Runnable published = () -> { };
     private final Consumer<ShellUnifiedDiff> diffSink;
     private final ProjectTreeController projects;
     private final BuiltinEditor editor;
@@ -89,6 +92,11 @@ final class VcsActions {
         this.projects = projects;
         this.editor = editor;
         this.toolbarVcs = this.providers.isEmpty() ? ToolbarVcs.HIDDEN : new ToolbarVcs(true, "VCS");
+    }
+
+    /** Registers the callback run after a status read has been published, so the shell can ask for a frame. */
+    void onPublished(Runnable published) {
+        this.published = published;
     }
 
     ToolbarVcs toolbarVcs() {
@@ -156,7 +164,14 @@ final class VcsActions {
         } finally {
             frameLock.unlock();
         }
-        Thread.ofVirtual().start(() -> refreshVcs(request));
+        Thread.ofVirtual().start(() -> {
+            try {
+                refreshVcs(request);
+            } catch (RuntimeException failure) {
+                String reason = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+                publishVcsRefresh(request, Map.of(), Map.of(), ToolbarVcs.HIDDEN, "VCS refresh failed: " + reason);
+            }
+        });
     }
 
     private void refreshVcs(long request) {
@@ -168,6 +183,7 @@ final class VcsActions {
                                     .findFirst().orElse("no healthy provider"));
             return;
         }
+        LOG.info("Reading version control status");
         CapabilityResult<VersionControlCapability.Status> result = provider.status();
         if (result instanceof CapabilityResult.Failed<VersionControlCapability.Status> failed) {
             publishVcsRefresh(request, Map.of(), Map.of(), ToolbarVcs.HIDDEN,
@@ -219,6 +235,7 @@ final class VcsActions {
         } finally {
             frameLock.unlock();
         }
+        published.run();
     }
 
     void showVcsDiff() {

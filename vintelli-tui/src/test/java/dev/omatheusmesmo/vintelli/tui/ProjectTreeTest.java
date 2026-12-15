@@ -74,7 +74,9 @@ class ProjectTreeTest {
         if (dependencyGraphProvider != null) {
             config = config.withDependencyGraphProviders(List.of(dependencyGraphProvider));
         }
-        return new VintelliShell(config);
+        VintelliShell shell = new VintelliShell(config);
+        shell.frameDrawn();
+        return shell;
     }
 
     private static ProjectFileOperations testFileOperations(Path root) {
