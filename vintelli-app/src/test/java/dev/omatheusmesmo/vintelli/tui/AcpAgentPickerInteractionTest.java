@@ -52,6 +52,7 @@ class AcpAgentPickerInteractionTest {
             fixture.press(KeyCode.ENTER);
             String unavailable = fixture.renderedText();
             assertTrue(unavailable.contains("Executable not found:") && unavailable.contains("missing-acp"), unavailable);
+            assertTrue(unavailable.contains("docs/acp-agents.md"), unavailable);
             assertTrue(chat.opened.isEmpty());
             fixture.press(KeyCode.ESCAPE);
             assertTrue(!fixture.renderedText().contains("Choose an agent"), fixture.renderedText());

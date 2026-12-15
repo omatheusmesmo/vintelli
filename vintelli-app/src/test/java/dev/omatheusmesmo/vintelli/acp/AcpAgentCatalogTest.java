@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort;
 import dev.omatheusmesmo.vintelli.web.AcpProbeConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -72,6 +73,7 @@ class AcpAgentCatalogTest {
         assertEquals(List.of("claude", "opencode", "pi"), catalog.agents().stream().map(agent -> agent.id()).toList());
         assertTrue(catalog.agents().getFirst().available());
         assertEquals("Executable not found: opencode", catalog.agents().get(1).reason());
+        assertEquals(AcpChatPort.Unavailability.NOT_ON_PATH, catalog.agents().get(1).unavailability());
     }
 
     @Test

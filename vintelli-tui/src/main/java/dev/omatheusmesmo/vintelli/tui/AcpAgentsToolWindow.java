@@ -628,7 +628,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
             return;
         }
         if (agentPickerOpen) {
-            renderAgentPicker(frame, area);
+            renderAgentPicker(frame, area, active);
             return;
         }
         ChatSession session = activeSession();
@@ -690,21 +690,38 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                         area.width() - 2 * CONTENT_INSET, Math.max(1, promptRow - TRANSCRIPT_TOP - 1)));
     }
 
-    private void renderAgentPicker(Frame frame, Rect area) {
-        List<String> lines = new ArrayList<>();
-        lines.add("Choose an agent [Enter] [Esc]");
+    private void renderAgentPicker(Frame frame, Rect area, ShellThemes active) {
+        Style body = active.resolver("tool-window").toStyle();
+        Style dim = body.dim();
+        int rowWidth = area.width() - 2 * CONTENT_INSET;
+        List<Line> lines = new ArrayList<>();
+        lines.add(Line.styled("Choose an agent [Enter] [Esc]", body));
         int availableRows = Math.max(1, area.height() - 5);
-        int first = Math.max(0, selectedAgent - availableRows + 1);
-        for (int index = first; index < Math.min(agentChoices.size(), first + availableRows); index++) {
+        int first = selectedAgent;
+        int used = agentRows(agentChoices.get(selectedAgent));
+        while (first > 0 && used + agentRows(agentChoices.get(first - 1)) <= availableRows) {
+            first--;
+            used += agentRows(agentChoices.get(first));
+        }
+        int shown = 0;
+        for (int index = first; index < agentChoices.size(); index++) {
             AcpChatPort.Agent agent = agentChoices.get(index);
-            lines.add((index == selectedAgent ? "> " : "  ") + plainText(agent.name())
-                    + (agent.available() ? " (ready)" : " (unavailable)"));
+            shown += agentRows(agent);
+            if (shown > availableRows && index > first) break;
+            String label = (index == selectedAgent ? "> " : "  ") + plainText(agent.name())
+                    + (agent.available() ? " (ready)" : " (unavailable)");
+            lines.add(Line.styled(label, body));
             renderedAgents.add(new AgentHit(index, area.y() + TRANSCRIPT_TOP + lines.size() - 1));
+            String hint = unavailableHint(agent);
+            if (!hint.isEmpty()) {
+                lines.add(Line.styled("    " + fit(hint, rowWidth - 4), dim));
+                renderedAgents.add(new AgentHit(index, area.y() + TRANSCRIPT_TOP + lines.size() - 1));
+            }
         }
         historyRow = area.y() + TRANSCRIPT_TOP + lines.size();
-        lines.add("  Earlier sessions [Ctrl+O]");
+        lines.add(Line.styled("  Earlier sessions [Ctrl+O]", body));
         AcpChatPort.Agent selected = agentChoices.get(selectedAgent);
-        frame.renderWidget(Paragraph.builder().text(Text.from(String.join("\n", lines))).build(),
+        frame.renderWidget(Paragraph.builder().text(Text.from(lines)).build(),
                 new Rect(area.x() + CONTENT_INSET, area.y() + TRANSCRIPT_TOP,
                         area.width() - 2 * CONTENT_INSET, area.height() - TRANSCRIPT_TOP));
         int detailsY = area.y() + TRANSCRIPT_TOP + lines.size();
@@ -712,6 +729,10 @@ public final class AcpAgentsToolWindow implements ToolWindow {
                         .overflow(Overflow.WRAP_WORD).build(),
                 new Rect(area.x() + CONTENT_INSET, detailsY, area.width() - 2 * CONTENT_INSET,
                         Math.max(0, area.bottom() - detailsY)));
+    }
+
+    private static int agentRows(AcpChatPort.Agent agent) {
+        return unavailableHint(agent).isEmpty() ? 1 : 2;
     }
 
     private void renderSessionHistory(Frame frame, Rect area, AcpSessionHistory view, ShellThemes active) {
@@ -1064,6 +1085,34 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         return max <= 1 ? "" : text.substring(0, max - 1) + "…";
     }
 
+    static String unavailableHint(AcpChatPort.Agent agent) {
+        if (agent.available()) return "";
+        if (agent.unavailability() == null) {
+            String reason = plainText(firstLine(agent.reason()));
+            return reason.isEmpty() ? "unavailable" : reason;
+        }
+        return switch (agent.unavailability()) {
+            case NOT_ON_PATH -> "not on PATH";
+            case DISABLED -> "disabled";
+            case LOGIN_NEEDED -> "login needed";
+            case HANDSHAKE_FAILED -> "handshake failed: " + plainText(firstLine(agent.reason()));
+        };
+    }
+
+    static String unavailableStep(AcpChatPort.Agent agent) {
+        if (agent.unavailability() == null) return "Check the agent setup in docs/acp-agents.md, then restart Vintelli.";
+        return switch (agent.unavailability()) {
+            case NOT_ON_PATH -> "Install the agent and put its executable on the PATH, then restart Vintelli (docs/acp-agents.md).";
+            case DISABLED -> "Set vintelli.acp.enabled=true and restart Vintelli (docs/acp-agents.md).";
+            case LOGIN_NEEDED -> "Log in to the agent outside Vintelli, then restart Vintelli (docs/acp-agents.md).";
+            case HANDSHAKE_FAILED -> "Check the agent's version and setup, then restart Vintelli (docs/acp-agents.md).";
+        };
+    }
+
+    private static String firstLine(String text) {
+        return text == null ? "" : text.strip().lines().findFirst().orElse("");
+    }
+
     private static String toolHeading(ToolBlock tool, boolean diffAvailable) {
         String title = tool.title.isBlank() ? "Tool call" : tool.title;
         return Stream.of(title, tool.name, tool.status, diffAvailable ? "diff" : "").filter(part -> !part.isBlank())
@@ -1406,7 +1455,7 @@ public final class AcpAgentsToolWindow implements ToolWindow {
         }
         AcpChatPort.Agent agent = agentChoices.get(selectedAgent);
         if (!agent.available()) {
-            notice = agent.reason();
+            notice = plainText(agent.reason()) + "\n" + unavailableStep(agent);
             return;
         }
         agentPickerOpen = false;
