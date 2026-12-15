@@ -327,6 +327,9 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         this.fileIcons = FileIcons.resolve();
         this.editorController = new EditorController(this.projectRoot, editor, projects, editorHost(), fileIcons);
         this.editorPanel = new EditorPanel(editorController, editor, themes, () -> overlays().keymap(), this.projectRoot);
+        if (editor != null) {
+            editor.searchOverlayState(() -> overlays().stack().isOpen(Kind.PROJECT_SEARCH));
+        }
         this.navigationTargetsOverlay = new NavigationTargetsOverlay(editorController.navigationTargets(), fileIcons);
         this.findWindow = this.toolWindows.stream().filter(FindToolWindow.class::isInstance)
                 .map(FindToolWindow.class::cast).findFirst().orElse(null);

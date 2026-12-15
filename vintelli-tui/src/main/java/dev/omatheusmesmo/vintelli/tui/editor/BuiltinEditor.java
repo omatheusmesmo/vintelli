@@ -58,6 +58,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -113,6 +114,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private boolean sessionLoaded;
     private boolean menuNavigationActive;
     private boolean overlayInputActive;
+    private BooleanSupplier searchOverlayOpen = () -> false;
     private String focusRequest;
     private Map<String, VersionControlCapability.State> vcsStates = Map.of();
     private Map<String, Set<Integer>> vcsChangedLines = Map.of();
@@ -294,7 +296,9 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     synchronized boolean menuNavigationActive() { return menuNavigationActive; }
     /** True while a shell overlay that takes typed text is open, so the text area yields every key to the shell. */
     public synchronized void overlayInputActive(boolean active) { overlayInputActive = active; }
-    synchronized boolean overlayInputActive() { return overlayInputActive; }
+    synchronized boolean overlayInputActive() { return overlayInputActive || searchOverlayOpen.getAsBoolean(); }
+    /** Sets a supplier that reports whether the project search overlay is open. The supplier is read on every key press, so closing the overlay needs no explicit reset. */
+    public synchronized void searchOverlayState(BooleanSupplier open) { searchOverlayOpen = open; }
     public synchronized Path project() { return project; }
     public synchronized String status() { return status; }
     synchronized ShellEditorPalette palette() { return palette.get(); }
