@@ -96,6 +96,7 @@ neighbouring official element instead of a role-named one:
 | `$panel` | `#3C3F41` | 237 | `#2B2D30` | 236 | ui `*` `background` |
 | `$chrome-fg` | `#BBBBBB` | 250 | `#DFE1E5` | 254 | ui `*` `foreground` |
 | `$chrome-fg-strong` | `#DEDEDE` | 253 | `#FFFFFF` | 231 | chosen from `selectionForeground` / `SearchEverywhere.Tab.selectedForeground` |
+| `$soft` | `#BBBBBB` | 250 | `#9DA0A8` | 247 | darcula: ui `*` `foreground`, chosen from; dark: `colors.Gray9`, chosen from |
 | `$selection-bg` | `#2F65CA` | 26 | `#2E436E` | 238 | ui `*` `selectionBackground` |
 | `$tab-selected-bg` | `#365880` | 24 | `#3574F0` | 33 | chosen from `Button.default.startBackground`, New UI `ToolWindow.Button.selectedBackground` |
 | `$border` | `#515151` | 239 | `#1E1F22` | 234 | ui `MenuBar.borderColor`, New UI `Borders.ContrastBorderColor` |
@@ -113,6 +114,15 @@ The dark theme intentionally diverges from the upstream editor scheme for
 New UI `colors.Blue9` value, while the untouched platform excerpt still
 records the upstream `DEFAULT_CONSTANT` value. The blue accent is used for
 constants, quick fixes, and warning markers; the 256-color mapping is index 75.
+
+The `$soft` role is the secondary text of the shell, such as inactive tabs and
+the hints of the keymap overlays. Its IntelliJ source, `ui["SearchEverywhere"]`
+`Advertiser` `foreground`, measures 3.98:1 on the dark panel and 2.69:1 on the
+darcula panel, below the 4.5:1 of WCAG AA for normal text. The dark theme
+therefore reuses `colors.Gray9`, the next lighter grey of the same ramp
+(5.28:1). The darcula theme reuses the chrome text `ui["*"].foreground`, the
+darkest sourced grey that reaches 4.5:1 (5.53:1), so its `$soft` and
+`$chrome-fg` are the same color.
 
 The depth the shell renders with is chosen by the `vintelli.tui.color-level`
 property:

@@ -4,7 +4,8 @@
     "chrome": "ui and colors excerpt in dark-theme-source.json, from the platform file themes/expUI/expUI_dark.theme.json",
     "editor": "dark-scheme-source.xml, the New UI Dark editor scheme themes/expUI/expUI_darkScheme.xml; the selection color is inherited from the Darcula editor parent inside darcula-scheme-source.xml",
     "chosenFrom": {
-      "chrome-fg-strong": "ui['SearchEverywhere'].Tab['selectedForeground'] is a tab text value reused as the strong chrome text role"
+      "chrome-fg-strong": "ui['SearchEverywhere'].Tab['selectedForeground'] is a tab text value reused as the strong chrome text role",
+      "soft": "colors['Gray9'] is the next lighter grey of the same ramp; ui['SearchEverywhere'].Advertiser['foreground'] (Gray8) measures 3.98:1 on the panel, below 4.5:1"
     }
   },
   "palette": {
@@ -26,7 +27,7 @@
     },
     "soft": {
       "file": "dark-theme-source.json",
-      "path": "ui.SearchEverywhere.Advertiser.foreground"
+      "path": "colors.Gray9"
     },
     "selection-bg": {
       "file": "dark-theme-source.json",

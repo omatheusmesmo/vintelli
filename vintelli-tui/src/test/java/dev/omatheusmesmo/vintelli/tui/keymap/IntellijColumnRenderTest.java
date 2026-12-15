@@ -8,6 +8,7 @@ import dev.omatheusmesmo.vintelli.tui.TerminalToolWindow;
 import dev.omatheusmesmo.vintelli.tui.ToolWindow;
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Rect;
+import dev.tamboui.style.Modifier;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.tui.event.KeyEvent;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,6 +28,7 @@ class IntellijColumnRenderTest {
 
     private static final List<ToolWindow> WINDOWS = windowList();
     private static final Rect PALETTE_AREA = new Rect(0, 0, 80, 30);
+    private static final String INTELLIJ_HINT = "(IntelliJ: ";
 
     private static List<ToolWindow> windowList() {
         ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
@@ -107,6 +110,67 @@ class IntellijColumnRenderTest {
                     .orElseThrow(() -> new AssertionError("no help row for " + action.label()));
             assertTrue(row.contains(keymap.describeBindings(action.id())), action.id() + " lost its chord: " + row);
         }
+    }
+
+    @Test
+    void theIntellijHintOfTheHelpOverlayIsItalicAndNeverDim() {
+        Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, WINDOWS);
+        KeymapHelpOverlay overlay = new KeymapHelpOverlay(keymap);
+        overlay.open();
+        Rect area = new Rect(0, 0, 80, 130);
+
+        Buffer buffer = renderBuffer(area, (frame, rect) -> overlay.render(frame, rect));
+
+        assertIntellijHintsReadAsHints(buffer, area, true);
+    }
+
+    @Test
+    void theIntellijHintOfThePaletteIsNeverDim() {
+        Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, WINDOWS);
+        CommandPalette palette = new CommandPalette(keymap.actions(), keymap);
+        palette.open();
+        Rect tall = new Rect(0, 0, 80, 130);
+
+        Buffer buffer = renderBuffer(tall, (frame, area) -> palette.render(frame, area));
+
+        assertIntellijHintsReadAsHints(buffer, tall, false);
+    }
+
+    private static void assertIntellijHintsReadAsHints(Buffer buffer, Rect area, boolean everyHintIsItalic) {
+        int hints = 0;
+        int italicHints = 0;
+        for (int y = 0; y < area.height(); y++) {
+            String line = rowText(buffer, area, y);
+            for (int x = line.indexOf(INTELLIJ_HINT); x >= 0; x = line.indexOf(INTELLIJ_HINT, x + 1)) {
+                Set<Modifier> modifiers = buffer.get(x, y).style().addModifiers();
+                if (modifiers.contains(Modifier.REVERSED)) {
+                    continue;
+                }
+                hints++;
+                assertFalse(modifiers.contains(Modifier.DIM), "an IntelliJ hint is dimmed: " + line);
+                if (modifiers.contains(Modifier.ITALIC)) {
+                    italicHints++;
+                } else if (everyHintIsItalic) {
+                    throw new AssertionError("an IntelliJ hint of the help overlay lost its italic: " + line);
+                }
+            }
+        }
+        assertTrue(hints > 0, "the rendered area shows an IntelliJ hint to check");
+        assertTrue(italicHints > 0, "an unselected IntelliJ hint keeps its italic");
+    }
+
+    private static String rowText(Buffer buffer, Rect area, int y) {
+        StringBuilder text = new StringBuilder();
+        for (int x = 0; x < area.width(); x++) {
+            text.append(buffer.get(x, y).symbol());
+        }
+        return text.toString();
+    }
+
+    private static Buffer renderBuffer(Rect area, BiConsumer<Frame, Rect> draw) {
+        Buffer buffer = Buffer.empty(area);
+        draw.accept(Frame.forTesting(buffer), area);
+        return buffer;
     }
 
     private static String paletteRow(Keymap keymap, String filter, String label) {

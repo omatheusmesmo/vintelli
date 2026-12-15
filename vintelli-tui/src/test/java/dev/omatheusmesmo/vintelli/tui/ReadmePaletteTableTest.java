@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ReadmePaletteTableTest {
 
     private static final Path README = Path.of("..", "docs", "themes.md");
-    private static final int TABLE_ROWS = 14;
+    private static final int TABLE_ROWS = 15;
 
     @Test
     void everyDocumentedIndexIsTheIndexOfTheDowngrade() {

@@ -11,7 +11,7 @@
  * $editor-constant, which uses the New UI Blue9 accent in place of its pink
  * source color. Source
  * keys are cited on every variable against verbatim excerpts of those files;
- * the packaged `theme-source-*` test resolves both. One role reuses a value
+ * the packaged `theme-source-*` test resolves both. Some roles reuse a value
  * chosen from a neighbouring official element rather than one named for
  * that exact role; that line says "chosen from". No value is hand picked.
  *
@@ -30,7 +30,7 @@ $panel            : #2B2D30;       /* ui["*"].background = colors.Gray2 */
 $chrome-fg        : #DFE1E5;       /* ui["*"].foreground = colors.Gray12 */
 $chrome-fg-strong : #FFFFFF;       /* chosen from: ui["SearchEverywhere"].Tab.selectedForeground = colors.Gray14 */
 $muted            : #6F737A;       /* ui["*"].infoForeground = colors.Gray7 */
-$soft             : #868A91;       /* ui["SearchEverywhere"].Advertiser.foreground = colors.Gray8 */
+$soft             : #9DA0A8;       /* chosen from: colors.Gray9, the next lighter grey, for 4.5:1 hint contrast on the panel */
 $selection-bg     : #2E436E;       /* ui["*"].selectionBackground = colors.Blue2 */
 $selection-fg     : #DFE1E5;       /* ui["*"].selectionForeground = colors.Gray12 */
 $tab-selected-bg  : #3574F0;       /* ui["ToolWindow"].Button.selectedBackground = colors.Blue6 */
