@@ -91,7 +91,7 @@ class RunConfigurationPickerInteractionTest {
             assertEquals("maven:quarkus:dev", window.selectedConfigurationLabel());
             openFromPalette(fixture);
             for (int index = 0; index < 15; index++) fixture.press(KeyCode.DOWN);
-            fixture.resize(90, 16);
+            fixture.resize(90, 20);
             click(fixture, "configuration-13", 1);
             assertEquals("configuration-13", window.selectedConfigurationLabel());
             assertEquals("configuration-13", store.load().orElseThrow());

@@ -405,7 +405,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                 .collect(Collectors.toSet());
         this.shellLayout = layoutStore.load(allWindowIds, defaultVisibleWindowIds);
         this.toolWindowHost = new ToolWindowHost(this.toolWindows, shellLayout, toolWindowShellHost());
-        this.paneLayout = new PaneLayoutController(shellLayout, layoutStore, paneLayoutHost());
+        this.paneLayout = new PaneLayoutController(shellLayout, layoutStore, paneLayoutHost(), config.compactWidth());
         this.keymapSupplier = keymapSupplier;
         if (!this.toolWindows.isEmpty()) {
             state.selectToolWindow(this.toolWindows.get(0).id());

@@ -44,6 +44,14 @@ stays idle. Set `vintelli.tui.marquee=false` (or `VINTELLI_TUI_MARQUEE=false`) t
 turn the motion off; the project tree then cuts the selected name with an
 ellipsis at the end.
 
+In a terminal narrower than `vintelli.tui.compact-width` columns (an integer
+count of terminal columns, default `100`; `0` or a negative value never
+switches to the compact layout), an open ACP side window is drawn 20 columns wide instead of 32, and the
+project tree hides when the editor would keep fewer than 40 text columns beside
+it. Resizing the terminal back widens the layout again; the choice is not
+stored. A terminal below 60 columns or 20 rows shows a size notice in place of
+the layout, which names the recommended 80x24.
+
 The Maven window (`Alt+9`) groups lifecycle phases and declared plugin goals by
 module. Use Enter or double-click to run a goal. Module runs pass
 `-pl <module>` and show their output in the Run window.

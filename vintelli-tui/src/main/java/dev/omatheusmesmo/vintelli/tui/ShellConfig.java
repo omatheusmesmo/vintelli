@@ -9,6 +9,7 @@ import dev.omatheusmesmo.vintelli.api.idea.IdeaMcpConnection;
 import dev.omatheusmesmo.vintelli.api.search.ProjectSearch;
 import dev.omatheusmesmo.vintelli.api.statusbar.StatusBarWidgetContributor;
 import dev.omatheusmesmo.vintelli.tui.keymap.Keymap;
+import dev.omatheusmesmo.vintelli.tui.layout.ShellLayout;
 import dev.omatheusmesmo.vintelli.tui.layout.ShellLayoutStore;
 import java.util.List;
 import java.util.function.Supplier;
@@ -18,7 +19,7 @@ public record ShellConfig(List<ToolWindow> toolWindows, ShellState state, Suppli
         CapabilityRegistry capabilityRegistry, List<VersionControlCapability> vcsProviders, boolean persistLayout,
         List<? extends StatusBarWidgetContributor> statusBarContributors, ProjectFileOperations fileOperations,
         IdeaMcpConnection ideaMcpConnection, IdeaStatusBadge ideaStatus, ShellLayoutStore layoutStore,
-        boolean marquee, List<ProjectDependencyGraphProvider> dependencyGraphProviders) {
+        boolean marquee, List<ProjectDependencyGraphProvider> dependencyGraphProviders, int compactWidth) {
 
     public ShellConfig(List<ToolWindow> toolWindows, ShellState state, Supplier<Keymap> keymapSupplier,
             ShellThemes themes, ProjectSearch projectSearch, List<NavigationCapability> navigationProviders,
@@ -28,7 +29,7 @@ public record ShellConfig(List<ToolWindow> toolWindows, ShellState state, Suppli
             ShellLayoutStore layoutStore, boolean marquee) {
         this(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders, capabilityRegistry,
                 vcsProviders, persistLayout, statusBarContributors, fileOperations, ideaMcpConnection, ideaStatus,
-                layoutStore, marquee, List.of());
+                layoutStore, marquee, List.of(), ShellLayout.DEFAULT_COMPACT_WIDTH);
     }
 
     /**
@@ -45,7 +46,7 @@ public record ShellConfig(List<ToolWindow> toolWindows, ShellState state, Suppli
     public ShellConfig withMarquee(boolean marquee) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withKeymap(Keymap keymap) {
@@ -55,72 +56,78 @@ public record ShellConfig(List<ToolWindow> toolWindows, ShellState state, Suppli
     public ShellConfig withKeymapSupplier(Supplier<Keymap> keymapSupplier) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withProjectSearch(ProjectSearch projectSearch) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withNavigationProviders(List<NavigationCapability> navigationProviders) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withCapabilityRegistry(CapabilityRegistry capabilityRegistry) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withVcsProviders(List<VersionControlCapability> vcsProviders) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withPersistLayout(boolean persistLayout) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withStatusBarContributors(List<? extends StatusBarWidgetContributor> statusBarContributors) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withFileOperations(ProjectFileOperations fileOperations) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withIdeaMcpConnection(IdeaMcpConnection ideaMcpConnection) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withIdeaStatus(IdeaStatusBadge ideaStatus) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withLayoutStore(ShellLayoutStore layoutStore) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 
     public ShellConfig withDependencyGraphProviders(List<ProjectDependencyGraphProvider> providers) {
         return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
                 capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
-                ideaMcpConnection, ideaStatus, layoutStore, marquee, providers);
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, providers, compactWidth);
+    }
+
+    public ShellConfig withCompactWidth(int compactWidth) {
+        return new ShellConfig(toolWindows, state, keymapSupplier, themes, projectSearch, navigationProviders,
+                capabilityRegistry, vcsProviders, persistLayout, statusBarContributors, fileOperations,
+                ideaMcpConnection, ideaStatus, layoutStore, marquee, dependencyGraphProviders, compactWidth);
     }
 }

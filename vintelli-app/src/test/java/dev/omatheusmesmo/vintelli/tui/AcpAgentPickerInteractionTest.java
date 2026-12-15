@@ -66,7 +66,7 @@ class AcpAgentPickerInteractionTest {
             fixture.press('8', KeyModifiers.ALT);
             fixture.press(KeyCode.ENTER);
             for (int index = 0; index < 11; index++) fixture.press(KeyCode.DOWN);
-            fixture.resize(90, 16);
+            fixture.resize(110, 20);
             Rect area = fixture.pilot().findElement("tool-acp.agents");
             fixture.pilot().click(2, area.y() + 2);
             assertTrue(chat.opened.isEmpty());

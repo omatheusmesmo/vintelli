@@ -67,7 +67,7 @@ class VintelliTuiResizeIT {
             awaitFirstFrame(process, screen);
 
             for (int resize = 0; resize < RESIZES && process.isAlive(); resize++) {
-                process.setWinSize(new WinSize(100 + resize % 40, 30 + resize % 10));
+                process.setWinSize(new WinSize(70 + resize % 60, 30 + resize % 10));
                 Thread.sleep(RESIZE_PAUSE_MILLIS);
             }
 

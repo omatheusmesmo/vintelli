@@ -263,7 +263,7 @@ class CapabilityStateInteractionContractTest {
                         new ProblemsToolWindow(registry, editor, () -> themes, Optional.of(IDEA_URL))),
                 themes, registry, uiWork)) {
             fixture.press('6', KeyModifiers.ALT);
-            fixture.resize(80, 16);
+            fixture.resize(80, 20);
             assertTrue(fixture.await(() -> fixture.renderedText().contains("skipped idea: not connected"),
                     Duration.ofSeconds(3)), fixture.renderedText());
             String screen = fixture.renderedText();

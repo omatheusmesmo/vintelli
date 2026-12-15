@@ -24,7 +24,7 @@ class PaneDefaultsTest {
     }
 
     @Test
-    void theProjectShrinksSoTheEditorKeepsItsFortyColumnsAtSixtyByEighteen() {
+    void theProjectShrinksSoTheEditorKeepsItsFortyColumnsAtSixtyColumns() {
         int project = PaneLayoutController.defaultProjectWidth(60, CLOSED_RIGHT_STRIPE);
 
         assertEquals(13, project);
@@ -67,7 +67,7 @@ class PaneDefaultsTest {
     }
 
     @Test
-    void theBottomPaneShrinksSoTheEditorKeepsItsFiveRowsAtSixtyByEighteenAndFiftyByFifteen() {
+    void theBottomPaneShrinksSoTheEditorKeepsItsFiveRowsAtSmallHeights() {
         assertEquals(10, ToolWindowHost.defaultBottomRows(DEFAULT_BOTTOM_ROWS, 18, false));
         assertEquals(7, ToolWindowHost.defaultBottomRows(DEFAULT_BOTTOM_ROWS, 15, false));
         assertEquals(ShellLayout.MIN_EDITOR_HEIGHT, editorRows(18, 10));

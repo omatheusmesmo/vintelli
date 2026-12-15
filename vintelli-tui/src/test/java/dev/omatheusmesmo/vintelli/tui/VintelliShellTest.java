@@ -212,16 +212,56 @@ class VintelliShellTest {
     }
 
     @Test
+    void anAcpPaneOpenedInAnEightyByTwentyFourTerminalLeavesTheEditorItsCodeColumns() throws Exception {
+        VintelliShell shell = new VintelliShell(ShellConfig.of(windowsWithAcp(), new ShellState(), defaultThemes()));
+        int iconRow = findRow(offlineFrame(shell), VIEWPORT.width() - 1, "A");
+        try (MouseShellRunner test = runMouseShell(shell, SIZE)) {
+            Pilot pilot = test.pilot();
+            pilot.pause(STARTUP);
+
+            pilot.click(VIEWPORT.width() - 1, iconRow);
+            settle(pilot);
+
+            assertTrue(shell.isToolWindowVisible("acp.agents"), shell.status());
+            assertFalse(pilot.hasElement("project-panel"), "the project pane gives way to the editor");
+            Rect editor = pilot.findElement("editor-panel");
+            assertTrue(editor.width() >= PaneLayoutController.COMPACT_EDITOR_WIDTH, "editor columns: " + editor);
+        }
+    }
+
+    @Test
+    void anOpenAcpPaneFollowsTheTerminalBetweenWideAndCompactSizesWithoutARestart() throws Exception {
+        VintelliShell shell = new VintelliShell(ShellConfig.of(windowsWithAcp(), new ShellState(), defaultThemes()));
+        try (MouseShellRunner test = runMouseShell(shell, WIDE)) {
+            Pilot pilot = test.pilot();
+            pilot.pause(STARTUP);
+            pilot.click(WIDE.width() - 1, frameRowOf(test.renderedFrame(), WIDE.width() - 1, "A"));
+            settle(pilot);
+            assertTrue(shell.isToolWindowVisible("acp.agents"), shell.status());
+            assertTrue(pilot.hasElement("project-panel"), "the project pane is drawn at 150 columns");
+
+            test.resize(pilot, SIZE);
+            Rect editor = test.awaitElementArea("editor-panel", SIZE);
+            assertFalse(pilot.hasElement("project-panel"), "the project pane gives way at 80 columns");
+            assertTrue(editor.width() >= PaneLayoutController.COMPACT_EDITOR_WIDTH, "editor columns: " + editor);
+
+            test.resize(pilot, WIDE);
+            Rect project = test.awaitElementArea("project-panel", WIDE);
+            assertTrue(project.width() >= ShellLayout.MIN_PROJECT_WIDTH, "project columns: " + project);
+            assertTrue(shell.isToolWindowVisible("acp.agents"), "resizing does not hide the window");
+        }
+    }
+
+    @Test
     void aHiddenSideWindowFreesItsSpaceAndItsStripeIconStaysInPlace() throws Exception {
         VintelliShell shell = new VintelliShell(ShellConfig.of(windowsWithAcp(), new ShellState(), defaultThemes()));
         int iconRow = findRow(offlineFrame(shell), VIEWPORT.width() - 1, "A");
         try (MouseShellRunner test = runMouseShell(shell, SIZE)) {
             Pilot pilot = test.pilot();
             pilot.pause(STARTUP);
+            int editorInitial = pilot.findElement("editor-panel").width();
             pilot.click(VIEWPORT.width() - 1, iconRow);
             settle(pilot);
-            int rightBefore = pilot.findElement("right-stripe").width();
-            int editorBefore = pilot.findElement("editor-panel").width();
 
             pilot.click(VIEWPORT.width() - 1, iconRow);
             settle(pilot);
@@ -229,8 +269,8 @@ class VintelliShellTest {
             assertFalse(shell.isToolWindowVisible("acp.agents"), shell.status());
             assertEquals(VintelliShell.TOOL_STRIP_WIDTH, pilot.findElement("right-stripe").width(),
                     "a hidden side window leaves only the strip");
-            assertEquals(editorBefore + rightBefore - VintelliShell.TOOL_STRIP_WIDTH,
-                    pilot.findElement("editor-panel").width(), "the editor takes the freed columns");
+            assertEquals(editorInitial, pilot.findElement("editor-panel").width(),
+                    "closing the side window gives the editor its layout back, including the project pane");
             String frame = test.renderedFrame();
             assertTrue(frame.split("\n", -1)[iconRow].endsWith("A"),
                     "the strip keeps the icon of the hidden window: " + frame);
@@ -560,11 +600,11 @@ class VintelliShellTest {
     }
 
     @Test
-    void theEditorKeepsItsMinimumSizeAtSixtyByEighteenAndTheProjectShrinksToLeaveIt() throws Exception {
+    void theEditorKeepsItsMinimumSizeAtSixtyByTwentyAndTheProjectShrinksToLeaveIt() throws Exception {
         ShellLayoutStore store = new ShellLayoutStore(project.resolve("config"), project);
         VintelliShell shell = new VintelliShell(ShellConfig.of(windowsWithAcp(), new ShellState(), defaultThemes())
                 .withLayoutStore(store));
-        try (MouseShellRunner test = runMouseShell(shell, SIXTY_BY_EIGHTEEN)) {
+        try (MouseShellRunner test = runMouseShell(shell, SIXTY_BY_TWENTY)) {
             Pilot pilot = test.pilot();
             pilot.pause(STARTUP);
 
@@ -576,11 +616,11 @@ class VintelliShellTest {
     }
 
     @Test
-    void theEditorKeepsItsMinimumSizeAtFiftyByFifteen() throws Exception {
+    void theEditorKeepsItsMinimumSizeAtSixtyByTwenty() throws Exception {
         ShellLayoutStore store = new ShellLayoutStore(project.resolve("config"), project);
         VintelliShell shell = new VintelliShell(ShellConfig.of(defaultWindows(), new ShellState(), defaultThemes())
                 .withLayoutStore(store));
-        try (MouseShellRunner test = runMouseShell(shell, FIFTY_BY_FIFTEEN)) {
+        try (MouseShellRunner test = runMouseShell(shell, SIXTY_BY_TWENTY)) {
             Pilot pilot = test.pilot();
             pilot.pause(STARTUP);
 
@@ -595,8 +635,9 @@ class VintelliShellTest {
         String below = bufferText(offlineFrame(defaultShell(), BELOW_MINIMUM));
         String atMinimum = bufferText(offlineFrame(defaultShell(), AT_MINIMUM));
 
-        assertTrue(below.contains("Terminal too small: 38x9"), below);
-        assertTrue(below.contains("(minimum 40x10)"), below);
+        assertTrue(below.contains("Terminal too small"), below);
+        assertTrue(below.contains("need 80x24 (now 38x9)"), below);
+        assertTrue(below.contains("(minimum 60x20)"), below);
         assertFalse(below.contains("Editor"), below);
         assertFalse(below.contains("Project"), below);
         assertFalse(atMinimum.contains("Terminal too small"), atMinimum);
@@ -620,7 +661,7 @@ class VintelliShellTest {
     }
 
     @Test
-    void aTerminalShrunkBelowTheLayoutMinimumAndBackRestoresTheDefaultPaneSizes() throws Exception {
+    void aTerminalShrunkToTheMinimumAndBackRestoresTheDefaultPaneSizes() throws Exception {
         ShellLayoutStore store = new ShellLayoutStore(project.resolve("config"), project);
         VintelliShell shell = new VintelliShell(ShellConfig.of(defaultWindows(), new ShellState(), defaultThemes())
                 .withLayoutStore(store));
@@ -630,10 +671,10 @@ class VintelliShellTest {
             Rect editorBefore = test.awaitElementArea("editor-panel", SIZE);
             int bottomBefore = test.awaitElementArea("bottom-stripe", SIZE).height();
 
-            test.resize(pilot, FIFTY_BY_FIFTEEN);
-            Rect shrunk = test.awaitElementArea("editor-panel", FIFTY_BY_FIFTEEN);
-            assertTrue(shrunk.height() >= ShellLayout.MIN_EDITOR_HEIGHT, "editor rows at 50x15: " + shrunk);
-            assertTrue(shrunk.width() >= ShellLayout.MIN_EDITOR_WIDTH, "editor columns at 50x15: " + shrunk);
+            test.resize(pilot, SIXTY_BY_TWENTY);
+            Rect shrunk = test.awaitElementArea("editor-panel", SIXTY_BY_TWENTY);
+            assertTrue(shrunk.height() >= ShellLayout.MIN_EDITOR_HEIGHT, "editor rows at 60x20: " + shrunk);
+            assertTrue(shrunk.width() >= ShellLayout.MIN_EDITOR_WIDTH, "editor columns at 60x20: " + shrunk);
 
             test.resize(pilot, SIZE);
             assertEquals(projectBefore, test.awaitElementArea("project-panel", SIZE).width(),
@@ -645,7 +686,7 @@ class VintelliShellTest {
     }
 
     @Test
-    void aTerminalAtTheMinimumHidesTheDefaultBottomPaneAndShowsItAgainWhenItGrows() throws Exception {
+    void aTerminalAtTheMinimumKeepsTheDefaultBottomPaneBesideTheEditorRows() throws Exception {
         ShellLayoutStore store = new ShellLayoutStore(project.resolve("config"), project);
         VintelliShell shell = new VintelliShell(ShellConfig.of(defaultWindows(), new ShellState(), defaultThemes())
                 .withLayoutStore(store));
@@ -654,26 +695,27 @@ class VintelliShellTest {
             pilot.pause(STARTUP);
 
             Rect editor = pilot.findElement("editor-panel");
-            assertEquals(AT_MINIMUM.height() - 2, editor.height(), "the editor takes the rows of the hidden pane");
-            assertTrue(shell.isToolWindowVisible("run"), "hiding by size does not change the stored windows");
+            assertTrue(editor.height() >= ShellLayout.MIN_EDITOR_HEIGHT, "editor rows at the minimum: " + editor);
+            assertEquals(11, pilot.findElement("bottom-stripe").height(), "the default bottom pane fits at the minimum");
+            assertTrue(shell.isToolWindowVisible("run"), "the stored windows are unchanged at the minimum");
 
             test.resize(pilot, SIZE);
             settle(pilot);
-            assertEquals(11, pilot.findElement("bottom-stripe").height(), "the bottom pane comes back at its default");
+            assertEquals(11, pilot.findElement("bottom-stripe").height(), "the bottom pane keeps its default after growing");
         }
     }
 
     @Test
-    void aCustomizedProjectKeepsItsWidthAtSixtyByEighteen() throws Exception {
+    void aCustomizedProjectKeepsItsWidthAtSixtyByTwenty() throws Exception {
         ShellLayoutStore store = new ShellLayoutStore(project.resolve("config"), project);
         store.save(customizedLayout(0.6, ShellLayout.DEFAULT_BOTTOM_RATIO, defaultWindows()));
         VintelliShell shell = new VintelliShell(ShellConfig.of(defaultWindows(), new ShellState(), defaultThemes())
                 .withLayoutStore(store));
-        try (MouseShellRunner test = runMouseShell(shell, SIXTY_BY_EIGHTEEN)) {
+        try (MouseShellRunner test = runMouseShell(shell, SIXTY_BY_TWENTY)) {
             Pilot pilot = test.pilot();
             pilot.pause(STARTUP);
 
-            assertEquals((int) Math.round(0.6 * (SIXTY_BY_EIGHTEEN.width() - VintelliShell.TOOL_STRIP_WIDTH)),
+            assertEquals((int) Math.round(0.6 * (SIXTY_BY_TWENTY.width() - VintelliShell.TOOL_STRIP_WIDTH)),
                     pilot.findElement("project-panel").width(), "a dragged project size is not shrunk by the default rule");
         }
     }
@@ -683,10 +725,10 @@ class VintelliShellTest {
         ShellLayoutStore store = new ShellLayoutStore(project.resolve("config"), project);
         VintelliShell shell = new VintelliShell(ShellConfig.of(windowsWithAcp(), new ShellState(), defaultThemes())
                 .withLayoutStore(store));
-        try (MouseShellRunner test = runMouseShell(shell, SIXTY_BY_EIGHTEEN)) {
+        try (MouseShellRunner test = runMouseShell(shell, SIXTY_BY_TWENTY)) {
             Pilot pilot = test.pilot();
             pilot.pause(STARTUP);
-            pilot.click(SIXTY_BY_EIGHTEEN.width() - 1, frameRowOf(test.renderedFrame(), SIXTY_BY_EIGHTEEN.width() - 1, "A"));
+            pilot.click(SIXTY_BY_TWENTY.width() - 1, frameRowOf(test.renderedFrame(), SIXTY_BY_TWENTY.width() - 1, "A"));
             settle(pilot);
             assertFalse(pilot.hasElement("project-panel"), "the default project pane yields to the open right window");
 
@@ -1311,10 +1353,10 @@ class VintelliShellTest {
     private static final String FIND_GLYPH = "";
     private static final Size SIZE = new Size(VIEWPORT.width(), VIEWPORT.height());
     private static final Size WIDE = new Size(150, 42);
-    private static final Size SIXTY_BY_EIGHTEEN = new Size(60, 18);
-    private static final Size FIFTY_BY_FIFTEEN = new Size(50, 15);
+    private static final Size SIXTY_BY_TWENTY = new Size(60, 20);
+    private static final Size AT_COMPACT_WIDTH = new Size(100, 24);
     private static final Size BELOW_MINIMUM = new Size(38, 9);
-    private static final Size AT_MINIMUM = new Size(40, 10);
+    private static final Size AT_MINIMUM = new Size(60, 20);
     private static final int MENU_ROW = 0;
     private static final int LEFT_TAB_ROW = 1; // Left stripe tab bar (empty in default)
     private static final int FIRST_PROJECT_ROW = 2; // Project panel now starts at row 2
@@ -4255,7 +4297,7 @@ class VintelliShellTest {
         if (!shell.isToolWindowVisible("acp.agents")) {
             shell.toggleToolWindow("acp.agents");
         }
-        try (MouseShellRunner test = runMouseShell(shell, SIZE)) {
+        try (MouseShellRunner test = runMouseShell(shell, AT_COMPACT_WIDTH)) {
             Pilot pilot = test.pilot();
             assertTrue(pilot.hasElement("right-stripe"), test.renderedFrame());
             Rect editorBefore = pilot.findElement("editor-panel");
@@ -4263,8 +4305,8 @@ class VintelliShellTest {
             int pressY = editorBefore.y() + 2;
 
             pilot.mousePress(MouseButton.LEFT, pilot.findElement("pane-separator-vertical").x(), pressY);
-            test.drag(MouseEvent.drag(MouseButton.LEFT, SIZE.width() - 1, pressY));
-            pilot.mouseRelease(MouseButton.LEFT, SIZE.width() - 1, SIZE.height() - 1);
+            test.drag(MouseEvent.drag(MouseButton.LEFT, AT_COMPACT_WIDTH.width() - 1, pressY));
+            pilot.mouseRelease(MouseButton.LEFT, AT_COMPACT_WIDTH.width() - 1, AT_COMPACT_WIDTH.height() - 1);
             settle(pilot);
 
             Rect editorAfter = pilot.findElement("editor-panel");
@@ -4273,7 +4315,7 @@ class VintelliShellTest {
             assertTrue(editorAfter.width() + 1 >= ShellLayout.MIN_EDITOR_WIDTH,
                     "the editor and its separator column keep the minimum width when clamping the project splitter: "
                             + editorAfter);
-            int projectAreaWidth = SIZE.width() - VintelliShell.TOOL_STRIP_WIDTH;
+            int projectAreaWidth = AT_COMPACT_WIDTH.width() - VintelliShell.TOOL_STRIP_WIDTH;
             assertEquals((double) pilot.findElement("project-panel").width() / projectAreaWidth,
                     store.load().projectRatio(), 0.0001, "the ratio is measured against the width without the left strip");
         }

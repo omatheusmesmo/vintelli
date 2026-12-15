@@ -23,6 +23,7 @@ class PaneLayoutControllerTest {
     private static final int VIEWPORT_HEIGHT = 40;
     private static final int SPLITTER_X = PaneLayoutController.TOOL_STRIP_WIDTH + PaneLayoutController.PROJECT_PANEL_WIDTH;
     private static final int BOTTOM_SPLITTER_Y = 30;
+    private static final int EDITOR_GUTTER = 6;
 
     @TempDir
     Path tempDir;
@@ -38,7 +39,78 @@ class PaneLayoutControllerTest {
         store = new ShellLayoutStore(tempDir.resolve("config"), project);
         layout = store.load();
         host = new FakeHost(layout);
-        controller = new PaneLayoutController(layout, store, host);
+        controller = new PaneLayoutController(layout, store, host, ShellLayout.DEFAULT_COMPACT_WIDTH);
+    }
+
+    @Test
+    void anOpenAcpPanelInAnEightyColumnTerminalLeavesTheEditorItsFortyTextColumns() {
+        resize(80, 24);
+        openAcp();
+
+        assertFalse(controller.projectShown());
+        assertTrue(editorWidth() - EDITOR_GUTTER >= 40, "editor columns: " + editorWidth());
+    }
+
+    @Test
+    void anOpenAcpPanelInASixtyColumnTerminalKeepsTwentyColumnsOfCode() {
+        resize(60, 20);
+        openAcp();
+
+        assertFalse(controller.projectShown());
+        assertTrue(editorWidth() - EDITOR_GUTTER >= 20, "editor columns: " + editorWidth());
+    }
+
+    @Test
+    void aProjectPaneBesideACompactAcpPanelStillLeavesTheEditorItsCompactWidth() {
+        resize(96, 24);
+        openAcp();
+
+        assertTrue(controller.projectShown());
+        assertTrue(editorWidth() >= PaneLayoutController.COMPACT_EDITOR_WIDTH, "editor columns: " + editorWidth());
+    }
+
+    @Test
+    void theCompactLayoutReturnsWhenTheTerminalGrowsWithoutStoringTheChoice() {
+        resize(80, 24);
+        openAcp();
+        assertFalse(controller.projectShown());
+
+        resize(120, 40);
+
+        assertTrue(controller.projectShown());
+        assertEquals(PaneLayoutController.ACP_SIDE_PANEL_WIDTH + PaneLayoutController.TOOL_STRIP_WIDTH,
+                controller.rightStripeWidth());
+        assertTrue(layout.isProjectVisible(), "the compact choice is never stored");
+    }
+
+    @Test
+    void theAcpPanelKeepsItsWidthAtOneHundredColumns() {
+        resize(100, 30);
+        openAcp();
+
+        assertEquals(PaneLayoutController.ACP_SIDE_PANEL_WIDTH + PaneLayoutController.TOOL_STRIP_WIDTH,
+                controller.rightStripeWidth());
+        assertTrue(controller.projectShown());
+    }
+
+    @Test
+    void theConfiguredCompactWidthDecidesWhereTheAcpPanelNarrows() {
+        resize(80, 24);
+        openAcp();
+        PaneLayoutController wider = new PaneLayoutController(layout, store, host, 70);
+
+        assertEquals(PaneLayoutController.ACP_SIDE_PANEL_WIDTH + PaneLayoutController.TOOL_STRIP_WIDTH,
+                wider.rightStripeWidth());
+        assertEquals(PaneLayoutController.SIDE_PANEL_WIDTH + PaneLayoutController.TOOL_STRIP_WIDTH,
+                controller.rightStripeWidth());
+    }
+
+    @Test
+    void aCompactTerminalWithoutASideWindowKeepsTheFixedProjectWidth() {
+        resize(80, 24);
+
+        assertTrue(controller.compact());
+        assertEquals(PaneLayoutController.PROJECT_PANEL_WIDTH, controller.projectWidth());
     }
 
     @Test
@@ -179,6 +251,21 @@ class PaneLayoutControllerTest {
 
         assertTrue(controller.release());
         assertEquals((double) (available - editorHeight) / available, store.load().bottomRatio(), 1e-9);
+    }
+
+    private void resize(int width, int height) {
+        host.viewport = new Area(0, 0, width, height);
+    }
+
+    private void openAcp() {
+        host.rightRegistered = true;
+        host.rightVisible = true;
+        host.activeRightIsAgents = true;
+    }
+
+    private int editorWidth() {
+        return host.viewport().width() - controller.leftRegionWidth(controller.projectWidth())
+                - controller.rightStripeWidth();
     }
 
     /** A shell stand-in that reports the layout the controller last placed, as the next frame would measure it. */
