@@ -6,6 +6,8 @@ readonly DEFAULT_REPO_URL="${VINTELLI_REPO_URL:-https://github.com/omatheusmesmo
 readonly DEFAULT_RELEASES_API="${VINTELLI_RELEASES_API:-https://api.github.com/repos/omatheusmesmo/vintelli/releases}"
 readonly DEFAULT_RELEASE_DOWNLOAD_BASE="${VINTELLI_RELEASE_DOWNLOAD_BASE:-https://github.com/omatheusmesmo/vintelli/releases/download}"
 readonly REQUIRED_JAVA_MAJOR="${VINTELLI_REQUIRED_JAVA_MAJOR:-25}"
+readonly AOT_MIN_JAVA_MAJOR=25
+readonly JVM_TUNING_FLAGS=(-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xmx768m)
 
 SOURCE_DIR=""
 PREFIX_DIR=""
@@ -21,6 +23,8 @@ BACKUP_RUNTIME=""
 BACKUP_ACTIVE=false
 INSTALL_BIN=""
 RUNTIME_DIR=""
+INSTALL_MODE_REASON=""
+NATIVE_DECISION_REASON=""
 
 log_info() {
     printf '[INFO] %s\n' "$*"
@@ -377,6 +381,7 @@ write_jvm_wrapper() {
     local target="$1"
     local jar_path="$2"
     local install_java="$3"
+    local aot_cache="$4"
     local template
     template="$(cat <<'WRAPPER'
 #!/usr/bin/env bash
@@ -384,15 +389,16 @@ set -euo pipefail
 readonly VINTELLI_JAR="__VINTELLI_JAR__"
 readonly VINTELLI_INSTALL_JAVA="__VINTELLI_INSTALL_JAVA__"
 readonly VINTELLI_REQUIRED_JAVA_MAJOR="__VINTELLI_REQUIRED_JAVA_MAJOR__"
+readonly VINTELLI_AOT_CACHE="__VINTELLI_AOT_CACHE__"
 if [ ! -f "$VINTELLI_JAR" ]; then
     printf 'vintelli error: runtime jar not found at %s\n' "$VINTELLI_JAR" >&2
     exit 1
 fi
 usable_java() {
     [ -x "$1" ] || return 1
-    local major
-    major="$("$1" -version 2>&1 | sed -n '1s/.*version "\([0-9][0-9]*\).*/\1/p' || true)"
-    [ -n "$major" ] && [ "$major" -ge "$VINTELLI_REQUIRED_JAVA_MAJOR" ]
+    JAVA_VERSION_LINE="$("$1" -version 2>&1 | head -n 1 || true)"
+    JAVA_MAJOR="$(printf '%s\n' "$JAVA_VERSION_LINE" | sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p')"
+    [ -n "$JAVA_MAJOR" ] && [ "$JAVA_MAJOR" -ge "$VINTELLI_REQUIRED_JAVA_MAJOR" ]
 }
 JAVA_EXEC=""
 for candidate in "${VINTELLI_JAVA:-}" "${JAVA_HOME:+${JAVA_HOME}/bin/java}" "$(command -v java 2>/dev/null || true)" "$VINTELLI_INSTALL_JAVA"; do
@@ -406,16 +412,75 @@ if [ -z "$JAVA_EXEC" ]; then
     printf 'Install JDK %s+ or point VINTELLI_JAVA at its bin/java.\n' "$VINTELLI_REQUIRED_JAVA_MAJOR" >&2
     exit 1
 fi
-if [ -n "${VINTELLI_LOG_LEVEL:-}" ]; then
-    exec "$JAVA_EXEC" -Dquarkus.log.level="${VINTELLI_LOG_LEVEL}" -jar "$VINTELLI_JAR" "$@"
+JVM_OPTS=(__VINTELLI_JVM_FLAGS__)
+if [ -s "$VINTELLI_AOT_CACHE" ] && [ -n "$JAVA_MAJOR" ] && [ "$JAVA_MAJOR" -ge __VINTELLI_AOT_MIN_JAVA_MAJOR__ ] && [ "$(cat "${VINTELLI_AOT_CACHE}.key" 2>/dev/null || true)" = "$JAVA_VERSION_LINE" ]; then
+    JVM_OPTS+=("-XX:AOTCache=${VINTELLI_AOT_CACHE}" "-Xlog:aot=off")
 fi
-exec "$JAVA_EXEC" -jar "$VINTELLI_JAR" "$@"
+if [ -n "${VINTELLI_LOG_LEVEL:-}" ]; then
+    JVM_OPTS+=("-Dquarkus.log.level=${VINTELLI_LOG_LEVEL}")
+fi
+exec "$JAVA_EXEC" "${JVM_OPTS[@]}" -jar "$VINTELLI_JAR" "$@"
 WRAPPER
 )"
+    local jvm_flags="${JVM_TUNING_FLAGS[*]}"
     template="${template//__VINTELLI_JAR__/$jar_path}"
     template="${template//__VINTELLI_INSTALL_JAVA__/$install_java}"
     template="${template//__VINTELLI_REQUIRED_JAVA_MAJOR__/$REQUIRED_JAVA_MAJOR}"
+    template="${template//__VINTELLI_AOT_CACHE__/$aot_cache}"
+    template="${template//__VINTELLI_JVM_FLAGS__/$jvm_flags}"
+    template="${template//__VINTELLI_AOT_MIN_JAVA_MAJOR__/$AOT_MIN_JAVA_MAJOR}"
     printf '%s\n' "$template" > "$target"
+}
+
+aot_cache_path() {
+    if [ -z "${XDG_CACHE_HOME:-}" ] && [ -z "${HOME:-}" ]; then
+        return 0
+    fi
+    local cache_home="${XDG_CACHE_HOME:-${HOME}/.cache}"
+    local version_tag="${TARGET_VERSION//[^A-Za-z0-9._-]/_}"
+    printf '%s/vintelli/vintelli-%s.aot\n' "$cache_home" "$version_tag"
+}
+
+generate_aot_cache() {
+    local java_bin="$1"
+    local jar_path="$2"
+    local cache_path="$3"
+    [ -n "$cache_path" ] || return 0
+
+    rm -f "$cache_path" "${cache_path}.key"
+
+    local version_line
+    version_line="$("$java_bin" -version 2>&1 | head -n 1 || true)"
+    local major
+    major="$(printf '%s\n' "$version_line" | sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p')"
+    if [ -z "$major" ] || [ "$major" -lt "$AOT_MIN_JAVA_MAJOR" ]; then
+        log_info "JVM AOT cache skipped (needs JDK ${AOT_MIN_JAVA_MAJOR}+); the launcher starts without it."
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$cache_path")" 2>/dev/null || true
+    local tmp_cache="${cache_path}.tmp"
+    rm -f "$tmp_cache"
+    log_info "Creating JVM AOT cache for faster startup (${cache_path})..."
+    if "$java_bin" "${JVM_TUNING_FLAGS[@]}" -XX:AOTCacheOutput="$tmp_cache" -jar "$jar_path" --version >/dev/null 2>&1 && [ -s "$tmp_cache" ]; then
+        mv -f "$tmp_cache" "$cache_path"
+        printf '%s\n' "$version_line" > "${cache_path}.key"
+        log_ok "JVM AOT cache created."
+    else
+        rm -f "$tmp_cache"
+        log_warn "JVM AOT cache could not be created; the launcher starts without it."
+    fi
+    return 0
+}
+
+release_skip_reason() {
+    if [ -n "$SOURCE_DIR" ]; then
+        printf '%s\n' "--source given"
+    elif [ "${VINTELLI_SKIP_RELEASE_CHECK:-false}" = "true" ]; then
+        printf '%s\n' "release check skipped"
+    else
+        printf '%s\n' "no release asset"
+    fi
 }
 
 check_clone_prerequisites() {
@@ -501,15 +566,23 @@ detect_native_toolchain() {
     case "$build_mode" in
         jvm)
             log_info "Build mode forced to JVM runner (VINTELLI_BUILD_MODE=jvm)."
+            NATIVE_DECISION_REASON="VINTELLI_BUILD_MODE=jvm"
             return 1
             ;;
         native)
-            use_native_toolchain && return 0
+            if use_native_toolchain; then
+                NATIVE_DECISION_REASON="native-image toolchain found"
+                return 0
+            fi
             die "VINTELLI_BUILD_MODE=native was requested, but 'native-image' (GraalVM/Mandrel ${REQUIRED_JAVA_MAJOR}+) was not found in GRAALVM_HOME, JAVA_HOME, PATH or the installed JDKs (SDKMAN, mise, asdf, ~/.jdks, /usr/lib/jvm)."
             ;;
         auto)
-            use_native_toolchain && return 0
+            if use_native_toolchain; then
+                NATIVE_DECISION_REASON="native-image toolchain found"
+                return 0
+            fi
             log_warn "GraalVM/Mandrel 'native-image' toolchain not found; falling back to JVM runner mode. Install Mandrel ${REQUIRED_JAVA_MAJOR} (for example 'sdk install java ${REQUIRED_JAVA_MAJOR}-mandrel') for the native binary."
+            NATIVE_DECISION_REASON="no native-image toolchain"
             return 1
             ;;
         *)
@@ -605,7 +678,8 @@ try_release_install() {
         log_info "[dry-run] Would download release binary from ${download_url}"
         log_info "[dry-run] Would download and verify SHA-256 checksum from ${checksum_url}"
         log_info "[dry-run] Would install binary to ${INSTALL_BIN}"
-        INSTALL_MODE_SUMMARY="release (dry-run)"
+        INSTALL_MODE_SUMMARY="release-native (dry-run)"
+        INSTALL_MODE_REASON="release asset found"
         return 0
     fi
 
@@ -638,7 +712,8 @@ try_release_install() {
     run_privileged cp "$binary_to_install" "$INSTALL_BIN"
     run_privileged chmod 0755 "$INSTALL_BIN"
 
-    INSTALL_MODE_SUMMARY="release"
+    INSTALL_MODE_SUMMARY="release-native"
+    INSTALL_MODE_REASON="release asset found"
     return 0
 }
 
@@ -789,6 +864,7 @@ install_from_clone() {
     if detect_native_toolchain; then
         use_native=true
     fi
+    INSTALL_MODE_REASON="$(release_skip_reason) and ${NATIVE_DECISION_REASON}"
 
     if [ -n "$build_dir" ]; then
         resolve_maven_command "$build_dir"
@@ -846,10 +922,16 @@ install_from_clone() {
 
         ensure_temp_dir
         local wrapper_tmp="${TMP_WORK_DIR}/vintelli-wrapper"
-        write_jvm_wrapper "$wrapper_tmp" "${RUNTIME_DIR}/quarkus-app/quarkus-run.jar" "$(resolve_install_java_home_bin "$JAVA_BIN")"
+        local install_java
+        install_java="$(resolve_install_java_home_bin "$JAVA_BIN")"
+        local installed_jar="${RUNTIME_DIR}/quarkus-app/quarkus-run.jar"
+        local aot_cache
+        aot_cache="$(aot_cache_path)"
+        write_jvm_wrapper "$wrapper_tmp" "$installed_jar" "$install_java" "$aot_cache"
         chmod 0755 "$wrapper_tmp"
         run_privileged cp "$wrapper_tmp" "$INSTALL_BIN"
         run_privileged chmod 0755 "$INSTALL_BIN"
+        generate_aot_cache "$install_java" "$installed_jar" "$aot_cache"
         INSTALL_MODE_SUMMARY="clone-jvm"
     fi
 }
@@ -1122,7 +1204,7 @@ main() {
 
     printf '\n'
     log_ok "Vintelli installation complete!"
-    printf '  Mode:    %s\n' "${INSTALL_MODE_SUMMARY}"
+    printf '  Mode:    %s, because %s\n' "${INSTALL_MODE_SUMMARY}" "${INSTALL_MODE_REASON}"
     printf '  Version: %s\n' "${INSTALLED_VERSION_SUMMARY}"
     printf '  Binary:  %s\n' "${INSTALL_BIN}"
 }

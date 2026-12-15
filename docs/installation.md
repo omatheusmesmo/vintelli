@@ -68,6 +68,54 @@ candidate that reports a major version of at least 25, in this order:
 When none of them is usable, the launcher names the four places it checked and
 exits with a short message instead of a class version stack trace.
 
+## Install mode and JVM launcher
+
+The last lines of `install.sh` name the mode it installed and the reason:
+
+```text
+  Mode:    clone-jvm, because no release asset and no native-image toolchain
+```
+
+The mode is `release-native` (a pre-built native binary from GitHub Releases),
+`clone-native` (built with a `native-image` toolchain) or `clone-jvm` (the JVM
+launcher). The
+reason is `release asset found`, or the release check result (`no release
+asset`, `release check skipped`, `--source given`), followed by the native
+decision (`native-image toolchain found`, `no native-image toolchain` or
+`VINTELLI_BUILD_MODE=jvm`).
+
+The JVM launcher starts Vintelli with these flags:
+
+- `-XX:TieredStopAtLevel=1` and `-XX:+UseSerialGC`, which lower the CPU use
+  after the first frame and the resident memory.
+- `-Xmx768m`, the heap cap. It was measured on the Vintelli repository; large
+  Maven projects were not tested with it.
+- `-XX:AOTCache=<file>` when all of these hold: the cache file is not empty, the
+  selected JDK is 25 or newer, and the file `<file>.key` holds the same first
+  line of `java -version` that the selected JDK prints. The cache is a JDK 25
+  AOT cache. The launcher adds `-Xlog:aot=off` with it: a JDK 25 that cannot use
+  a cache (changed jar, missing or damaged file) prints `[error][aot]` lines to
+  stderr and then starts normally, and those lines would land on the terminal.
+
+The AOT cache is `${XDG_CACHE_HOME:-$HOME/.cache}/vintelli/vintelli-<version>.aot`,
+where `<version>` is the requested version (`latest` or the `--version` tag).
+Each JVM install removes the old cache and its `.key` file, then creates them
+again with a training run of `vintelli --version`. The run writes a temporary
+file first, so an interrupted run never leaves a partial cache behind. The
+training run is short, so the cache holds fewer classes than a full TUI session;
+the first-frame gain of the investigation (about 24 percent) came from a TUI
+session and is not claimed for this cache.
+
+The cache is optional. A missing file, a key for another JDK, a cache from
+another jar (the next install regenerates it) or a JDK older than 25 means the
+launcher runs without `-XX:AOTCache`. `--uninstall` does not delete the cache files;
+remove them by hand if you want the space back.
+
+The native binary stays the fast path (see the build toolchain above). The
+launcher flags and the cache apply only to the Unix JVM launcher written by
+`install.sh`; `install.ps1` writes its own launcher without these flags and
+without a cache.
+
 ## Font check
 
 After the smoke test, both installers check whether the terminal can draw the
