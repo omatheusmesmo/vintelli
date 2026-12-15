@@ -250,7 +250,9 @@ it push a highlight and a diff back into the TUI.
 
 The status bar is one row. On the left is the breadcrumb of the active file, from
 the project root down to the file, followed by the containing type and method
-when the LSP provider returns document symbols. Each segment is clickable, and
+when the LSP provider returns document symbols. The symbols load in the background:
+a slow or stopped language server never blocks the editor, and the containing type
+and method appear once the provider answers. Each segment is clickable, and
 `Alt+Home` focuses the breadcrumb: arrows move between segments, Enter selects
 one, and Escape returns focus to the editor. On the right, from left to right:
 the shell message (a running task such as loading or connecting shows here), a

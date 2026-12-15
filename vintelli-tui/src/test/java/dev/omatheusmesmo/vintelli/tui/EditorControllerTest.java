@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.vintelli.tui;
 
+import dev.omatheusmesmo.vintelli.api.capability.CapabilityFailure;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.DebugCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnostic;
@@ -25,20 +26,24 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EditorControllerTest {
@@ -430,10 +435,15 @@ class EditorControllerTest {
         private final List<Location> definitions;
         private final List<Location> usages;
         private final List<Boolean> includeDeclaration = new ArrayList<>();
+        private SymbolAnswer symbols = file -> List.of();
 
         FakeNavigation(List<Location> definitions, List<Location> usages) {
             this.definitions = definitions;
             this.usages = usages;
+        }
+
+        void answerSymbols(SymbolAnswer answer) {
+            this.symbols = answer;
         }
 
         @Override
@@ -449,7 +459,12 @@ class EditorControllerTest {
 
         @Override
         public CapabilityResult<List<DocumentSymbol>> documentSymbols(Path file) {
-            return CapabilityResult.ok(List.of());
+            try {
+                return CapabilityResult.ok(symbols.answer(file));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return CapabilityResult.failed(new CapabilityFailure("dropped", "the symbol request was interrupted"));
+            }
         }
 
         @Override
@@ -622,6 +637,101 @@ class EditorControllerTest {
 
     private List<Integer> bookmarkLines() {
         return editor.bookmarks().stream().map(Bookmark::line).toList();
+    }
+
+    @Test
+    void aSymbolServerThatHoldsItsAnswerDoesNotHoldTheFrame() throws Exception {
+        CountDownLatch serverAnswer = new CountDownLatch(1);
+        navigation = new FakeNavigation(List.of(), List.of());
+        navigation.answerSymbols(file -> {
+            serverAnswer.await(10, TimeUnit.SECONDS);
+            return List.of(classSymbol("Main"));
+        });
+
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            controller.openFile(project.resolve("src/Main.java"), 0);
+            controller.refreshNavigation();
+        });
+        assertEquals(List.of(project.getFileName().toString(), "src", "Main.java"), breadcrumbLabels());
+
+        serverAnswer.countDown();
+        runNextDeliveredUpdate();
+        controller.refreshNavigation();
+        assertEquals(List.of(project.getFileName().toString(), "src", "Main.java", "Main"), breadcrumbLabels());
+    }
+
+    @Test
+    void aLateSymbolAnswerNeverReplacesTheNewerOne() throws Exception {
+        CountDownLatch lateAnswer = new CountDownLatch(1);
+        CountDownLatch holding = new CountDownLatch(1);
+        AtomicBoolean firstMainRequest = new AtomicBoolean(true);
+        navigation = new FakeNavigation(List.of(), List.of());
+        navigation.answerSymbols(file -> {
+            if (file.endsWith("Main.java") && firstMainRequest.getAndSet(false)) {
+                holding.countDown();
+                lateAnswer.await(10, TimeUnit.SECONDS);
+                return List.of(classSymbol("Late"));
+            }
+            return List.of(classSymbol("Fresh"));
+        });
+        List<String> expected = List.of(project.getFileName().toString(), "src", "Main.java", "Fresh");
+
+        controller.openFile(project.resolve("src/Main.java"), 0);
+        controller.refreshNavigation();
+        assertTrue(holding.await(5, TimeUnit.SECONDS), "the first request is held by the server");
+        controller.openFile(project.resolve("src/Util.java"), 0);
+        controller.refreshNavigation();
+        controller.openFile(project.resolve("src/Main.java"), 0);
+        controller.refreshNavigation();
+        runNextDeliveredUpdate();
+        runNextDeliveredUpdate();
+        controller.refreshNavigation();
+        assertEquals(expected, breadcrumbLabels());
+
+        lateAnswer.countDown();
+        runNextDeliveredUpdate();
+        controller.refreshNavigation();
+        assertEquals(expected, breadcrumbLabels());
+    }
+
+    @Test
+    void reopeningAClosedFileRequestsItsSymbolsAgain() throws Exception {
+        navigation = new FakeNavigation(List.of(), List.of());
+        navigation.answerSymbols(file -> List.of(classSymbol("Main")));
+        List<String> expected = List.of(project.getFileName().toString(), "src", "Main.java", "Main");
+
+        controller.openFile(project.resolve("src/Main.java"), 0);
+        controller.refreshNavigation();
+        runNextDeliveredUpdate();
+        controller.refreshNavigation();
+        assertEquals(expected, breadcrumbLabels());
+
+        controller.closeActiveTab();
+        controller.openFile(project.resolve("src/Main.java"), 0);
+        controller.refreshNavigation();
+        runNextDeliveredUpdate();
+        controller.refreshNavigation();
+        assertEquals(expected, breadcrumbLabels());
+    }
+
+    private void runNextDeliveredUpdate() throws InterruptedException {
+        Runnable update = renderThreadWork.poll(5, TimeUnit.SECONDS);
+        assertNotNull(update, "the symbol answer reaches the render thread");
+        update.run();
+    }
+
+    private List<String> breadcrumbLabels() {
+        return controller.navigationSegments().stream().map(StatusBar.Breadcrumb::label).toList();
+    }
+
+    private static NavigationCapability.DocumentSymbol classSymbol(String name) {
+        return new NavigationCapability.DocumentSymbol(name, 5, 0, 0, 9, 0, 0, 6, 0, 6 + name.length(), List.of());
+    }
+
+    @FunctionalInterface
+    private interface SymbolAnswer {
+
+        List<NavigationCapability.DocumentSymbol> answer(Path file) throws InterruptedException;
     }
 
     private EditorController.Host host() {

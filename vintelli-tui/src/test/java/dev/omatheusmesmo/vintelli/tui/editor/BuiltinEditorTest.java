@@ -61,6 +61,24 @@ class BuiltinEditorTest {
     }
 
     @Test
+    void openingALargeDocumentReturnsWithinTheBudget() throws IOException {
+        StringBuilder text = new StringBuilder();
+        for (int line = 0; line < 5_000; line++) {
+            text.append("int value").append(line).append(" = ").append(line).append(";\n");
+        }
+        Path file = write("Large.java", text.toString());
+        BuiltinEditor editor = editor(null);
+
+        long started = System.nanoTime();
+        boolean opened = !editor.open(new OpenRequest(file, 0)).isFailure();
+        Duration elapsed = Duration.ofNanos(System.nanoTime() - started);
+
+        assertTrue(opened, "the generated document opens");
+        assertTrue(elapsed.compareTo(Duration.ofSeconds(5)) < 0, "the open took " + elapsed.toMillis() + " ms");
+        assertTrue(editor.activeDocument().orElseThrow().text().contains("int value4999 = 4999;"));
+    }
+
+    @Test
     void constructingTheEditorDoesNotResolveTheTuiIconMapping() {
         String previous = System.getProperty("vintelli.icons.file");
         System.setProperty("vintelli.icons.file", project.resolve("missing-icons.properties").toString());
