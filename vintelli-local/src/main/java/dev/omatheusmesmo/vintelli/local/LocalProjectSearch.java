@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -25,8 +26,10 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.eclipse.jgit.ignore.IgnoreNode;
+import org.eclipse.microprofile.config.Config;
 
 import dev.omatheusmesmo.vintelli.api.search.ProjectSearch;
 import jakarta.annotation.PreDestroy;
@@ -39,6 +42,7 @@ public final class LocalProjectSearch implements ProjectSearch {
 
     public static final int MAX_FILE_RESULTS = 200;
     public static final int MAX_TEXT_RESULTS = 1000;
+    static final String DEFAULT_EXCLUDES = "target,build,out,.idea,.settings,.gradle,node_modules,.project,.classpath";
     private static final long MAX_TEXT_BYTES = 2 * 1024 * 1024;
     private static final Comparator<FileMatch> FILE_ORDER = Comparator.comparingInt(FileMatch::score)
             .reversed().thenComparing(match -> portable(match.file()));
@@ -47,11 +51,25 @@ public final class LocalProjectSearch implements ProjectSearch {
             .thenComparingInt(TextMatch::column);
 
     private final LocalProjectRoot projectRoot;
+    private final Set<String> excludedNames;
     private final Set<Task> tasks = ConcurrentHashMap.newKeySet();
 
     @Inject
-    public LocalProjectSearch(LocalProjectRoot projectRoot) {
+    public LocalProjectSearch(LocalProjectRoot projectRoot, Config config) {
+        this(projectRoot, excludedNames(config.getConfigValue("vintelli.search.exclude").getValue()));
+    }
+
+    LocalProjectSearch(LocalProjectRoot projectRoot, Set<String> excludedNames) {
         this.projectRoot = projectRoot;
+        this.excludedNames = excludedNames;
+    }
+
+    static Set<String> excludedNames(String configured) {
+        String value = configured == null ? DEFAULT_EXCLUDES : configured;
+        return Arrays.stream(value.split(","))
+                .map(String::strip)
+                .filter(name -> !name.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -167,7 +185,8 @@ public final class LocalProjectSearch implements ProjectSearch {
                     return FileVisitResult.TERMINATE;
                 }
                 if (!directory.equals(root) && (directory.getFileName().toString().equals(".git")
-                        || projectRoot.confine(directory) == null || ignored(directory, true))) {
+                        || excludedName(directory) || projectRoot.confine(directory) == null
+                        || ignored(directory, true))) {
                     return FileVisitResult.SKIP_SUBTREE;
                 }
                 if (!directory.equals(root)) {
@@ -191,8 +210,8 @@ public final class LocalProjectSearch implements ProjectSearch {
                     return FileVisitResult.TERMINATE;
                 }
                 Path inside = projectRoot.confine(file);
-                if (inside != null && Files.isRegularFile(inside) && !ignored(file, false)
-                        && !file.getFileName().toString().equals(".git")) {
+                if (inside != null && Files.isRegularFile(inside) && !rootFileExcluded(file, root)
+                        && !ignored(file, false) && !file.getFileName().toString().equals(".git")) {
                     files.accept(root.relativize(file));
                 }
                 return FileVisitResult.CONTINUE;
@@ -219,6 +238,14 @@ public final class LocalProjectSearch implements ProjectSearch {
                 return false;
             }
         });
+    }
+
+    private boolean excludedName(Path path) {
+        return excludedNames.contains(path.getFileName().toString());
+    }
+
+    private boolean rootFileExcluded(Path file, Path root) {
+        return file.getParent().equals(root) && excludedName(file);
     }
 
     /** A subsequence match favors exact names, name prefixes, boundaries and adjacent letters. */
