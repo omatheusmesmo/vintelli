@@ -248,6 +248,14 @@ public final class ShellThemes {
     }
 
     /**
+     * Resolves a stylesheet rule keyed by element id, such as {@code #acp-input},
+     * for the code paths that draw their own widgets.
+     */
+    public CssStyleResolver idResolver(String id) {
+        return engine.resolve(new StyledId(id), PseudoClassState.NONE, List.of());
+    }
+
+    /**
      * The color of a palette variable as the active theme carries it, hex on
      * truecolor and {@code indexed(n)} on the 256 color depth, so callers see
      * what the engine resolves and not the authored value of another depth.
@@ -510,6 +518,33 @@ public final class ShellThemes {
         @Override
         public Set<String> cssClasses() {
             return Set.of(role);
+        }
+
+        @Override
+        public Optional<Styleable> cssParent() {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Stands in for an element that is styled by its id, so the stylesheet rule
+     * {@code #id} matches without a class or type.
+     */
+    private record StyledId(String id) implements Styleable {
+
+        @Override
+        public String styleType() {
+            return id;
+        }
+
+        @Override
+        public Optional<String> cssId() {
+            return Optional.of(id);
+        }
+
+        @Override
+        public Set<String> cssClasses() {
+            return Set.of();
         }
 
         @Override

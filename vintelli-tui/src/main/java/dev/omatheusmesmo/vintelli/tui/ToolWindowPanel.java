@@ -130,7 +130,7 @@ final class ToolWindowPanel {
         ToolWindow window = windows.get(clamped);
         activeAreas.remove(anchor);
         Column pane = Toolkit.column().id("tool-pane-" + window.id());
-        pane.add(new PaneHeader("tool-" + window.id(), context -> host.isFocused(window.id()), window::title,
+        pane.add(new PaneHeader("tool-" + window.id(), context -> host.isFocused(window.id()), window::headerTitle,
                 () -> themes.get(), focusMark));
         if (window instanceof RunToolWindow run && run.runState() != RunMotionState.IDLE) {
             pane.add(new RunHeaderElement(run, elements));

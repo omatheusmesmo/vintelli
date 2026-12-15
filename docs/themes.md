@@ -82,6 +82,8 @@ stripes stay `$panel` and only the editor and the tool window tab row take `$edi
 `.pane-gap` (island tone over the frame tone, for the half block cells),
 `.pane-corner` (frame tone over the island tone, for the quarter block corners) and
 `.pane-header-rule` (the frame tone that underlines a pane header row).
+The ACP Agents prompt box is styled by the id rule `#acp-input` (its text and
+its `$editor-bg` background), and its placeholder is the same rule dimmed.
 `$border` and `$editor-border` stay declared for user themes and draw no pane line. Shell code exposes the editor palette
 through `ShellEditorPalette` in `vintelli-api` so an editor surface follows
 the editor color scheme of its theme instead of the UI chrome.

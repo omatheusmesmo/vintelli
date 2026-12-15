@@ -70,6 +70,13 @@ name. Existing conversations keep their agent when you open another one.
 
 Type a prompt and press Enter to send it. `Shift+Enter` inserts a newline,
 `Ctrl+C` cancels an active turn, and `Ctrl+W` closes the conversation.
+
+The prompt is a bordered input box at the bottom of the panel, drawn in the
+`#acp-input` theme rule. Its rows never share the panel's bottom border. An
+empty box shows `Message <agent> (Enter sends, Shift+Enter adds a line)` in
+dimmed text, and typing replaces the hint. The pane header above the tabs names
+the agent and the session number of the active tab, such as
+`Configured agent 1 · ACP Agents`.
 Permission requests wait for an explicit choice in the TUI.
 
 Agent thoughts render as a dimmed block collapsed to one line. `Ctrl+R`

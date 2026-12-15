@@ -2,6 +2,7 @@ package dev.omatheusmesmo.vintelli.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -78,7 +79,7 @@ class AcpAgentsToolWindowTest {
 
             pilot.press("change the source");
             var area = pilot.findElement("tool-acp.agents");
-            pilot.click(area.x() + area.width() - 5, area.y() + area.height() - 1);
+            pilot.click(area.x() + area.width() - 5, findRow(rendered.get(), "[Enter] Send"));
 
             assertTrue(chat.permission.await(5, TimeUnit.SECONDS));
             assertFalse(chat.promptCompleted.await(100, TimeUnit.MILLISECONDS),
@@ -282,6 +283,102 @@ class AcpAgentsToolWindowTest {
     }
 
     @Test
+    void thePromptIsABorderedInputBoxThatStopsAboveTheIslandBottomRow() throws Exception {
+        ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
+        UiWorkQueue uiWork = new UiWorkQueue();
+        FakeChat chat = new FakeChat();
+        AcpAgentsToolWindow window = new AcpAgentsToolWindow(() -> themes, chat, uiWork, IconMode.NERD);
+        AtomicReference<Buffer> rendered = new AtomicReference<>();
+        window.observeRenderedBuffer(buffer -> rendered.set(buffer.copy()));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(window), new ShellState(), themes));
+        shell.useUiWorkQueue(uiWork);
+        Size size = new Size(120, 36);
+        try (ToolkitTestRunner test = runShell(shell, size)) {
+            Pilot pilot = test.pilot();
+            pilot.press('8', KeyModifiers.ALT);
+            pilot.press(KeyCode.ENTER);
+            assertTrue(chat.opened.await(5, TimeUnit.SECONDS));
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("ACP session ready"));
+            var area = pilot.findElement("tool-acp.agents");
+            int textRow = findRow(rendered.get(), "[Enter] Send");
+            String top = rowWithin(rendered.get(), area, textRow - 1);
+            String bottom = rowWithin(rendered.get(), area, textRow + 1);
+            assertTrue(top.contains("┌") && top.contains("┐"), "the input box needs its own top border\n" + screen(rendered));
+            assertTrue(bottom.contains("└") && bottom.contains("┘"), "the input box needs its own bottom border\n" + screen(rendered));
+            assertTrue(textRow + 1 < area.bottom() - 1,
+                    "the input box must not share a row with the island border\n" + screen(rendered));
+            assertTrue(rowWithin(rendered.get(), area, textRow).contains("Message "),
+                    "an empty input shows the agent placeholder\n" + screen(rendered));
+            Style boxStyle = themes.idResolver("acp-input").toStyle();
+            assertNotNull(boxStyle.fg(), "the #acp-input rule must style the prompt box");
+            assertEquals(boxStyle.fg(), rendered.get().get(area.x() + 1, textRow - 1).style().fg(),
+                    "the box border takes the #acp-input role\n" + screen(rendered));
+
+            pilot.press('h');
+            pilot.press('i');
+            pauseUntil(pilot, rendered, size, () -> rowWithin(rendered.get(), area, textRow).contains("> hi"));
+            assertFalse(rowWithin(rendered.get(), area, textRow).contains("Message "),
+                    "typing text replaces the placeholder\n" + screen(rendered));
+        }
+    }
+
+    @Test
+    void theHeaderNamesTheAgentAndSessionOfTheActiveTab() throws Exception {
+        ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
+        UiWorkQueue uiWork = new UiWorkQueue();
+        FakeChat chat = new FakeChat();
+        AcpAgentsToolWindow window = new AcpAgentsToolWindow(() -> themes, chat, uiWork);
+        AtomicReference<Buffer> rendered = new AtomicReference<>();
+        window.observeRenderedBuffer(buffer -> rendered.set(buffer.copy()));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(window), new ShellState(), themes));
+        shell.useUiWorkQueue(uiWork);
+        Size size = new Size(120, 36);
+        try (ToolkitTestRunner test = runShell(shell, size)) {
+            Pilot pilot = test.pilot();
+            pilot.press('8', KeyModifiers.ALT);
+            pilot.press(KeyCode.ENTER);
+            assertTrue(chat.opened.await(5, TimeUnit.SECONDS));
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("ACP session ready"));
+            var area = pilot.findElement("tool-acp.agents");
+            int headerRow = findRow(rendered.get(), "Configured agent 1");
+            int tabRow = findRow(rendered.get(), "[ Chat 1 ]");
+            assertEquals(headerRow + 1, tabRow, "the tabs stay under the pane header that names the agent\n" + screen(rendered));
+            assertTrue(rowWithin(rendered.get(), area, tabRow).contains("+ New"),
+                    "a session header must not hide the New action\n" + screen(rendered));
+            assertTrue(rowWithin(rendered.get(), area, tabRow).contains("x Close"),
+                    "a session header must not hide the Close action\n" + screen(rendered));
+
+            pilot.press('n', KeyModifiers.CTRL);
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("Configured agent 2"));
+        }
+    }
+
+    @Test
+    void thePromptBoxUsesAsciiBordersInAsciiIconMode() throws Exception {
+        ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
+        UiWorkQueue uiWork = new UiWorkQueue();
+        FakeChat chat = new FakeChat();
+        AcpAgentsToolWindow window = new AcpAgentsToolWindow(() -> themes, chat, uiWork, IconMode.ASCII);
+        AtomicReference<Buffer> rendered = new AtomicReference<>();
+        window.observeRenderedBuffer(buffer -> rendered.set(buffer.copy()));
+        VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(window), new ShellState(), themes));
+        shell.useUiWorkQueue(uiWork);
+        Size size = new Size(120, 36);
+        try (ToolkitTestRunner test = runShell(shell, size)) {
+            Pilot pilot = test.pilot();
+            pilot.press('8', KeyModifiers.ALT);
+            pilot.press(KeyCode.ENTER);
+            assertTrue(chat.opened.await(5, TimeUnit.SECONDS));
+            pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("ACP session ready"));
+            var area = pilot.findElement("tool-acp.agents");
+            int textRow = findRow(rendered.get(), "[Enter] Send");
+            assertTrue(rowWithin(rendered.get(), area, textRow - 1).contains("+-"), screen(rendered));
+            assertTrue(rowWithin(rendered.get(), area, textRow).contains("|> "), screen(rendered));
+            assertFalse(rowWithin(rendered.get(), area, textRow - 1).contains("┌"), screen(rendered));
+        }
+    }
+
+    @Test
     void agentTextCannotInjectTerminalControlSequences() throws Exception {
         ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
         UiWorkQueue uiWork = new UiWorkQueue();
@@ -337,7 +434,7 @@ class AcpAgentsToolWindowTest {
             pauseUntil(pilot, rendered, size, () -> screen(rendered).contains("Permission required:"));
 
             var area = pilot.findElement("tool-acp.agents");
-            pilot.click(area.x() + area.width() - 5, area.y() + area.height() - 1);
+            pilot.click(area.x() + area.width() - 5, findRow(rendered.get(), "[Enter] Cancel"));
 
             PermissionChoice choice = chat.choices.poll(5, TimeUnit.SECONDS);
             assertTrue(choice != null && choice.cancelled(), "cancelling the turn must decline the pending permission");
@@ -1073,6 +1170,12 @@ class AcpAgentsToolWindowTest {
             for (int column = 0; column < buffer.width(); column++) text.append(buffer.get(column, row).symbol());
             text.append('\n');
         }
+        return text.toString();
+    }
+
+    private static String rowWithin(Buffer buffer, Rect area, int row) {
+        StringBuilder text = new StringBuilder();
+        for (int column = area.x(); column < area.x() + area.width(); column++) text.append(buffer.get(column, row).symbol());
         return text.toString();
     }
 
