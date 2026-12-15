@@ -146,8 +146,8 @@ class RenameControllerTest {
 
         void open() {
             RenameSite site = RenameSite.at(file, DECLARATION, DECLARATION_LINE, DECLARATION_COLUMN);
+            editor.typedInputOverlayState(overlay::isOpen);
             overlay.open(site.word());
-            editor.overlayInputActive(true);
             controller.begin(site);
         }
 

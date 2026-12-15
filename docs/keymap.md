@@ -484,6 +484,14 @@ relies on bare digit keys once an input has focus. Opening an overlay
 releases the capture; after closing it the shell keeps the focus until the
 tab is reselected.
 
+While the editor has the focus, every overlay and prompt that takes typed text
+(the palette, Go to Class, Go to Symbol, Recent Locations, Go to File, Find in
+Files and the confirmations) receives the keys: typed characters reach its
+filter and never the document, and Escape closes it with the editor still
+focused. The completion popup and the quick documentation popup are passive
+and keep the keys for the editor. While an overlay is open, the arrows, Enter
+and Escape of a focused navigation bar go to the overlay.
+
 ## Keyboard protocol
 
 The shell picks its keyboard mode with the `vintelli.keyboard.protocol` system

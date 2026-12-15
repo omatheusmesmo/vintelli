@@ -119,7 +119,6 @@ public final class RenameController {
 
     private void dismiss() {
         overlay.close();
-        editor.overlayInputActive(false);
     }
 
     private CapabilityResult<String> suggest(RenameSite asked) {

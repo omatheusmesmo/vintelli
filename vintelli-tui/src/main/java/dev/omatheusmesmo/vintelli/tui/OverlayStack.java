@@ -31,7 +31,7 @@ final class OverlayStack {
         QUICK_FIX(false),
         GENERATE(false),
         NAVIGATION_TARGETS(false),
-        QUICK_DOCUMENTATION(false),
+        QUICK_DOCUMENTATION(false, true),
         RECENT_LOCATIONS(false),
         BREAKPOINTS(false),
         BOOKMARKS(false),
@@ -41,13 +41,23 @@ final class OverlayStack {
         QUIT_UNSAVED(true);
 
         private final boolean prompt;
+        private final boolean passive;
 
         Kind(boolean prompt) {
+            this(prompt, false);
+        }
+
+        Kind(boolean prompt, boolean passive) {
             this.prompt = prompt;
+            this.passive = passive;
         }
 
         boolean prompt() {
             return prompt;
+        }
+
+        boolean passive() {
+            return passive;
         }
     }
 
@@ -110,6 +120,19 @@ final class OverlayStack {
 
     boolean overlayOpen() {
         return topOverlay().isPresent();
+    }
+
+    /**
+     * True while an open overlay or prompt takes typed text, so the focused editor must yield every key to the
+     * shell. Passive kinds such as the quick documentation popup let the keys through to the editor.
+     */
+    boolean typedInputOpen() {
+        for (Kind kind : Kind.values()) {
+            if (!kind.passive() && isOpen(kind)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     Optional<Kind> topOverlay() {
