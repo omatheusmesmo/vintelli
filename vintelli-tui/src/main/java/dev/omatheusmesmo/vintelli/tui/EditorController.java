@@ -26,10 +26,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Owns the editor island: the open tabs and the commands on the active
@@ -125,6 +127,7 @@ final class EditorController {
     private List<StatusBar.Breadcrumb> navigationPaths = List.of();
     private Path navigationSymbolsFile;
     private List<NavigationCapability.DocumentSymbol> navigationSymbols = List.of();
+    private final DocumentSymbolsCache symbolsCache = new DocumentSymbolsCache();
     private int lastDiagnosticIndex = -1;
 
     EditorController(Path projectRoot, BuiltinEditor editor, ProjectTreeController projects, Host host,
@@ -255,6 +258,7 @@ final class EditorController {
     void refreshNavigation() {
         if (editor == null || editor.activeDocument().isEmpty()) {
             navigationPaths = List.of();
+            navigationSymbolsFile = null;
             return;
         }
         Path file = Path.of(editor.activeDocument().orElseThrow().file()).toAbsolutePath().normalize();
@@ -266,19 +270,9 @@ final class EditorController {
                     StatusBar.pathBreadcrumbs(root, relative, icons.iconFor(file.toString())));
             if (!file.equals(navigationSymbolsFile)) {
                 navigationSymbolsFile = file;
-                navigationSymbols = List.of();
-                NavigationCapability provider = host.navigationProvider();
-                if (provider != null) {
-                    try {
-                        CapabilityResult<List<NavigationCapability.DocumentSymbol>> result = provider.documentSymbols(file);
-                        if (result instanceof CapabilityResult.Ok<List<NavigationCapability.DocumentSymbol>> ok) {
-                            navigationSymbols = ok.value();
-                        }
-                    } catch (RuntimeException unavailable) {
-                        navigationSymbols = List.of();
-                    }
-                }
+                symbolsCache.request(file, host.navigationProvider(), host::deliverToRenderThread);
             }
+            navigationSymbols = symbolsCache.published(file);
             List<NavigationCapability.DocumentSymbol> containing = new ArrayList<>();
             collectContainingSymbols(navigationSymbols, document.line(), containing);
             paths.addAll(StatusBar.symbolBreadcrumbs(file, containing));
@@ -592,10 +586,20 @@ final class EditorController {
 
     private void finishClose(BuiltinEditor.CloseResult result) {
         if (result == BuiltinEditor.CloseResult.CLOSED) {
+            forgetClosedSymbols();
             host.refreshDiagnostics();
         }
         host.status(result == BuiltinEditor.CloseResult.CONFIRM_REQUIRED ? editor.status()
                 : result == BuiltinEditor.CloseResult.EMPTY ? "No editor tab is open" : "Tab closed");
+    }
+
+    private void forgetClosedSymbols() {
+        navigationSymbolsFile = null;
+        Set<Path> openFiles = new HashSet<>();
+        for (BuiltinEditor.TabView tab : editor.tabs()) {
+            openFiles.add(editor.project().resolve(tab.file()).toAbsolutePath().normalize());
+        }
+        symbolsCache.retain(openFiles);
     }
 
     void navigateHistory(boolean back) {
@@ -724,17 +728,9 @@ final class EditorController {
     }
 
     private List<NavigationCapability.DocumentSymbol> documentSymbolsOf(Path file) {
-        NavigationCapability provider = host.navigationProvider();
-        if (provider == null) {
-            return List.of();
-        }
-        try {
-            CapabilityResult<List<NavigationCapability.DocumentSymbol>> result = provider.documentSymbols(file);
-            return result instanceof CapabilityResult.Ok<List<NavigationCapability.DocumentSymbol>> ok
-                    ? ok.value() : List.of();
-        } catch (RuntimeException unavailable) {
-            return List.of();
-        }
+        Path key = file.toAbsolutePath().normalize();
+        symbolsCache.requestIfAbsent(key, host.navigationProvider(), host::deliverToRenderThread);
+        return symbolsCache.published(key);
     }
 
     private List<String> snippetAround(Path file, int line) {

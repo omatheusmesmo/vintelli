@@ -5520,6 +5520,59 @@ class VintelliShellTest {
     }
 
     @Test
+    void aBlockingSymbolServerNeverBlocksTheFrameOfAnOpenedFileAndItsSymbolsArriveLater() throws Exception {
+        Path main = project.resolve("src/Main.java");
+        Files.createDirectories(main.getParent());
+        Files.writeString(main, "class Main {\n}\n");
+        CountDownLatch serverAnswer = new CountDownLatch(1);
+        ShellThemes themes = defaultThemes();
+        BuiltinEditor editor = new BuiltinEditor(project, null, themes::editorPalette);
+        List<ToolWindow> windows = new ArrayList<>(defaultWindows());
+        windows.add(editor);
+        NavigationCapability navigation = new NavigationCapability() {
+            @Override public CapabilityResult<List<NavigationCapability.Location>> definition(
+                    NavigationCapability.SourcePosition position) {
+                return CapabilityResult.ok(List.of());
+            }
+            @Override public CapabilityResult<List<NavigationCapability.Location>> references(
+                    NavigationCapability.SourcePosition position, boolean includeDeclaration) {
+                return CapabilityResult.ok(List.of());
+            }
+            @Override public CapabilityResult<List<DocumentSymbol>> documentSymbols(Path file) {
+                try {
+                    serverAnswer.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return CapabilityResult.ok(List.of(new DocumentSymbol("Outline", 5, 0, 0, 1, 1, 0, 6, 0, 13,
+                        List.of())));
+            }
+            @Override public CapabilityResult<List<NavigationCapability.WorkspaceSymbol>> workspaceSymbols(
+                    String query) {
+                return CapabilityResult.ok(List.of());
+            }
+            @Override public String identifier() { return "held-symbols-test"; }
+            @Override public ProviderHealth health() { return ProviderHealth.available(); }
+            @Override public String provenance() { return "temporary navigation test provider"; }
+        };
+        VintelliShell shell = new VintelliShell(ShellConfig.of(new ToolWindowRegistry(windows).toolWindows(),
+                new ShellState(), themes).withNavigationProviders(List.of(navigation)));
+        shell.useUiWorkQueue(new UiWorkQueue());
+        try {
+            editor.open(new OpenRequest(main.toRealPath(), 0));
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> offlineFrame(shell));
+            assertTrue(bufferText(offlineFrame(shell)).contains("class Main"), "the opened file is drawn");
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> shell.handle(KeyEvent.ofChar('#')),
+                    "a key pressed while the symbols are pending is not blocked by the server");
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> offlineFrame(shell));
+        } finally {
+            serverAnswer.countDown();
+        }
+        assertTrue(awaitRendered(shell, "Outline").contains("Outline"),
+                "the symbols reach the breadcrumb on a later frame");
+    }
+
+    @Test
     void renderAloneNeverCallsTheVcsStatus() {
         BranchVcs vcs = new BranchVcs("main", null);
         VintelliShell shell = shellWithVcs(vcs);
