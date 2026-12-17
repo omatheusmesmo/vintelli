@@ -21,6 +21,7 @@ import dev.tamboui.style.Modifier;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.toolkit.app.ToolkitTestRunner;
 import dev.tamboui.toolkit.element.DefaultRenderContext;
+import dev.tamboui.toolkit.element.RenderContext;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyModifiers;
 import dev.tamboui.tui.pilot.ElementNotFoundException;
@@ -31,12 +32,15 @@ import java.util.concurrent.CompletionStage;
 
 import java.nio.file.Files;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.function.Consumer;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
@@ -431,6 +435,52 @@ class ProjectTreeTest {
         assertTrue(y >= 0, renderText(shell));
         int x = rowText(buffer, y).indexOf("(optional, runtime)");
         assertTrue(buffer.get(x, y).style().addModifiers().contains(Modifier.DIM), rowText(buffer, y));
+    }
+
+    @Test
+    void styleResolutionsOfOneFrameDoNotGrowWithTheRowsBelowTheViewport() throws Exception {
+        Path small = Files.createDirectories(project.resolve("small"));
+        Path large = Files.createDirectories(project.resolve("large"));
+        for (int index = 0; index < 100; index++) {
+            Files.writeString(small.resolve("File" + index + ".java"), "class File" + index + " {}");
+            Files.writeString(large.resolve("File" + index + ".java"), "class File" + index + " {}");
+        }
+        for (int index = 100; index < 500; index++) {
+            Files.writeString(large.resolve("File" + index + ".java"), "class File" + index + " {}");
+        }
+        VintelliShell few = shellWithProject(small);
+        VintelliShell many = shellWithProject(large);
+        awaitProjectFiles(few, path -> path.equals("File99.java"));
+        awaitProjectFiles(many, path -> path.equals("File499.java"));
+
+        int fewResolutions = styleResolutionsOfOneFrame(few);
+        int manyResolutions = styleResolutionsOfOneFrame(many);
+
+        assertTrue(fewResolutions > 0, "the frame resolves styles");
+        assertEquals(fewResolutions, manyResolutions, "rows below the viewport add no style resolution: "
+                + fewResolutions + " with 100 rows against " + manyResolutions + " with 500 rows");
+    }
+
+    /** The style resolutions of one 120x36 frame, counted on the render context that reaches the style engine. */
+    private static int styleResolutionsOfOneFrame(VintelliShell shell) {
+        Rect area = new Rect(0, 0, 120, 36);
+        Buffer buffer = Buffer.empty(area);
+        DefaultRenderContext context = DefaultRenderContext.createEmpty();
+        context.setStyleEngine(shell.themes().engine());
+        AtomicInteger resolutions = new AtomicInteger();
+        RenderContext counting = (RenderContext) Proxy.newProxyInstance(RenderContext.class.getClassLoader(),
+                new Class<?>[] { RenderContext.class }, (proxy, method, args) -> {
+                    if (method.getName().equals("resolveStyle") || method.getName().equals("childStyle")) {
+                        resolutions.incrementAndGet();
+                    }
+                    try {
+                        return method.invoke(context, args);
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
+        shell.root().render(Frame.forTesting(buffer), area, counting);
+        return resolutions.get();
     }
 
     private static Buffer renderBuffer(VintelliShell shell) {
