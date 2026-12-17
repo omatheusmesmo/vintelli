@@ -1,0 +1,34 @@
+--- a/vintelli-tui/src/main/java/dev/omatheusmesmo/vintelli/tui/layout/ShellLayout.java	2026-12-17 20:19:28.420097683 -0300
++++ b/vintelli-tui/src/main/java/dev/omatheusmesmo/vintelli/tui/layout/ShellLayout.java	2026-12-17 20:19:32.748474995 -0300
+@@ -10,6 +10,7 @@
+     public static final int MIN_PROJECT_WIDTH = 12;
+     public static final int MIN_EDITOR_WIDTH = 17;
+     public static final int MIN_BOTTOM_HEIGHT = 3;
++    public static final int MAX_PROJECT_WIDTH = 72;
+     public static final int MIN_EDITOR_HEIGHT = 5;
+     public static final int MIN_TERMINAL_WIDTH = 60;
+     public static final int MIN_TERMINAL_HEIGHT = 20;
+@@ -154,6 +155,11 @@
+         return Double.isFinite(value) && value > 0 && value < 1 ? value : fallback;
+     }
+
++    /** The layout ratios as one line, for the status bar. */
++    public String describe() {
++        return "project " + projectRatio + ", bottom " + bottomRatio;
++    }
++
+     private static int cells(double ratio, int available, int minimum, int remaining) {
+         return clampCells((int) Math.round(ratio * Math.max(0, available)), available, minimum, remaining);
+     }
+--- a/vintelli-tui/src/main/java/dev/omatheusmesmo/vintelli/tui/VintelliShell.java	2026-12-17 20:19:28.420942501 -0300
++++ b/vintelli-tui/src/main/java/dev/omatheusmesmo/vintelli/tui/VintelliShell.java	2026-12-17 20:19:33.746507262 -0300
+@@ -1646,6 +1646,9 @@
+             answerQuitConfirmation(parts, key);
+             return EventResult.HANDLED;
+         }
++        if (status.isEmpty()) {
++            status = "Vintelli ready";
++        }
+         if (inputCaptured && Keys.is(key, KeyCode.ESCAPE)
+                 && (capturedWindow == null || !capturedWindow.shouldHandleKeyBeforeShell(key))) {
+             releaseCapture();

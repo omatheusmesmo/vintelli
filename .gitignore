@@ -49,6 +49,7 @@ site/target/
 site/.quarkus/
 site/templates/captures/
 site/public/fonts/
+site/public/demos/
 site/content/decisions.md
 site/content/keymap.md
 __pycache__/

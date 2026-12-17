@@ -42,6 +42,10 @@ if [ -d "$CAPTURES_DIR" ]; then
   done < <(find "$CAPTURES_DIR" -name '*.html' -type f)
 fi
 
+if ! python3 "$SITE_DIR/capture/demo_checks.py" "$SITE_DIR/public/demos"; then
+  report "the animated demos are missing, empty or over their budget (run site/capture/demos.sh first)"
+fi
+
 mapfile -t spike_links < <(
   grep -rhoE 'docs/spikes/[^ )"<>'\''`]+' "$SITE_DIR/content" "$SITE_DIR/templates" --exclude-dir=captures 2>/dev/null \
     | sort -u

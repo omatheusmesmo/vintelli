@@ -18,6 +18,60 @@ kind: home
   </div>
 </section>
 
+<h2>See it move</h2>
+<p class="section-intro">Four short clips of the real application, recorded at 120 by 36 cells by the same job that takes the screenshots. They play muted and loop, and the startup clip prints the time its own run measured. The <a href="{=site.url('/tour/')}">tour</a> has every screen as a still capture.</p>
+
+<div class="demos">
+  <figure class="demo">
+    <div class="window">
+      <div class="window-bar">Startup</div>
+      <video controls autoplay muted loop playsinline preload="none" poster="{=site.url('/demos/startup.png')}" width="1110" height="674" data-demo>
+        <source src="{=site.url('/demos/startup.webm')}" type="video/webm">
+        <source src="{=site.url('/demos/startup.gif')}" type="image/gif">
+      </video>
+    </div>
+    <figcaption>From the command to the first frame. The last line is the time this run measured and the build it used.</figcaption>
+  </figure>
+  <figure class="demo">
+    <div class="window">
+      <div class="window-bar">Go to File and Search Everywhere</div>
+      <video controls autoplay muted loop playsinline preload="none" poster="{=site.url('/demos/search.png')}" width="1110" height="674" data-demo>
+        <source src="{=site.url('/demos/search.webm')}" type="video/webm">
+        <source src="{=site.url('/demos/search.gif')}" type="image/gif">
+      </video>
+    </div>
+    <figcaption>Go to File opens a file, then Search Everywhere filters the actions as you type.</figcaption>
+  </figure>
+  <figure class="demo">
+    <div class="window">
+      <div class="window-bar">Reviewing an agent's changes</div>
+      <video controls autoplay muted loop playsinline preload="none" poster="{=site.url('/demos/review.png')}" width="1110" height="674" data-demo>
+        <source src="{=site.url('/demos/review.webm')}" type="video/webm">
+        <source src="{=site.url('/demos/review.gif')}" type="image/gif">
+      </video>
+    </div>
+    <figcaption>The changes an agent left in the working tree, reviewed in the diff gutter, with one change rolled back.</figcaption>
+  </figure>
+  <figure class="demo">
+    <div class="window">
+      <div class="window-bar">Editor and diff gutter</div>
+      <video controls autoplay muted loop playsinline preload="none" poster="{=site.url('/demos/editor.png')}" width="1110" height="674" data-demo>
+        <source src="{=site.url('/demos/editor.webm')}" type="video/webm">
+        <source src="{=site.url('/demos/editor.gif')}" type="image/gif">
+      </video>
+    </div>
+    <figcaption>A large file scrolled to its change, with the diff gutter on the changed lines.</figcaption>
+  </figure>
+</div>
+<script>
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[data-demo]').forEach(function (video) {
+      video.removeAttribute('autoplay');
+      video.pause();
+    });
+  }
+</script>
+
 <h2>Standalone first</h2>
 <p class="section-intro">Vintelli works without IntelliJ IDEA. Every capability has a standalone provider, and IDEA only adds its providers for Run, Terminal, Problems and call hierarchy when you connect it.</p>
 
