@@ -33,13 +33,29 @@ class StatusBarTest {
         assertEquals("Ready", StatusBar.compactShell("Project files loaded"));
         assertEquals("Loading", StatusBar.compactShell("Loading project files..."));
         assertEquals("No files", StatusBar.compactShell("No project files found"));
-        assertEquals("Project!", StatusBar.compactShell("Project files unavailable"));
+        assertEquals("Project files unavailable", StatusBar.compactShell("Project files unavailable"));
         assertEquals("Tool window: Run", StatusBar.compactShell("Tool window: Run"));
     }
 
     @Test
     void truncatesAnUnknownShellMessageToEightCells() {
         assertEquals("Saved t…", StatusBar.compactShell("Saved to disk"));
+    }
+
+    @Test
+    void compactsAStateMessageToTheHeadThatEndsWithTheStateWord() {
+        assertEquals("Version control unavailable",
+                StatusBar.compactShell("Version control unavailable: Git executable not found"));
+        assertEquals("Debug unavailable",
+                StatusBar.compactShell("Debug unavailable: Select an available run configuration first"));
+        assertEquals("Dependency graph: Offline",
+                StatusBar.compactShell("Dependency graph: Offline, metadata incomplete"));
+    }
+
+    @Test
+    void compactsAKeyedMessageToItsLabel() {
+        assertEquals("Keymap", StatusBar.compactShell("Keymap: intellij"));
+        assertEquals("Keymap", StatusBar.compactShell("Keymap:intellij"));
     }
 
     @Test

@@ -4,6 +4,7 @@ import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.ProjectFileOperations;
 import dev.omatheusmesmo.vintelli.api.capability.VersionControlCapability;
 import dev.omatheusmesmo.vintelli.api.dependencies.ProjectDependencyGraph;
+import dev.omatheusmesmo.vintelli.api.dependencies.ProjectDependencyGraph.Disposition;
 import dev.omatheusmesmo.vintelli.api.dependencies.ProjectDependencyGraph.LibraryDependency;
 import dev.omatheusmesmo.vintelli.api.dependencies.ProjectDependencyGraphProvider;
 import dev.omatheusmesmo.vintelli.api.search.ProjectSearch;
@@ -22,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 
 /**
  * Owns the project tree: the nodes, the visible rows and paths, the selection
@@ -103,7 +105,7 @@ final class ProjectTreeController {
         this.javaKinds = javaKinds;
         this.dependencyGraphProvider = dependencyGraphProvider;
         this.externalLibraries = dependencyGraphProvider != null && dependencyGraphProvider.supports(projectRoot)
-                ? ProjectNode.externalLibraries(Path.of(".vintelli-external-libraries"), "External Libraries (Loading…)")
+                ? ProjectNode.externalLibraries(Path.of(".vintelli-external-libraries"), "Libraries (Loading…)")
                 : null;
         this.files = projectSearch == null ? PROJECT_FILES : List.of();
         this.filesLoading = projectSearch != null;
@@ -127,10 +129,10 @@ final class ProjectTreeController {
             return;
         }
         externalLibraries.children.clear();
-        externalLibraries.status = graph.message();
+        externalLibraries.status = footerStatus(graph);
         externalLibraries.name = graph.modules().isEmpty() && !graph.complete()
-                ? "External Libraries (Unavailable)" : graph.complete()
-                        ? "External Libraries" : "External Libraries (Incomplete)";
+                ? "Libraries (Unavailable)" : graph.complete()
+                        ? "External Libraries" : "Libraries (Incomplete)";
         boolean groupModules = graph.modules().size() > 1;
         int[] sequence = {0};
         for (ProjectDependencyGraph.Module module : graph.modules()) {
@@ -151,6 +153,37 @@ final class ProjectTreeController {
             externalLibraries.children.add(detail);
         }
         recomputeVisible(selectedRelative().orElse(""));
+    }
+
+    static String footerStatus(ProjectDependencyGraph graph) {
+        if (graph.modules().isEmpty()) {
+            return graph.message();
+        }
+        int libraries = countDependencies(graph, dependency -> true);
+        int notCached = countDependencies(graph, dependency -> dependency.disposition() == Disposition.MISSING);
+        String counts = plural(graph.modules().size(), "module", "modules") + ", " + plural(libraries, "library", "libraries")
+                + (notCached > 0 ? ", " + notCached + " not cached" : "");
+        return graph.complete() ? "Offline: " + counts : counts;
+    }
+
+    private static int countDependencies(ProjectDependencyGraph graph, Predicate<LibraryDependency> matches) {
+        int count = 0;
+        for (ProjectDependencyGraph.Module module : graph.modules()) {
+            count += countDependencies(module.dependencies(), matches);
+        }
+        return count;
+    }
+
+    private static int countDependencies(List<LibraryDependency> dependencies, Predicate<LibraryDependency> matches) {
+        int count = 0;
+        for (LibraryDependency dependency : dependencies) {
+            count += (matches.test(dependency) ? 1 : 0) + countDependencies(dependency.children(), matches);
+        }
+        return count;
+    }
+
+    private static String plural(int count, String singular, String plural) {
+        return count + " " + (count == 1 ? singular : plural);
     }
 
     private static void appendDependencies(ProjectNode parent, List<LibraryDependency> dependencies, int[] sequence) {

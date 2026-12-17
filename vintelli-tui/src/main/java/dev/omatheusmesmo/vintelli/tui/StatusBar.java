@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityRegistry;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityStatus;
@@ -73,6 +75,10 @@ final class StatusBar {
 
     private static final String IDEA_SUFFIX = " | IDEA MCP: disconnected";
     private static final int COMPACT_MESSAGE_WIDTH = 8;
+    private static final Pattern STATE_WORD = Pattern.compile(
+            "\\b(?:unavailable|offline|disconnected|connected|stopped|running|failed|error|degraded"
+                    + "|incomplete|checking|missing|cancelled|closed)\\b",
+            Pattern.CASE_INSENSITIVE);
     private static final int PRIORITY_CARET = 100;
     private static final int PRIORITY_FILE = 90;
     private static final int PRIORITY_PROVIDERS = 85;
@@ -253,8 +259,13 @@ final class StatusBar {
         if (message.startsWith("No project files")) {
             return "No files";
         }
-        if (message.startsWith("Project files unavailable")) {
-            return "Project!";
+        Matcher state = STATE_WORD.matcher(message);
+        if (state.find()) {
+            return message.substring(0, state.end());
+        }
+        int label = message.indexOf(':');
+        if (label > 0) {
+            return message.substring(0, label);
         }
         return StatusBarLayout.truncate(message, COMPACT_MESSAGE_WIDTH);
     }

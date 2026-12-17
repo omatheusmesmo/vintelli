@@ -131,6 +131,25 @@ class StatusBarLayoutTest {
     }
 
     @Test
+    void keepsTheStateWordWholeWhileTheDetailIsCutAtOneHundredTwentyEightyAndSixtyColumns() {
+        String unavailable = "Version control unavailable: Git executable was not found on this machine, "
+                + "so every diff and blame view is off";
+        String offline = "Dependency graph: Offline, metadata incomplete";
+        for (int width : List.of(120, 80, 60)) {
+            assertStateWordSurvives(statusBar(() -> unavailable, breadcrumbs()), "unavailable", width);
+            assertStateWordSurvives(statusBar(() -> offline, breadcrumbs()), "Offline", width);
+        }
+    }
+
+    private static void assertStateWordSurvives(StatusBar bar, String stateWord, int width) {
+        Line line = StatusBarLayout.layout(bar.left(), bar.divider(), bar.right(), bar.gap(), width);
+
+        String row = line.text();
+        assertTrue(row.contains(stateWord), width + " columns: " + row);
+        assertEquals(width, row.length(), row);
+    }
+
+    @Test
     void pilotDrawsTheBreadcrumbAndTheShellMessageOnOneRowAtEightyColumns() throws Exception {
         StatusBar bar = statusBar(() -> "Vintelli ready", breadcrumbs());
         try (ToolkitTestRunner test = ToolkitTestRunner.runTest(

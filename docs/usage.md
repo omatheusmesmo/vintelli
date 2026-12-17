@@ -265,9 +265,14 @@ items. The `!` replaces `⚠` when the terminal has no Unicode. Clicking the
 indicator opens a Providers popup with every provider state, the reason of an
 unavailable one included; Escape or a click elsewhere closes it. The branch is
 shown in the toolbar. On narrow terminals the leftmost breadcrumb segments go
-first, then the indent, then the line separator and encoding. The message
-shortens to `Ready` before it is clipped, and the caret and the file name stay
-last. Provider selections are read from the live capability registry.
+first, then the indent, then the line separator and encoding. A message keeps its
+state word (`unavailable`, `Offline`, `stopped`, `degraded` and similar) for as
+long as the row can hold it: the detail after the word is cut first, and the
+message falls back to the text up to the state word, or to a `label` before the
+first colon, before it is clipped. The word itself is clipped only when the row
+is too narrow to fit even the word.
+The caret and the file name stay last. Provider selections are read from the live
+capability registry.
 
 Capability states: the Run, Terminal and Problems tool windows use the same
 wording as the provider popup, and the project pane footer shows the Read File
@@ -286,6 +291,10 @@ and the project tree re-reads on its refresh action, so a provider that became
 healthy is picked up by the next refresh. These windows and the project tree
 never call the registry while they render. Long lines are clipped to the pane
 width, so the project pane footer, which is 30 columns wide, cuts long reasons.
+The External Libraries row shows its state and counts instead of artifact names,
+for example `Libraries (Incomplete)  1 module, 2 libraries, 1 not cached`
+(`Offline: 1 module, 1 library` when the graph is complete). The counts are the
+detail, so they are cut first.
 
 Keys: `Alt+1` shows the Project pane, `Alt+4` Run, `Alt+6` Problems, `Alt+7`
 Structure, `Alt+F12` Terminal (`Alt+2` too), `Alt+8` ACP Agents and `Alt+9`
