@@ -217,7 +217,7 @@ EOF
     [ -f "$jvm_profile" ] || fail "Expected shell profile ${jvm_profile} to be updated"
     assert_contains "$(cat "$jvm_profile")" "$jvm_prefix" "PATH export in shell profile"
     assert_contains "$jvm_install_out" "Mode:    clone-jvm, because --source given and VINTELLI_BUILD_MODE=jvm" "JVM mode line names the mode and the reason"
-    assert_contains "$(cat "${jvm_prefix}/vintelli")" "JVM_OPTS=(-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xmx768m)" "JVM launcher tuning flags"
+    assert_contains "$(cat "${jvm_prefix}/vintelli")" "JVM_OPTS=(-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xmx768m --enable-native-access=ALL-UNNAMED)" "JVM launcher tuning flags"
     assert_contains "$(cat "${jvm_prefix}/vintelli")" "readonly VINTELLI_AOT_CACHE=\"${aot_cache_file}\"" "JVM launcher AOT cache path"
     [ -s "$aot_cache_file" ] || fail "Expected a non-empty AOT cache at ${aot_cache_file}"
 
@@ -257,8 +257,9 @@ EOF_OLD_JAVA
 
     rm -f "$aot_cache_file"
     local no_cache_ver
-    no_cache_ver="$("${jvm_prefix}/vintelli" --version)"
+    no_cache_ver="$("${jvm_prefix}/vintelli" --version 2>"${TEST_TMP}/version-stderr")"
     assert_contains "$no_cache_ver" "vintelli " "launcher without the AOT cache file"
+    [ ! -s "${TEST_TMP}/version-stderr" ] || fail "JVM launcher --version must print nothing to stderr: $(cat "${TEST_TMP}/version-stderr")"
     printf 'cache written for another jar\n' > "$aot_cache_file"
     local stale_cache_ver
     stale_cache_ver="$("${jvm_prefix}/vintelli" --version)"
@@ -281,6 +282,7 @@ EOF_ECHO_JAVA
     local argv_no_cache
     argv_no_cache="$(VINTELLI_JAVA="$echo_java" "${jvm_prefix}/vintelli" --version)"
     assert_contains "$argv_no_cache" "-XX:TieredStopAtLevel=1" "tuning flags reach java without a cache"
+    assert_contains "$argv_no_cache" "--enable-native-access=ALL-UNNAMED" "native access flag reaches java without a cache"
     assert_not_contains "$argv_no_cache" "-XX:AOTCache=" "no AOT flag when the cache file is missing"
     printf 'cache placeholder\n' > "$aot_cache_file"
     local argv_no_key
