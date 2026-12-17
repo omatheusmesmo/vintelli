@@ -72,6 +72,11 @@ public final class EditorDocument {
     /** Set when the caret moved or the text changed, so the next frame brings the caret into view. */
     private boolean revealPending = true;
     private final SelectionExpansion expansion = new SelectionExpansion();
+    /** Bumped on every edit, undo, redo, save and recovery, so the dirty answer is reused while it stays the same. */
+    private long textRevision;
+    private long dirtyRevision = -1;
+    private boolean dirtyAnswer;
+    private int textReads;
 
     EditorDocument(Path file, String text) {
         this(file, text, text.replace("\r\n", "\n"));
@@ -86,11 +91,24 @@ public final class EditorDocument {
     }
 
     public Path file() { return file; }
-    public String text() { return state.text(); }
+    public String text() {
+        textReads++;
+        return state.text();
+    }
     public int row() { return state.cursorRow(); }
     public int column() { return state.cursorCol(); }
     public String lineSeparator() { return newline; }
-    public boolean dirty() { return savedText == null || !savedText.equals(text()); }
+
+    public boolean dirty() {
+        if (dirtyRevision != textRevision) {
+            dirtyAnswer = savedText == null || !savedText.equals(text());
+            dirtyRevision = textRevision;
+        }
+        return dirtyAnswer;
+    }
+
+    /** Number of times the full text was materialised; a dirty check on an unchanged document adds none. */
+    int textReads() { return textReads; }
     public List<Diagnostic> diagnostics() { return diagnostics; }
     /** True once a diagnostics provider reported on this file, so an empty list means clean rather than unknown. */
     boolean analysed() { return analysed; }
@@ -126,6 +144,7 @@ public final class EditorDocument {
         edit.run();
         if (fold != null) { syncFold(); }
         if (!before.text().equals(text())) {
+            textRevision++;
             undo.push(before);
             while (undo.size() > HISTORY_LIMIT) { undo.removeLast(); }
             redo.clear();
@@ -178,6 +197,7 @@ public final class EditorDocument {
         boolean folded = fold != null;
         dropFold();
         state.setText(revision.text());
+        textRevision++;
         position(revision.row(), revision.column());
         diagnostics(revision.diagnostics());
         breakpoints.restore(revision.breakpoints());
@@ -567,7 +587,10 @@ public final class EditorDocument {
         merged.addAll(Arrays.asList(shown).subList(at + 1, shown.length));
         ImportFold moved = new ImportFold(at, fold.count(), fold.statements());
         String text = String.join("\n", merged);
-        if (!text.equals(state.text())) { state.setText(text); }
+        if (!text.equals(state.text())) {
+            state.setText(text);
+            textRevision++;
+        }
         fold = moved;
         place(state, moved.toDocument(view.cursorRow()), moved.documentColumn(view.cursorRow(), view.cursorCol()));
     }
@@ -608,6 +631,13 @@ public final class EditorDocument {
         }
         savedDiskText = diskText;
         savedText = text();
+        textRevision++;
+    }
+
+    /** Puts recovered unsaved text into a restored document without making it an undo step. */
+    void recoverText(String recovered) {
+        state().setText(recovered);
+        textRevision++;
     }
 
     private static IOException externalChange() {

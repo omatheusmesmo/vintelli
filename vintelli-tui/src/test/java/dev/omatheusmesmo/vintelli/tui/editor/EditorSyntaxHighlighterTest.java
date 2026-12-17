@@ -15,6 +15,8 @@ import dev.tamboui.widgets.syntax.SyntaxTheme;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -823,5 +825,41 @@ class EditorSyntaxHighlighterTest {
         List<Span> reused = lines.get(2).spans();
         assertEquals(1, reused.size(), "a line comment holds no tags after a warm cache pass");
         assertEquals(Color.hex(palette.comment()), reused.get(0).style().fg().orElseThrow());
+    }
+
+    @Test
+    void aLargeDocumentBuildsOnlyTheRowsTheViewportReads() {
+        EditorSyntaxHighlighter highlighter = new EditorSyntaxHighlighter();
+
+        List<Line> lines = highlighter.highlight(largeDocument(), "java", Style.EMPTY, SyntaxTheme.DEFAULTS);
+
+        assertEquals(2000, lines.size());
+        assertEquals(0, highlighter.linesBuilt(), "no row is built before the viewport reads it");
+        for (int row = 0; row < 30; row++) {
+            lines.get(row);
+        }
+        assertEquals(30, highlighter.linesBuilt(), "a thirty row viewport builds thirty rows, not all 2000");
+        assertTrue(lines.get(0).spans().stream().anyMatch(span -> span.content().contains("int")),
+                "the built row keeps its tokens");
+    }
+
+    @Test
+    void aCaretMoveOnUnchangedCodeReusesTheRowsAndBuildsOnlyTheReadOnes() {
+        EditorSyntaxHighlighter highlighter = new EditorSyntaxHighlighter();
+        String code = largeDocument();
+        highlighter.highlight(code, "java", Style.EMPTY, SyntaxTheme.DEFAULTS);
+
+        highlighter.setCaret(1000, 3);
+        List<Line> lines = highlighter.highlight(code, "java", Style.EMPTY, SyntaxTheme.DEFAULTS);
+
+        assertEquals(0, highlighter.lastTokenizedLines(), "unchanged code is not tokenized again");
+        assertEquals(0, highlighter.linesBuilt(), "no row is built for the caret move itself");
+        lines.get(1000);
+        assertEquals(1, highlighter.linesBuilt(), "the caret move builds only the row the viewport reads");
+    }
+
+    private static String largeDocument() {
+        return IntStream.range(0, 2000).mapToObj(row -> "int value" + row + " = " + row + ";")
+                .collect(Collectors.joining("\n")) + "\n";
     }
 }

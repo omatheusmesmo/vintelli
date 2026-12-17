@@ -2001,7 +2001,8 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
             return Optional.of("the active file changed since the completion was asked for");
         }
         List<Replacement> all = Stream.concat(Stream.of(edit), additional.stream()).toList();
-        if (!all.stream().allMatch(change -> inside(document, change))) {
+        String[] lines = document.text().split("\n", -1);
+        if (!all.stream().allMatch(change -> inside(document, lines, change))) {
             return Optional.of("the completion range is outside the document");
         }
         if (overlapping(all)) {
@@ -2012,15 +2013,14 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         return Optional.empty();
     }
 
-    private static boolean inside(EditorDocument document, Replacement change) {
+    private static boolean inside(EditorDocument document, String[] lines, Replacement change) {
         return !precedes(change.endLine(), change.endColumn(), change.startLine(), change.startColumn())
-                && inside(document, change.startLine(), change.startColumn())
-                && inside(document, change.endLine(), change.endColumn());
+                && inside(document, lines, change.startLine(), change.startColumn())
+                && inside(document, lines, change.endLine(), change.endColumn());
     }
 
-    private static boolean inside(EditorDocument document, int row, int column) {
-        return row >= 0 && row < document.lineCount() && column >= 0
-                && column <= document.text().split("\n", -1)[row].length();
+    private static boolean inside(EditorDocument document, String[] lines, int row, int column) {
+        return row >= 0 && row < document.lineCount() && column >= 0 && column <= lines[row].length();
     }
 
     /**
@@ -2277,7 +2277,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
                         status = "Recovered unsaved text for unavailable file " + project.relativize(recoveryFile);
                     } catch (IOException | RuntimeException ignored) { continue; }
                 }
-                if (tab.recovery() != null) { document().state().setText(tab.recovery()); }
+                if (tab.recovery() != null) { document().recoverText(tab.recovery()); }
                 document().position(tab.row(), tab.column());
             }
             if (!documents.isEmpty()) { active = Math.clamp(session.selected(), 0, documents.size() - 1); }
