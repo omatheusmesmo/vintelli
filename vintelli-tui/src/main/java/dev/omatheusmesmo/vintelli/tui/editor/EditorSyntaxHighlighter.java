@@ -1,5 +1,6 @@
 package dev.omatheusmesmo.vintelli.tui.editor;
 
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -147,7 +148,6 @@ final class EditorSyntaxHighlighter implements SyntaxHighlighter {
     private SyntaxTheme editorTheme;
     private String previousCode;
     private List<Line> previousLines;
-    private int previousTint = -1;
 
     private final List<CachedLine> cache = new ArrayList<>();
 
@@ -162,6 +162,8 @@ final class EditorSyntaxHighlighter implements SyntaxHighlighter {
     private int tintGeneration;
 
     private int lastTokenizedLines;
+
+    private int linesBuilt;
 
     private Style matchedBraceStyle = Style.EMPTY;
 
@@ -209,6 +211,7 @@ final class EditorSyntaxHighlighter implements SyntaxHighlighter {
         if (!"java".equalsIgnoreCase(language)) {
             return plainLines(code);
         }
+        linesBuilt = 0;
         SyntaxTheme activeTheme = editorTheme == null ? theme : editorTheme;
         if (!base.equals(previousBase) || activeTheme != previousTheme) {
             cache.clear();
@@ -216,8 +219,11 @@ final class EditorSyntaxHighlighter implements SyntaxHighlighter {
             previousBase = base;
             previousTheme = activeTheme;
         }
-        if (code.equals(previousCode) && previousTint == tintGeneration) {
+        if (code.equals(previousCode)) {
             lastTokenizedLines = 0;
+            if (caretRow != bracesRow || caretColumn != bracesColumn) {
+                updateBraces(code, cachedTexts());
+            }
             return previousLines;
         }
         String normalized = code.endsWith("\n") ? code.substring(0, code.length() - 1) : code;
@@ -239,15 +245,46 @@ final class EditorSyntaxHighlighter implements SyntaxHighlighter {
             }
         }
         lastTokenizedLines = tokenized;
-        updateBraces(code, Arrays.asList(lines));
-        List<Line> out = new ArrayList<>(lines.length);
-        for (int i = 0; i < lines.length; i++) {
-            out.add(lineFor(i, cache.get(i)));
-        }
         previousCode = code;
-        previousLines = List.copyOf(out);
-        previousTint = tintGeneration;
+        previousLines = new RowLines(List.copyOf(cache));
+        updateBraces(code, cachedTexts());
         return previousLines;
+    }
+
+    private List<String> cachedTexts() {
+        return new AbstractList<String>() {
+            @Override
+            public String get(int row) {
+                return cache.get(row).text;
+            }
+
+            @Override
+            public int size() {
+                return cache.size();
+            }
+        };
+    }
+
+    /**
+     * The highlighted rows of one pass. A row's {@link Line} is built when it is read, so the widget that paints
+     * a viewport of about thirty rows builds thirty lines however long the document is.
+     */
+    private final class RowLines extends AbstractList<Line> {
+        private final List<CachedLine> rows;
+
+        private RowLines(List<CachedLine> rows) {
+            this.rows = rows;
+        }
+
+        @Override
+        public Line get(int row) {
+            return lineFor(row, rows.get(row));
+        }
+
+        @Override
+        public int size() {
+            return rows.size();
+        }
     }
 
     Line lineAt(int row) {
@@ -303,6 +340,7 @@ final class EditorSyntaxHighlighter implements SyntaxHighlighter {
     }
 
     private Line lineFor(int row, CachedLine cached) {
+        linesBuilt++;
         boolean selectionRow = selection != null && !selection.isEmpty()
             && row >= selection.startRow() && row <= selection.endRow();
         boolean hasDiagnostic = diagnostics.containsKey(row);
@@ -825,6 +863,15 @@ final class EditorSyntaxHighlighter implements SyntaxHighlighter {
      */
     public int lastTokenizedLines() {
         return lastTokenizedLines;
+    }
+
+    /**
+     * Number of rows built since the last {@link #highlight} call; a viewport read builds only the rows it paints.
+     *
+     * @return the rows built since the last highlight call
+     */
+    int linesBuilt() {
+        return linesBuilt;
     }
 
     /**
