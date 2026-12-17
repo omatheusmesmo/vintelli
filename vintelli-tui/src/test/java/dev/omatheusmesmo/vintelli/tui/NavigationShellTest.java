@@ -29,6 +29,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Back and Forward through the assembled shell: Go to Definition into another file, Ctrl+Alt+Left returns to the
@@ -61,8 +62,7 @@ class NavigationShellTest {
         Harness harness = new Harness();
         harness.placeCaretInMain();
 
-        harness.press('b', KeyModifiers.CTRL);
-        assertEquals(harness.controllerFile, harness.activeFile());
+        harness.pressAndAwait('b', KeyModifiers.CTRL, harness.controllerFile);
         assertEquals(DEFINITION_LINE, harness.activeLine());
 
         harness.press(KeyEvent.builder().code(KeyCode.LEFT).modifiers(CTRL_ALT).build());
@@ -79,10 +79,10 @@ class NavigationShellTest {
     void aNewJumpAfterBackDropsTheForwardPlace() throws Exception {
         Harness harness = new Harness();
         harness.placeCaretInMain();
-        harness.press('b', KeyModifiers.CTRL);
+        harness.pressAndAwait('b', KeyModifiers.CTRL, harness.controllerFile);
         harness.press(KeyEvent.builder().code(KeyCode.LEFT).modifiers(CTRL_ALT).build());
 
-        harness.press('b', KeyModifiers.CTRL);
+        harness.pressAndAwait('b', KeyModifiers.CTRL, harness.controllerFile);
         harness.press(KeyEvent.builder().code(KeyCode.RIGHT).modifiers(CTRL_ALT).build());
 
         assertEquals(harness.controllerFile, harness.activeFile());
@@ -122,6 +122,7 @@ class NavigationShellTest {
 
         private final BuiltinEditor editor;
         private final VintelliShell shell;
+        private final UiWorkQueue queue = new UiWorkQueue();
         private final Path mainFile;
         private final Path controllerFile;
 
@@ -137,6 +138,7 @@ class NavigationShellTest {
             assertFalse(editor.open(new OpenRequest(mainFile, 0)).isFailure());
             shell = new VintelliShell(ShellConfig.of(List.of(editor), new ShellState(), themes)
                     .withNavigationProviders(List.of(new FixedDefinition(controllerFile))));
+            shell.useUiWorkQueue(queue);
             render();
             editor.requestFocus();
             render();
@@ -165,6 +167,17 @@ class NavigationShellTest {
         void press(KeyEvent key) {
             shell.handle(key);
             render();
+        }
+
+        /** Presses a key whose answer comes from the language server, and renders until the editor reaches {@code file}. */
+        void pressAndAwait(char key, KeyModifiers modifiers, Path file) throws InterruptedException {
+            press(key, modifiers);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!file.equals(activeFile()) && System.nanoTime() < deadline) {
+                Thread.sleep(5);
+                render();
+            }
+            assertEquals(file, activeFile());
         }
 
         private void render() {

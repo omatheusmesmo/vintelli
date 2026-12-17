@@ -307,7 +307,10 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         this.toolWindows = toolWindows.stream().filter(window -> !(window instanceof BuiltinEditor)).toList();
         this.toolWindows.stream().filter(StructureToolWindow.class::isInstance)
                 .map(StructureToolWindow.class::cast)
-                .forEach(window -> window.setNavigateHandler(this::openStructureSymbol));
+                .forEach(window -> {
+                    window.setNavigateHandler(this::openStructureSymbol);
+                    window.setDeliver(this::deliverToRenderThread);
+                });
         this.toolWindows.stream().filter(ProblemsToolWindow.class::isInstance)
                 .map(ProblemsToolWindow.class::cast)
                 .forEach(window -> window.setNavigateHandler(this::openDiagnostic));

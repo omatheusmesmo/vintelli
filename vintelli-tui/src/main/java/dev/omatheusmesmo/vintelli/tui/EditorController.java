@@ -4,6 +4,7 @@ import dev.omatheusmesmo.vintelli.api.ShellHighlightTarget;
 import dev.omatheusmesmo.vintelli.api.ShellUnifiedDiff;
 import dev.omatheusmesmo.vintelli.api.capability.CallHierarchyCapability;
 import dev.omatheusmesmo.vintelli.api.acp.AcpChatPort;
+import dev.omatheusmesmo.vintelli.api.capability.CapabilityFailure;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.CodeActionCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnostic;
@@ -33,6 +34,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * Owns the editor island: the open tabs and the commands on the active
@@ -134,6 +137,8 @@ final class EditorController {
     private Path navigationSymbolsFile;
     private List<NavigationCapability.DocumentSymbol> navigationSymbols = List.of();
     private final DocumentSymbolsCache symbolsCache = new DocumentSymbolsCache();
+    private long navigationRequest;
+    private final AtomicReference<PendingNavigation> pendingNavigation = new AtomicReference<>();
     private int lastDiagnosticIndex = -1;
 
     EditorController(Path projectRoot, BuiltinEditor editor, ProjectTreeController projects, Host host,
@@ -441,9 +446,12 @@ final class EditorController {
 
     /**
      * Go to Definition ({@code references} false) and Find Usages ({@code references} true) for the symbol at the
-     * caret. One location is opened at once. Several are listed: the usages in the Find tool window, the targets of
-     * a definition in the popup at the caret. A definition that is the symbol under the caret itself lists the
-     * usages of the declaration instead.
+     * caret. The language server is asked on a virtual thread, so the key press returns to the event loop at once;
+     * the answer is applied on the render thread and only while its request is still the pending one. The pending
+     * request lives in an atomic reference, so a cancel and a late answer cannot both win. One location is opened
+     * at once. Several are listed: the usages in the Find tool window, the targets of a definition in the popup at
+     * the caret. A definition that is the symbol under the caret itself lists the usages of the declaration
+     * instead.
      */
     void navigateToSymbol(boolean references) {
         if (editor == null || editor.activeDocument().isEmpty()) {
@@ -459,23 +467,101 @@ final class EditorController {
         NavigationCapability.SourcePosition position = new NavigationCapability.SourcePosition(
                 Path.of(document.file()), document.line(), document.column());
         Identifier symbol = Identifier.at(document.text(), document.line(), document.column());
-        CapabilityResult<List<NavigationCapability.Location>> result = references
-                ? provider.references(position, true) : provider.definition(position);
+        String label = references ? "Find Usages" : "Go to Definition";
+        long request = ++navigationRequest;
+        pendingNavigation.set(new PendingNavigation(request, label));
+        host.status("Waiting for the language server: " + label + "…");
+        Thread.ofVirtual().name("vintelli-navigation").start(() -> {
+            CapabilityResult<List<NavigationCapability.Location>> result = references
+                    ? ask(() -> provider.references(position, true)) : ask(() -> provider.definition(position));
+            host.deliverToRenderThread(
+                    () -> finishNavigation(request, references, provider, position, symbol, result));
+        });
+    }
+
+    /** True while a navigation request waits for the language server. */
+    boolean navigationPending() {
+        return pendingNavigation.get() != null;
+    }
+
+    /**
+     * Drops the pending navigation request; its answer is ignored when it arrives.
+     *
+     * @return false when no request was pending
+     */
+    boolean cancelPendingNavigation() {
+        PendingNavigation cancelled = pendingNavigation.getAndSet(null);
+        if (cancelled == null) {
+            return false;
+        }
+        host.status(cancelled.label() + " cancelled");
+        return true;
+    }
+
+    private void finishNavigation(long request, boolean references, NavigationCapability provider,
+            NavigationCapability.SourcePosition position, Identifier symbol,
+            CapabilityResult<List<NavigationCapability.Location>> result) {
+        PendingNavigation current = pendingNavigation.get();
+        if (current == null || current.request() != request) {
+            return;
+        }
         if (!(result instanceof CapabilityResult.Ok<List<NavigationCapability.Location>> ok) || ok.value().isEmpty()) {
-            host.status(result.failureOf().map(failure -> failure.reason() + ": " + failure.detail())
-                    .orElse(references ? "No usages found" : "No definition found"));
+            if (pendingNavigation.compareAndSet(current, null)) {
+                host.status(result.failureOf().map(failure -> failure.reason() + ": " + failure.detail())
+                        .orElse(references ? "No usages found" : "No definition found"));
+            }
             return;
         }
         if (references) {
-            listUsages(symbol.text(), ok.value(), true);
+            if (pendingNavigation.compareAndSet(current, null)) {
+                listUsages(symbol.text(), ok.value(), true);
+            }
         } else if (onSymbol(ok.value(), position, symbol)) {
-            navigateToUsages(provider, position, symbol.text());
-        } else if (ok.value().size() == 1) {
-            openTarget(targetBuilder.build(ok.value(), symbol.text()).getFirst());
-        } else {
-            listTargets("Choose Declaration", targetBuilder.build(ok.value(), symbol.text()));
+            host.status("Waiting for the language server: Find Usages…");
+            startUsages(request, provider, position, symbol.text());
+        } else if (pendingNavigation.compareAndSet(current, null)) {
+            if (ok.value().size() == 1) {
+                openTarget(targetBuilder.build(ok.value(), symbol.text()).getFirst());
+            } else {
+                listTargets("Choose Declaration", targetBuilder.build(ok.value(), symbol.text()));
+            }
         }
     }
+
+    private void startUsages(long request, NavigationCapability provider,
+            NavigationCapability.SourcePosition position, String symbol) {
+        Thread.ofVirtual().name("vintelli-navigation-usages").start(() -> {
+            CapabilityResult<List<NavigationCapability.Location>> usages =
+                    ask(() -> provider.references(position, false));
+            host.deliverToRenderThread(() -> finishUsages(request, symbol, usages));
+        });
+    }
+
+    private void finishUsages(long request, String symbol,
+            CapabilityResult<List<NavigationCapability.Location>> usages) {
+        PendingNavigation current = pendingNavigation.get();
+        if (current == null || current.request() != request || !pendingNavigation.compareAndSet(current, null)) {
+            return;
+        }
+        if (usages instanceof CapabilityResult.Ok<List<NavigationCapability.Location>> ok && !ok.value().isEmpty()) {
+            listUsages(symbol, ok.value(), false);
+        } else {
+            host.status(usages.failureOf().map(failure -> failure.reason() + ": " + failure.detail())
+                    .orElse("No usages found"));
+        }
+    }
+
+    private static CapabilityResult<List<NavigationCapability.Location>> ask(
+            Supplier<CapabilityResult<List<NavigationCapability.Location>>> call) {
+        try {
+            return call.get();
+        } catch (RuntimeException failure) {
+            return CapabilityResult.failed(new CapabilityFailure("Navigation failed", failure.getMessage()));
+        }
+    }
+
+    /** The navigation request that waits for the language server, and the name the status line shows for it. */
+    private record PendingNavigation(long request, String label) { }
 
     private void openTypeHierarchy() {
         if (editor == null || editor.activeDocument().isEmpty()) {
@@ -510,17 +596,6 @@ final class EditorController {
                 Path.of(document.file()), document.line(), document.column());
         if (!host.showCallHierarchy(symbol.text(), position)) {
             host.status("The Call Hierarchy tool window is not available");
-        }
-    }
-
-    private void navigateToUsages(NavigationCapability provider, NavigationCapability.SourcePosition position,
-            String symbol) {
-        CapabilityResult<List<NavigationCapability.Location>> usages = provider.references(position, false);
-        if (usages instanceof CapabilityResult.Ok<List<NavigationCapability.Location>> ok && !ok.value().isEmpty()) {
-            listUsages(symbol, ok.value(), false);
-        } else {
-            host.status(usages.failureOf().map(failure -> failure.reason() + ": " + failure.detail())
-                    .orElse("No usages found"));
         }
     }
 

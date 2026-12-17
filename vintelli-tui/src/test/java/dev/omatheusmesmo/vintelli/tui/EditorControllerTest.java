@@ -38,6 +38,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -286,7 +287,7 @@ class EditorControllerTest {
     }
 
     @Test
-    void severalDefinitionsOpenThePopupInsteadOfTheFirstAndEnterOpensTheChosenOne() throws IOException {
+    void severalDefinitionsOpenThePopupInsteadOfTheFirstAndEnterOpensTheChosenOne() throws Exception {
         Path caller = caretOnHelperCall();
         Path first = project.resolve("src/Util.java").toRealPath();
         Path second = Files.writeString(project.resolve("src/Other.java"), "one\ntwo\nvoid helper() {}\n").toRealPath();
@@ -294,6 +295,7 @@ class EditorControllerTest {
                 List.of(new Location(first, 0, 6), new Location(second, 2, 5), new Location(caller, 4, 0)), List.of());
 
         controller.navigateToSymbol(false);
+        awaitNavigation();
 
         assertTrue(controller.navigationTargets().isOpen());
         assertEquals(3, controller.navigationTargets().view().rows().size());
@@ -310,25 +312,27 @@ class EditorControllerTest {
     }
 
     @Test
-    void aSingleDefinitionStillJumpsWithoutThePopup() throws IOException {
+    void aSingleDefinitionStillJumpsWithoutThePopup() throws Exception {
         caretOnHelperCall();
         Path util = project.resolve("src/Util.java").toRealPath();
         navigation = new FakeNavigation(List.of(new Location(util, 0, 6)), List.of());
 
         controller.navigateToSymbol(false);
+        awaitNavigation();
 
         assertFalse(controller.navigationTargets().isOpen());
         assertEquals(util.toString(), editor.activeDocument().orElseThrow().file());
     }
 
     @Test
-    void aDefinitionOnTheCaretListsTheUsagesOfTheDeclaration() throws IOException {
+    void aDefinitionOnTheCaretListsTheUsagesOfTheDeclaration() throws Exception {
         Path caller = caretOnHelperCall();
         Path util = project.resolve("src/Util.java").toRealPath();
         navigation = new FakeNavigation(List.of(new Location(caller, 1, 0)),
                 List.of(new Location(util, 0, 0), new Location(caller, 3, 0)));
 
         controller.navigateToSymbol(false);
+        awaitNavigation();
 
         assertEquals(List.of(false), navigation.includeDeclaration, "the usages are asked without the declaration");
         assertTrue(controller.navigationTargets().isOpen());
@@ -338,30 +342,32 @@ class EditorControllerTest {
     }
 
     @Test
-    void aDefinitionLaterOnTheSameLineIsNotTheDeclarationItself() throws IOException {
+    void aDefinitionLaterOnTheSameLineIsNotTheDeclarationItself() throws Exception {
         Path caller = caretOnHelperCall();
         Path util = project.resolve("src/Util.java").toRealPath();
         navigation = new FakeNavigation(List.of(new Location(caller, 1, 20), new Location(util, 0, 6)), List.of());
 
         controller.navigateToSymbol(false);
+        awaitNavigation();
 
         assertTrue(navigation.includeDeclaration.isEmpty(), "no usages are asked for a definition elsewhere");
         assertEquals("Choose Declaration", controller.navigationTargets().view().title());
     }
 
     @Test
-    void aDeclarationWithoutUsagesSaysSo() throws IOException {
+    void aDeclarationWithoutUsagesSaysSo() throws Exception {
         Path caller = caretOnHelperCall();
         navigation = new FakeNavigation(List.of(new Location(caller, 1, 0)), List.of());
 
         controller.navigateToSymbol(false);
+        awaitNavigation();
 
         assertFalse(controller.navigationTargets().isOpen());
         assertEquals("No usages found", lastStatus());
     }
 
     @Test
-    void findUsagesHandsEveryUsageToTheFindWindowAndLeavesThePopupClosed() throws IOException {
+    void findUsagesHandsEveryUsageToTheFindWindowAndLeavesThePopupClosed() throws Exception {
         Path caller = caretOnHelperCall();
         Path util = project.resolve("src/Util.java").toRealPath();
         findWindowShown = true;
@@ -369,6 +375,7 @@ class EditorControllerTest {
                 List.of(new Location(caller, 1, 0), new Location(caller, 3, 0), new Location(util, 0, 0)));
 
         controller.navigateToSymbol(true);
+        awaitNavigation();
 
         assertFalse(controller.navigationTargets().isOpen());
         assertEquals(1, usageSearches.size());
@@ -380,12 +387,13 @@ class EditorControllerTest {
     }
 
     @Test
-    void findUsagesFallsBackToThePopupWhenThereIsNoFindWindow() throws IOException {
+    void findUsagesFallsBackToThePopupWhenThereIsNoFindWindow() throws Exception {
         Path caller = caretOnHelperCall();
         Path util = project.resolve("src/Util.java").toRealPath();
         navigation = new FakeNavigation(List.of(), List.of(new Location(caller, 3, 0), new Location(util, 0, 0)));
 
         controller.navigateToSymbol(true);
+        awaitNavigation();
 
         assertTrue(usageSearches.isEmpty());
         assertEquals("Usages of helper", controller.navigationTargets().view().title());
@@ -393,19 +401,20 @@ class EditorControllerTest {
     }
 
     @Test
-    void findUsagesWithoutResultsKeepsTheNoUsagesFoundStatus() throws IOException {
+    void findUsagesWithoutResultsKeepsTheNoUsagesFoundStatus() throws Exception {
         caretOnHelperCall();
         findWindowShown = true;
         navigation = new FakeNavigation(List.of(), List.of());
 
         controller.navigateToSymbol(true);
+        awaitNavigation();
 
         assertTrue(usageSearches.isEmpty());
         assertEquals("No usages found", lastStatus());
     }
 
     @Test
-    void theRowsPreviewTheSourceLineFromTheOpenDocumentOrFromTheHostAndMarkTheSymbol() throws IOException {
+    void theRowsPreviewTheSourceLineFromTheOpenDocumentOrFromTheHostAndMarkTheSymbol() throws Exception {
         Path caller = caretOnHelperCall();
         Path util = project.resolve("src/Util.java").toRealPath();
         readable.put(util, "class Util {\n    int x = helper();\n}\n");
@@ -413,6 +422,7 @@ class EditorControllerTest {
         navigation = new FakeNavigation(List.of(), List.of(new Location(caller, 3, 0), new Location(util, 1, 12)));
 
         controller.navigateToSymbol(true);
+        awaitNavigation();
 
         List<NavigationTarget> usages = usageSearches.getFirst().usages();
         assertEquals("helper();", usages.get(0).preview());
@@ -423,6 +433,44 @@ class EditorControllerTest {
         assertEquals("src", usages.get(1).directory());
     }
 
+    @Test
+    void aGoToDefinitionKeyPressReturnsAtOnceAndNavigatesWhenTheServerAnswers() throws Exception {
+        Path caller = caretOnHelperCall();
+        Path util = project.resolve("src/Util.java").toRealPath();
+        BlockingNavigation blocking = new BlockingNavigation(List.of(new Location(util, 0, 6)), List.of());
+        navigation = blocking;
+
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> controller.navigateToSymbol(false));
+
+        assertTrue(blocking.entered.await(5, TimeUnit.SECONDS), "the language server is asked off the calling thread");
+        assertEquals("Waiting for the language server: Go to Definition…", lastStatus());
+        assertEquals(caller.toString(), editor.activeDocument().orElseThrow().file());
+
+        blocking.release.countDown();
+        awaitNavigation();
+
+        assertEquals(util.toString(), editor.activeDocument().orElseThrow().file());
+    }
+
+    @Test
+    void escapeCancelsAPendingNavigationAndTheLateAnswerIsDropped() throws Exception {
+        Path caller = caretOnHelperCall();
+        Path util = project.resolve("src/Util.java").toRealPath();
+        BlockingNavigation blocking = new BlockingNavigation(List.of(new Location(util, 0, 6)), List.of());
+        navigation = blocking;
+        controller.navigateToSymbol(false);
+        assertTrue(blocking.entered.await(5, TimeUnit.SECONDS));
+
+        assertTrue(controller.cancelPendingNavigation());
+        assertEquals("Go to Definition cancelled", lastStatus());
+
+        blocking.release.countDown();
+        runNextDeliveredUpdate();
+
+        assertFalse(controller.navigationPending());
+        assertEquals(caller.toString(), editor.activeDocument().orElseThrow().file());
+    }
+
     private Path caretOnHelperCall() throws IOException {
         Path caller = Files.writeString(project.resolve("src/Caller.java"),
                 "class Caller {\nhelper();\n}\nhelper();\nhelper();\n").toRealPath();
@@ -430,7 +478,7 @@ class EditorControllerTest {
         return caller;
     }
 
-    private static final class FakeNavigation implements NavigationCapability {
+    private static class FakeNavigation implements NavigationCapability {
 
         private final List<Location> definitions;
         private final List<Location> usages;
@@ -485,6 +533,41 @@ class EditorControllerTest {
         @Override
         public String provenance() {
             return "test";
+        }
+    }
+
+    private static final class BlockingNavigation extends FakeNavigation {
+
+        private final CountDownLatch entered = new CountDownLatch(1);
+        private final CountDownLatch release = new CountDownLatch(1);
+
+        private BlockingNavigation(List<Location> definitions, List<Location> usages) {
+            super(definitions, usages);
+        }
+
+        @Override
+        public CapabilityResult<List<Location>> definition(SourcePosition position) {
+            return block(() -> super.definition(position));
+        }
+
+        @Override
+        public CapabilityResult<List<Location>> references(SourcePosition position, boolean includeDeclaration) {
+            return block(() -> super.references(position, includeDeclaration));
+        }
+
+        private CapabilityResult<List<Location>> block(Supplier<CapabilityResult<List<Location>>> answer) {
+            entered.countDown();
+            try {
+                if (!release.await(5, TimeUnit.SECONDS)) {
+                    return CapabilityResult.failed(
+                            new CapabilityFailure("timeout", "the language server did not answer"));
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return CapabilityResult.failed(
+                        new CapabilityFailure("dropped", "the navigation request was interrupted"));
+            }
+            return answer.get();
         }
     }
 
@@ -718,6 +801,12 @@ class EditorControllerTest {
         Runnable update = renderThreadWork.poll(5, TimeUnit.SECONDS);
         assertNotNull(update, "the symbol answer reaches the render thread");
         update.run();
+    }
+
+    private void awaitNavigation() throws InterruptedException {
+        while (controller.navigationPending()) {
+            runNextDeliveredUpdate();
+        }
     }
 
     private List<String> breadcrumbLabels() {

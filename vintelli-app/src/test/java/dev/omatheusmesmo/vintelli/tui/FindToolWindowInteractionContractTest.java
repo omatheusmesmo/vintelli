@@ -75,6 +75,7 @@ class FindToolWindowInteractionContractTest {
         editor.open(new EditorBridge.OpenRequest(file, 0));
         VintelliShell shell = new VintelliShell(ShellConfig.of(List.of(editor, new FindToolWindow(() -> themes)),
                 new ShellState(), themes).withNavigationProviders(List.of(new Usages(usages))));
+        shell.useUiWorkQueue(new UiWorkQueue());
         return ToolWindowPilotFixture.open(shell, VIEWPORT);
     }
 
