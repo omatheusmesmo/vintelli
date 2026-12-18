@@ -69,6 +69,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -1599,7 +1600,7 @@ class VintelliShellTest {
     }
 
     @Test
-    void ctrlClickOnASymbolOpensItsDefinitionAndAPlainClickOnlyMovesTheCaret() throws IOException {
+    void ctrlClickOnASymbolOpensItsDefinitionAndAPlainClickOnlyMovesTheCaret() throws Exception {
         Path main = project.resolve("src/Main.java");
         Path util = project.resolve("src/Util.java");
         Files.createDirectories(main.getParent());
@@ -1609,7 +1610,7 @@ class VintelliShellTest {
         BuiltinEditor editor = new BuiltinEditor(project, null, themes::editorPalette);
         List<ToolWindow> windows = new ArrayList<>(defaultWindows());
         windows.add(editor);
-        List<NavigationCapability.SourcePosition> asked = new ArrayList<>();
+        List<NavigationCapability.SourcePosition> asked = new CopyOnWriteArrayList<>();
         NavigationCapability navigation = new NavigationCapability() {
             @Override public CapabilityResult<List<NavigationCapability.Location>> definition(
                     NavigationCapability.SourcePosition position) {
@@ -1633,6 +1634,7 @@ class VintelliShellTest {
         };
         VintelliShell shell = new VintelliShell(ShellConfig.of(new ToolWindowRegistry(windows).toolWindows(),
                 new ShellState(), themes).withNavigationProviders(List.of(navigation)));
+        shell.useUiWorkQueue(new UiWorkQueue());
         editor.open(new OpenRequest(main.toRealPath(), 0));
         Buffer buffer = offlineFrame(shell);
         int[] symbol = findText(buffer, "Util helper");
@@ -1645,6 +1647,7 @@ class VintelliShellTest {
 
         shell.handle(new MouseEvent(MouseEventKind.PRESS, MouseButton.LEFT, symbol[0] + 1, symbol[1], KeyModifiers.CTRL));
         shell.handle(new MouseEvent(MouseEventKind.RELEASE, MouseButton.LEFT, symbol[0] + 1, symbol[1], KeyModifiers.CTRL));
+        awaitActiveFile(shell, editor, util.toRealPath());
 
         assertEquals(1, asked.size(), "a Ctrl+click asks for the definition once");
         assertEquals(new NavigationCapability.SourcePosition(main.toRealPath(), 0, 14), asked.getFirst(),
@@ -1655,7 +1658,7 @@ class VintelliShellTest {
     }
 
     @Test
-    void ctrlClickWithSeveralDefinitionsListsThemInAPopupAndEnterOpensTheChosenOne() throws IOException {
+    void ctrlClickWithSeveralDefinitionsListsThemInAPopupAndEnterOpensTheChosenOne() throws Exception {
         Path main = project.resolve("src/Main.java");
         Path first = project.resolve("src/First.java");
         Path second = project.resolve("src/Second.java");
@@ -1672,13 +1675,14 @@ class VintelliShellTest {
                         new NavigationCapability.Location(second.toRealPath(), 1, 9)), List.of());
         VintelliShell shell = new VintelliShell(ShellConfig.of(new ToolWindowRegistry(windows).toolWindows(),
                 new ShellState(), themes).withNavigationProviders(List.of(navigation)));
+        shell.useUiWorkQueue(new UiWorkQueue());
         editor.open(new OpenRequest(main.toRealPath(), 0));
         int[] symbol = findText(offlineFrame(shell), "Util helper");
 
         shell.handle(new MouseEvent(MouseEventKind.PRESS, MouseButton.LEFT, symbol[0] + 1, symbol[1], KeyModifiers.CTRL));
         shell.handle(new MouseEvent(MouseEventKind.RELEASE, MouseButton.LEFT, symbol[0] + 1, symbol[1], KeyModifiers.CTRL));
 
-        String popup = bufferText(offlineFrame(shell));
+        String popup = awaitRendered(shell, "Choose Declaration (2)");
         assertTrue(popup.contains("Choose Declaration (2)"), popup);
         assertTrue(popup.contains("First.java") && popup.contains("Second.java"), popup);
         assertEquals(main.toRealPath().toString(), editor.activeDocument().orElseThrow().file(),
@@ -1693,7 +1697,7 @@ class VintelliShellTest {
     }
 
     @Test
-    void altF7ShowsEveryUsageInTheFindToolWindowAndEnterOpensTheSelectedOne() throws IOException {
+    void altF7ShowsEveryUsageInTheFindToolWindowAndEnterOpensTheSelectedOne() throws Exception {
         Path main = project.resolve("src/Main.java");
         Path other = project.resolve("src/Other.java");
         Files.createDirectories(main.getParent());
@@ -1709,12 +1713,13 @@ class VintelliShellTest {
                         new NavigationCapability.Location(other.toRealPath(), 1, 15)));
         VintelliShell shell = new VintelliShell(ShellConfig.of(new ToolWindowRegistry(windows).toolWindows(),
                 new ShellState(), themes).withNavigationProviders(List.of(navigation)));
+        shell.useUiWorkQueue(new UiWorkQueue());
         editor.open(new OpenRequest(main.toRealPath(), 1));
         offlineFrame(shell);
 
         shell.handle(KeyEvent.ofKey(KeyCode.F7, KeyModifiers.ALT));
 
-        String screen = bufferText(offlineFrame(shell));
+        String screen = awaitRendered(shell, "Usages of helper in 2 files (2)");
         assertTrue(screen.contains("Usages of helper in 2 files (2)"), screen);
         assertTrue(screen.contains("helper() {}"), "the open file previews its line:\n" + screen);
 
@@ -7226,6 +7231,17 @@ class VintelliShellTest {
             rendered = bufferText(offlineFrame(shell));
         }
         return rendered;
+    }
+
+    /** Renders frames until the editor shows {@code expected}, which the answer of an asynchronous navigation opens. */
+    private static void awaitActiveFile(VintelliShell shell, BuiltinEditor editor, Path expected)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (!expected.toString().equals(editor.activeDocument().orElseThrow().file())
+                && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+            offlineFrame(shell);
+        }
     }
 
     private static Buffer offlineFrame(VintelliShell shell, Size size) {

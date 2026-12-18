@@ -122,13 +122,15 @@ final class EditorPanel {
 
     /**
      * Routes the keys of the focused navigation bar: arrows move the segment
-     * cursor, Enter opens it and Escape returns to the text.
+     * cursor, Enter opens it and Escape returns to the text. When the navigation
+     * bar is not focused, Escape cancels a navigation request that still waits
+     * for the language server.
      *
      * @return true when the key was taken by the navigation bar
      */
     boolean handleNavigationKey(KeyEvent key) {
         if (!controller.navigationBarFocused()) {
-            return false;
+            return Keys.is(key, KeyCode.ESCAPE) && controller.cancelPendingNavigation();
         }
         if (Keys.is(key, KeyCode.ESCAPE)) {
             controller.returnToEditor();

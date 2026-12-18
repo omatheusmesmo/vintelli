@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
+import dev.omatheusmesmo.vintelli.api.capability.CapabilityFailure;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
@@ -42,6 +43,9 @@ public final class StructureToolWindow implements ToolWindow {
     private String filter = "";
     private int lastCaretLine = -1;
     private Consumer<NavigationCapability.DocumentSymbol> navigateHandler;
+    private Consumer<Runnable> deliver;
+    private volatile long lastRequest;
+    private volatile boolean loading;
     private Rect lastArea = Rect.ZERO;
     private int scrollOffset;
     private int symbolRowOffset;
@@ -218,7 +222,7 @@ public final class StructureToolWindow implements ToolWindow {
         if (unavailableReason != null) {
             lines.add(unavailableReason);
         } else if (roots.isEmpty()) {
-            lines.add("No symbols");
+            lines.add(loading ? "Loading symbols…" : "No symbols");
         } else if (rows.isEmpty()) {
             lines.add("No matching symbols");
         } else {
@@ -248,6 +252,8 @@ public final class StructureToolWindow implements ToolWindow {
     }
 
     public void setSymbols(List<NavigationCapability.DocumentSymbol> symbols) {
+        lastRequest++;
+        loading = false;
         roots.clear();
         if (symbols != null) {
             roots.addAll(symbols);
@@ -259,6 +265,8 @@ public final class StructureToolWindow implements ToolWindow {
     }
 
     public void setUnavailable(String reason) {
+        lastRequest++;
+        loading = false;
         roots.clear();
         unavailableReason = reason == null ? "LSP unavailable" : reason;
     }
@@ -283,6 +291,17 @@ public final class StructureToolWindow implements ToolWindow {
 
     public void setNavigateHandler(Consumer<NavigationCapability.DocumentSymbol> handler) {
         this.navigateHandler = handler;
+    }
+
+    /**
+     * Hands work that finishes on a background thread back to the render thread. With it the outline request runs on
+     * a virtual thread, so a language server that starts, syncs or answers slowly never holds the frame; without it
+     * the request stays on the calling thread.
+     *
+     * @param deliver queues the update for the next render and asks for one
+     */
+    public void setDeliver(Consumer<Runnable> deliver) {
+        this.deliver = deliver;
     }
 
     public NavigationCapability.DocumentSymbol selectedSymbol() {
@@ -338,6 +357,7 @@ public final class StructureToolWindow implements ToolWindow {
     private void fetch() {
         roots.clear();
         unavailableReason = null;
+        loading = false;
         if (activeFile.isBlank()) {
             unavailableReason = "No active file";
             return;
@@ -352,18 +372,40 @@ public final class StructureToolWindow implements ToolWindow {
                     .orElse("LSP unavailable: no navigation provider configured");
             return;
         }
+        long request = ++lastRequest;
+        Path file = Path.of(activeFile);
+        if (deliver == null) {
+            publish(request, symbolsOf(provider, file));
+            return;
+        }
+        loading = true;
+        Thread.ofVirtual().name("vintelli-structure-symbols").start(() -> {
+            CapabilityResult<List<NavigationCapability.DocumentSymbol>> result = symbolsOf(provider, file);
+            deliver.accept(() -> publish(request, result));
+        });
+    }
+
+    private static CapabilityResult<List<NavigationCapability.DocumentSymbol>> symbolsOf(NavigationCapability provider,
+            Path file) {
         try {
-            CapabilityResult<List<NavigationCapability.DocumentSymbol>> result = provider.documentSymbols(Path.of(activeFile));
-            if (result instanceof CapabilityResult.Ok<List<NavigationCapability.DocumentSymbol>> ok) {
-                roots.addAll(ok.value());
-                selectedIndex = 0;
-            } else {
-                unavailableReason = result.failureOf()
-                        .map(failure -> failure.reason() + ": " + failure.detail())
-                        .orElse("LSP unavailable");
-            }
+            return provider.documentSymbols(file);
         } catch (RuntimeException failure) {
-            unavailableReason = "LSP unavailable: " + failure.getMessage();
+            return CapabilityResult.failed(new CapabilityFailure("LSP unavailable", failure.getMessage()));
+        }
+    }
+
+    private void publish(long request, CapabilityResult<List<NavigationCapability.DocumentSymbol>> result) {
+        if (request != lastRequest) {
+            return;
+        }
+        loading = false;
+        if (result instanceof CapabilityResult.Ok<List<NavigationCapability.DocumentSymbol>> ok) {
+            roots.addAll(ok.value());
+            selectedIndex = 0;
+        } else {
+            unavailableReason = result.failureOf()
+                    .map(failure -> failure.reason() + ": " + failure.detail())
+                    .orElse("LSP unavailable");
         }
     }
 
