@@ -2,7 +2,8 @@
 # Builds the web font of the site captures: downloads the pinned Nerd Fonts
 # release once (checked against its SHA-256), then subsets it to the characters
 # the captures use. Run the capture first. PYTHON must have fontTools
-# (site/fonts/requirements.txt).
+# (site/fonts/requirements.txt). With --install it only installs the two font
+# files for fontconfig, which the animated demos need before they are recorded.
 set -euo pipefail
 
 SITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -29,6 +30,15 @@ source_dir="$CACHE_DIR/extracted"
 mkdir -p "$source_dir"
 tar -xJf "$archive" -C "$source_dir" \
   JetBrainsMonoNLNerdFontMono-Regular.ttf JetBrainsMonoNLNerdFontMono-Bold.ttf OFL.txt
+
+if [ "${1:-}" = "--install" ]; then
+  install_dir="${VINTELLI_FONT_INSTALL_DIR:-$HOME/.local/share/fonts}"
+  mkdir -p "$install_dir"
+  cp "$source_dir"/JetBrainsMonoNLNerdFontMono-Regular.ttf "$source_dir"/JetBrainsMonoNLNerdFontMono-Bold.ttf "$install_dir"
+  fc-cache -f "$install_dir"
+  echo "build_fonts: installed JetBrainsMonoNL Nerd Font Mono in $install_dir"
+  exit 0
+fi
 
 "$PYTHON" "$SITE_DIR/fonts/subset_fonts.py" \
   --source-dir "$source_dir" \

@@ -441,6 +441,33 @@ th {
   max-width: 42rem;
 }
 
+.demos {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  margin-bottom: 40px;
+}
+
+.demo {
+  margin: 0;
+}
+
+.demo .window {
+  margin: 0;
+}
+
+.demo video {
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+.demo figcaption {
+  color: var(--muted);
+  font-size: 0.92rem;
+  margin-top: 10px;
+}
+
 .features {
   display: grid;
   gap: 16px;
