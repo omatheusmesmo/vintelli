@@ -14,10 +14,13 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 
 import io.quarkus.test.junit.QuarkusIntegrationTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -41,7 +44,11 @@ class VintelliTuiStartupIT {
 
     private static final long EXIT_TIMEOUT_SECONDS = 120;
     private static final long RECORD_DURATION_MILLIS = 100_000;
+    private static final long FIRST_FRAME_BUDGET_JVM_MILLIS = 5_000;
+    private static final long FIRST_FRAME_BUDGET_NATIVE_MILLIS = 2_000;
+    private static final long FIRST_FRAME_TIMEOUT_MILLIS = 60_000;
     private static final String TOOL_WINDOW_MARKER = "Terminal";
+    private static final String FIRST_FRAME_MARKER = "First frame drawn";
     private static final String TAPE = """
             Wait@60s /Terminal/
             Sleep 500ms
@@ -171,6 +178,102 @@ class VintelliTuiStartupIT {
         assertTrue(recorded.exited(), "The TUI did not exit within " + EXIT_TIMEOUT_SECONDS + "s\n" + recorded.report());
         assertTrue(recorded.cast().contains(TOOL_WINDOW_MARKER), "The TUI never drew its tool windows\n" + recorded.report());
         assertEquals(nerd, drawsNerdGlyphs(recorded.cast()), "Nerd glyphs with " + variable + "=" + value + "\n" + recorded.report());
+    }
+
+    /**
+     * Records the time from the process start to the first frame the application draws. The budget is 5 s on the JVM
+     * runner and 2 s on the native runner, and the measured value is printed so every run records it.
+     */
+    @Test
+    void theFirstFrameIsDrawnWithinTheStartupBudget() throws Exception {
+        Path tape = Files.writeString(workDir.resolve("budget.tape"), TAPE);
+        Path cast = workDir.resolve("budget.cast");
+        Path config = Files.createDirectories(workDir.resolve("budget-config"));
+        Path log = workDir.resolve("budget.log");
+        List<String> options = List.of(
+                "-Dtamboui.record=" + cast,
+                "-Dtamboui.record.config=" + tape,
+                "-Dtamboui.record.width=120",
+                "-Dtamboui.record.height=40",
+                "-Dtamboui.record.duration=" + RECORD_DURATION_MILLIS,
+                "-Dquarkus.http.port=0",
+                "-Dquarkus.log.file.enabled=true",
+                "-Dquarkus.log.file.level=INFO",
+                "-Dquarkus.log.file.path=" + log,
+                "-Dvintelli.config.dir=" + config);
+        List<String> command = new ArrayList<>(runner(options));
+        command.add("--tui");
+
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.environment().keySet().removeAll(TERMINAL_ENVIRONMENT);
+        long started = System.nanoTime();
+        Process process = builder.start();
+        process.getOutputStream().close();
+        CompletableFuture<String> stdout = read(process.getInputStream());
+        CompletableFuture<String> stderr = read(process.getErrorStream());
+        long firstFrameMillis = awaitMarker(process, log, FIRST_FRAME_MARKER, started);
+        if (!process.waitFor(5, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            process.waitFor(5, TimeUnit.SECONDS);
+        }
+        boolean nativeRunner = nativeRunner();
+        long budget = nativeRunner ? FIRST_FRAME_BUDGET_NATIVE_MILLIS : FIRST_FRAME_BUDGET_JVM_MILLIS;
+        String measured = "first frame after " + firstFrameMillis + " ms on the "
+                + (nativeRunner ? "native" : "JVM") + " runner, budget " + budget + " ms";
+        System.out.println(measured);
+        assertTrue(firstFrameMillis >= 0 && firstFrameMillis <= budget,
+                measured + "\n--- stdout ---\n" + output(stdout) + "\n--- stderr ---\n" + output(stderr));
+    }
+
+    /**
+     * The milliseconds from {@code started} until {@code marker} reaches the file the application writes while it
+     * runs, or -1 when the process is still running at the deadline or ends without it. The file is read from where
+     * the last read stopped, so the cost of a poll does not grow with the file.
+     */
+    private static long awaitMarker(Process process, Path file, String marker, long started)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(FIRST_FRAME_TIMEOUT_MILLIS);
+        StringBuilder seen = new StringBuilder();
+        long offset = 0;
+        while (System.nanoTime() < deadline && process.isAlive()) {
+            offset = readFrom(file, offset, seen);
+            if (seen.indexOf(marker) >= 0) {
+                return (System.nanoTime() - started) / 1_000_000;
+            }
+            Thread.sleep(5);
+        }
+        if (process.isAlive()) {
+            return -1;
+        }
+        readFrom(file, offset, seen);
+        return seen.indexOf(marker) >= 0 ? (System.nanoTime() - started) / 1_000_000 : -1;
+    }
+
+    private static long readFrom(Path file, long offset, StringBuilder seen) {
+        try (var input = Files.newInputStream(file)) {
+            input.skipNBytes(offset);
+            byte[] chunk = input.readAllBytes();
+            seen.append(new String(chunk, StandardCharsets.UTF_8));
+            return offset + chunk.length;
+        } catch (IOException unreadable) {
+            return offset;
+        }
+    }
+
+    private static String output(CompletableFuture<String> stream) {
+        try {
+            return stream.get(5, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return "(interrupted)";
+        } catch (ExecutionException | TimeoutException unread) {
+            return "(not read: " + unread + ")";
+        }
+    }
+
+    private static boolean nativeRunner() {
+        String nativeRunner = System.getProperty("native.image.path");
+        return nativeRunner != null && Files.isExecutable(Path.of(nativeRunner));
     }
 
     private static boolean drawsNerdGlyphs(String cast) {
