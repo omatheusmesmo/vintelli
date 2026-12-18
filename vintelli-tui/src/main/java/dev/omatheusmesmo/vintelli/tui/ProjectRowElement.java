@@ -23,9 +23,15 @@ import java.util.List;
 final class ProjectRowElement extends StyledElement<ProjectRowElement> {
 
     private final List<Span> spans;
+    private final Size size;
 
     ProjectRowElement(List<Span> spans) {
         this.spans = List.copyOf(spans);
+        int width = 0;
+        for (Span span : this.spans) {
+            width += CharWidth.of(span.content());
+        }
+        size = Size.of(width, 1);
     }
 
     @Override
@@ -41,11 +47,7 @@ final class ProjectRowElement extends StyledElement<ProjectRowElement> {
 
     @Override
     public Size preferredSize(int availableWidth, int availableHeight, RenderContext context) {
-        int width = 0;
-        for (Span span : spans) {
-            width += CharWidth.of(span.content());
-        }
-        return Size.of(width, 1);
+        return size;
     }
 
     private static int draw(Buffer buffer, int x, int limit, int y, String text, Style style) {
