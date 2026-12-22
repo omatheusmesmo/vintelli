@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Renders the Vintelli TUI screens to HTML fragments for the project site.
 # Usage: capture.sh <quarkus-run.jar> [output-dir]
-# The TUI runs in tmux on a private socket, against a throwaway `git archive` copy of HEAD.
+# The TUI runs in tmux on a private socket, against a throwaway `git archive` copy of HEAD made a git repository, with
+# an empty config and state directory so nothing saved by another run shows up.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -57,8 +58,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir "$WORK/repo" "$WORK/out"
-git -C "$REPO_ROOT" archive HEAD | tar -x -C "$WORK/repo"
+PROJECT="$WORK/vintelli"
+mkdir "$PROJECT" "$WORK/out" "$WORK/config" "$WORK/state"
+git -C "$REPO_ROOT" archive HEAD | tar -x -C "$PROJECT"
+git -C "$PROJECT" init -q -b main
+git -C "$PROJECT" add -A
+git -C "$PROJECT" -c user.name="Vintelli site" -c user.email="site@vintelli.invalid" commit -qm "HEAD"
 
 REPLACE_ARGS=(--replace "$WORK_REAL" "<workspace>" --replace "$HOME" "<home>")
 if [ "$WORK" != "$WORK_REAL" ]; then
@@ -79,8 +84,8 @@ press() {
 
 start_tui() {
   tmux_site kill-server 2>/dev/null || true
-  tmux_site -f /dev/null new-session -d -s "$SESSION" -x "$COLUMNS" -y "$ROWS" -c "$WORK/repo" \
-    "env TERM=xterm-256color COLORTERM=truecolor VINTELLI_TUI_MARQUEE=false java -Dvintelli.tui.theme=$1 -Dvintelli.icons=nerd -jar '$JAR' --tui"
+  tmux_site -f /dev/null new-session -d -s "$SESSION" -x "$COLUMNS" -y "$ROWS" -c "$PROJECT" \
+    "env TERM=xterm-256color COLORTERM=truecolor VINTELLI_TUI_MARQUEE=false XDG_STATE_HOME='$WORK/state' java -Dvintelli.config.dir='$WORK/config' -Dvintelli.tui.theme=$1 -Dvintelli.icons=nerd -jar '$JAR' --tui"
   tmux_site set-option -g remain-on-exit on
 }
 

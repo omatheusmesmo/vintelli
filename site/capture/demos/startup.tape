@@ -1,7 +1,6 @@
-Hide
-Type "@WORK@/startup.sh"
+Type "vintelli"
+Sleep 500ms
 Enter
-Show
 Sleep 6s
 Screenshot @CLIP@.png
 Ctrl+C

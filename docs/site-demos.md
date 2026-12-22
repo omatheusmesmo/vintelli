@@ -11,16 +11,20 @@ workflow, in the same job that takes the still captures, so they are refreshed b
 - The application runs at 120x36 cells with the project's Nerd Font (`JetBrainsMonoNL Nerd Font Mono`) and the dark
   theme, so the frames match the still captures. The script probes the terminal size with the same settings and stops
   when it is not 120x36.
-- The working directory is a throwaway `git archive` copy of `HEAD`, made a git repository, with
-  `site/capture/demos/agent.patch` applied to the working tree. The patch stands in for the files an agent wrote, so
-  the diff gutter, the change navigation and the rollback are the real ones.
+- Each clip gets its own throwaway `git archive` copy of `HEAD` in a directory named `vintelli`, made a git
+  repository, with `site/capture/demos/agent.patch` applied to the working tree. The patch stands in for the files an
+  agent wrote, so the diff gutter, the change navigation and the rollback are the real ones.
+- Each clip also gets an empty `vintelli.config.dir` (editor tabs, unsaved text, layout, breakpoints, run
+  selection) and `XDG_STATE_HOME` (instance registry), so it never shows what another clip or your own sessions left.
+- The command on screen is `vintelli`: the clip's wrapper is put on `PATH` under that name. The startup clip types
+  it on camera; the other clips stay hidden until the project tree is drawn.
 - Every clip is written as WebM and as a GIF fallback, with a PNG poster frame, to `site/public/demos/`. A clip that
   lasts more than 15 seconds fails the script.
 - The startup clip measures the time from the command to the first frame with a watcher that reads the application's
   log, and prints it after the application exits. The number is never scripted.
 
 The tapes are in `site/capture/demos/`: `startup.tape`, `search.tape`, `review.tape` and `editor.tape`. `app.sh` and
-`startup.sh` are the wrappers they start, with `@WORK@`, `@LAUNCH_PREFIX@`, `@LAUNCH_SUFFIX@` and `@BUILD@` filled by
+`startup.sh` are the wrappers installed as `vintelli`, with `@WORK@`, `@LAUNCH_PREFIX@`, `@LAUNCH_SUFFIX@` and `@BUILD@` filled by
 the script.
 
 ## Re-record a clip locally
@@ -50,7 +54,7 @@ The startup clip then prints `native build`.
 ## Add a clip
 
 1. Write `site/capture/demos/<name>.tape` with the keys of the clip. `Wait+Screen@<timeout> /<regexp>/` waits for
-   text on the screen, `Hide` and `Show` around the command keep the shell line out of the picture, and
-   `Screenshot <name>.png` takes the poster.
+   text on the screen, `Hide` before `Type "vintelli"` and `Show` after the wait for the application keep the shell
+   out of the picture, and `Screenshot <name>.png` takes the poster. `test_demo_recording.py` checks this.
 2. Add `<name>` to `site/capture/demos/clips.txt`, the one list `demos.sh` and `demo_checks.py` read.
 3. Add the figure to `site/content/index.html`. A clip that shows a number must take it from the run.
