@@ -36,6 +36,9 @@ import org.eclipse.lsp4j.debug.StackFrame;
 import org.eclipse.lsp4j.debug.StackTraceArguments;
 import org.eclipse.lsp4j.debug.StackTraceResponse;
 import org.eclipse.lsp4j.debug.StepInArguments;
+import org.eclipse.lsp4j.debug.StepInTarget;
+import org.eclipse.lsp4j.debug.StepInTargetsArguments;
+import org.eclipse.lsp4j.debug.StepInTargetsResponse;
 import org.eclipse.lsp4j.debug.StepOutArguments;
 import org.eclipse.lsp4j.debug.StoppedEventArguments;
 import org.eclipse.lsp4j.debug.Source;
@@ -106,6 +109,7 @@ final class JavaDebugAdapterTwin implements AutoCloseable {
 
     void mode(Mode requested) {
         mode.set(requested);
+        executionActions.clear();
         if (requested == Mode.CLOSED_PORT) {
             closeListener();
         } else if (listener == null && !closed) {
@@ -221,6 +225,7 @@ final class JavaDebugAdapterTwin implements AutoCloseable {
             }
             Capabilities capabilities = new Capabilities();
             capabilities.setSupportsConfigurationDoneRequest(Boolean.TRUE);
+            capabilities.setSupportsStepInTargetsRequest(Boolean.TRUE);
             return CompletableFuture.completedFuture(capabilities);
         }
 
@@ -327,8 +332,22 @@ final class JavaDebugAdapterTwin implements AutoCloseable {
             continueAndStop(arguments.getThreadId());
             return CompletableFuture.completedFuture(null);
         }
+        @Override
+        public CompletableFuture<StepInTargetsResponse> stepInTargets(StepInTargetsArguments arguments) {
+            StepInTargetsResponse response = new StepInTargetsResponse();
+            response.setTargets(new StepInTarget[] { target(1, "first()"), target(2, "second()") });
+            return CompletableFuture.completedFuture(response);
+        }
+
+        private StepInTarget target(int id, String label) {
+            StepInTarget target = new StepInTarget();
+            target.setId(id);
+            target.setLabel(label);
+            return target;
+        }
+
         @Override public CompletableFuture<Void> stepIn(StepInArguments arguments) {
-            executionActions.add("stepInto");
+            executionActions.add(arguments.getTargetId() == null ? "stepInto" : "stepInto:" + arguments.getTargetId());
             continueAndStop(arguments.getThreadId());
             return CompletableFuture.completedFuture(null);
         }

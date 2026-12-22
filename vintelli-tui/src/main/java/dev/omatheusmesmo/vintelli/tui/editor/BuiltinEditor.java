@@ -117,6 +117,11 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private BookmarkStore bookmarkStore;
     private final Map<Path, NavigableMap<Integer, Bookmark>> bookmarks = new HashMap<>();
     private final Map<Path, Integer> executionLines = new HashMap<>();
+    private List<DebugCapability.StepInTarget> stepTargets = List.of();
+    private Path stepTargetFile;
+    private int stepTargetFrameLine;
+    private int stepTargetSelected;
+    private Predicate<KeyEvent> stepTargetKeys = key -> false;
     private final Map<Path, Object> breakpointSyncLocks = new HashMap<>();
     private long breakpointGeneration;
     private int active = -1;
@@ -342,8 +347,78 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         return executionLines.getOrDefault(document.file(), -1) == row;
     }
 
+    @Override public synchronized void showStepTargets(DebugCapability.DebugFrame frame,
+            List<DebugCapability.StepInTarget> targets, int selected) {
+        stepTargetSelected = selected;
+        if (stepTargets.equals(targets)) return;
+        clearStepTargets();
+        if (frame == null || frame.sourcePath().isBlank() || project == null) return;
+        try {
+            Path source = Path.of(frame.sourcePath()).toAbsolutePath().normalize();
+            if (Files.exists(source)) source = source.toRealPath();
+            if (!source.startsWith(project.toAbsolutePath().normalize())) return;
+            if (open(new EditorBridge.OpenRequest(source, frame.line() - 1))
+                    instanceof CapabilityResult.Ok<EditorBridge.Opened> opened) {
+                stepTargets = List.copyOf(targets);
+                stepTargetFile = opened.value().file();
+                stepTargetFrameLine = frame.line();
+                stepTargetSelected = selected;
+                requestFocus();
+            }
+        } catch (IOException | RuntimeException failure) {
+            status = "Cannot highlight the step targets: " + (failure.getMessage() == null
+                    ? failure.getClass().getSimpleName() : failure.getMessage());
+        }
+    }
+
+    @Override public synchronized void clearStepTargets() {
+        stepTargets = List.of();
+        stepTargetFile = null;
+    }
+
+    /** One highlighted call: a zero based document row and character columns, the end exclusive. */
+    record StepTargetSpan(int index, int row, int start, int end, boolean selected) { }
+
+    /**
+     * The highlights of the shown step targets in {@code document}. A call range ends before its argument list,
+     * so the ranges of nested calls do not cover each other.
+     */
+    synchronized List<StepTargetSpan> stepTargetSpans(EditorDocument document) {
+        if (stepTargets.isEmpty() || !document.file().equals(stepTargetFile)) return List.of();
+        List<StepTargetSpan> spans = new ArrayList<>();
+        for (int index = 0; index < stepTargets.size(); index++) {
+            DebugCapability.StepInTarget target = stepTargets.get(index);
+            int row = (target.line() > 0 ? target.line() : stepTargetFrameLine) - 1;
+            if (target.column() < 1 || document.viewRow(row) < 0 || document.viewRow(row) >= document.state().lineCount()) {
+                continue;
+            }
+            String line = document.state().getLine(document.viewRow(row));
+            int start = Math.min(target.column() - 1, line.length());
+            int end = target.endColumn() > target.column() && (target.endLine() == 0 || target.endLine() == row + 1)
+                    ? Math.min(target.endColumn() - 1, line.length()) : line.length();
+            int arguments = line.indexOf('(', start);
+            if (arguments > start && arguments < end) end = arguments;
+            if (end > start) spans.add(new StepTargetSpan(index, row, start, end, index == stepTargetSelected));
+        }
+        return spans;
+    }
+
+    public synchronized void attachStepTargetKeys(Predicate<KeyEvent> keys) {
+        stepTargetKeys = keys;
+    }
+
+    synchronized boolean stepTargetKey(KeyEvent event) {
+        return !stepTargets.isEmpty() && stepTargetKeys.test(event);
+    }
+
+    /** The index of the highlighted call under a screen cell, or -1. */
+    public synchronized int stepTargetAt(int x, int y) {
+        return element.stepTargetAt(x, y);
+    }
+
     @Override public synchronized void updateExecutionLocation(DebugCapability.DebugFrame frame) {
         executionLines.clear();
+        clearStepTargets();
         if (frame == null || frame.sourcePath().isBlank()) return;
         try {
             Path source = Path.of(frame.sourcePath()).toAbsolutePath().normalize();

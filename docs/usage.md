@@ -494,3 +494,21 @@ applies on the next frame without a restart.
 Choose a supported Maven run configuration, then click Debug or invoke **Debug
 Selected Configuration** in the palette. Attach to `127.0.0.1:5005`; Stop ends the
 debuggee and build. See [debug launch](debug-launch.md) for supported goals and configuration.
+
+### Smart Step Into
+
+While a debug session is suspended, `Shift+F7` (`debug.smart-step-into`, **Smart Step Into** in the palette and the
+Run menu, `Smart Into` on the Run window debugger controls) lists the calls on the stopped line, for example the three
+calls of `service.save(mapper.toEntity(dto.trim()))`:
+
+- The editor highlights each call name (TCSS roles `smart-step-target` and `smart-step-target-selected`), ordered from
+  left to right.
+- `Left` and `Right`, `Tab` and `Shift+Tab` move the selection, `Enter` or `F7` steps into the selected call, a click on
+  a highlighted call steps into it, and `Escape` or a click elsewhere cancels. Other keys do nothing until the choice
+  is answered.
+- With a single call the debugger steps into it at once, and with none it does a plain Step Into.
+- The calls come from the debug adapter (the DAP `stepInTargets` request on the top frame). An adapter that does not
+  advertise it gets the status line message `Smart Step Into unavailable: the debug adapter does not support step into
+  targets`, and nothing is sent.
+
+In a focused diff tab `Shift+F7` stays Previous Difference.

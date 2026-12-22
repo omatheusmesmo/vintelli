@@ -151,6 +151,22 @@ public interface DebugCapability extends ProviderDescriptor {
         }
     }
 
+    /**
+     * One call on a stopped line that Step Into can enter. Lines and columns are one based; a zero means the
+     * adapter did not report it. {@code endColumn} is the column after the last character of the call.
+     *
+     * @param id the identifier {@link DebugSession#stepInto(int)} takes, valid for the current stop only
+     */
+    record StepInTarget(int id, String label, int line, int column, int endLine, int endColumn) {
+        public StepInTarget {
+            label = label == null ? "" : label;
+            line = Math.max(0, line);
+            column = Math.max(0, column);
+            endLine = Math.max(0, endLine);
+            endColumn = Math.max(0, endColumn);
+        }
+    }
+
     record DebugScope(String name, int variablesReference, boolean expensive) {
         public DebugScope { name = name == null ? "" : name; }
     }
@@ -164,9 +180,14 @@ public interface DebugCapability extends ProviderDescriptor {
     }
 
     record DebugCapabilities(boolean resume, boolean pause, boolean stepOver, boolean stepInto, boolean stepOut,
-            boolean pauseKnown) {
+            boolean pauseKnown, boolean stepInTargets) {
         public DebugCapabilities(boolean resume, boolean pause, boolean stepOver, boolean stepInto, boolean stepOut) {
             this(resume, pause, stepOver, stepInto, stepOut, true);
+        }
+
+        public DebugCapabilities(boolean resume, boolean pause, boolean stepOver, boolean stepInto, boolean stepOut,
+                boolean pauseKnown) {
+            this(resume, pause, stepOver, stepInto, stepOut, pauseKnown, false);
         }
 
         public boolean supports(SteppingAction action) {
@@ -448,6 +469,14 @@ public interface DebugCapability extends ProviderDescriptor {
         default CapabilityResult<Boolean> stepOver() { return unsupported("Step over"); }
         default CapabilityResult<Boolean> stepInto() { return unsupported("Step into"); }
         default CapabilityResult<Boolean> stepOut() { return unsupported("Step out"); }
+
+        /** The calls of the frame's current line that Step Into can choose between. */
+        default CapabilityResult<List<StepInTarget>> stepInTargets(int frameId) {
+            return unsupportedList("Step into targets");
+        }
+
+        /** Steps into exactly the call that {@link #stepInTargets(int)} reported under {@code targetId}. */
+        default CapabilityResult<Boolean> stepInto(int targetId) { return unsupported("Step into target"); }
 
         /**
          * Resumes the suspended debuggee until it reaches the line, which is one based. The line is a temporary

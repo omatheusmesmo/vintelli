@@ -63,6 +63,8 @@ import org.eclipse.lsp4j.debug.PauseArguments;
 import org.eclipse.lsp4j.debug.StackTraceArguments;
 import org.eclipse.lsp4j.debug.StackTraceResponse;
 import org.eclipse.lsp4j.debug.StepInArguments;
+import org.eclipse.lsp4j.debug.StepInTargetsArguments;
+import org.eclipse.lsp4j.debug.StepInTargetsResponse;
 import org.eclipse.lsp4j.debug.StepOutArguments;
 import org.eclipse.lsp4j.debug.StackFrame;
 import org.eclipse.lsp4j.debug.ScopesArguments;
@@ -124,6 +126,7 @@ public final class JavaDebugCapability implements DebugCapability {
     private static final int MAX_ACTIVE_SESSIONS = 8;
     private static final int MAX_RETAINED_SESSIONS = 32;
     private static final int OUTPUT_QUEUE_CAPACITY = 256;
+    private static final int MAX_STEP_IN_TARGETS = 64;
     private static final int MAX_EVALUATION_VALUE_CHARS = 1000;
     private static final int MAX_EVALUATION_TYPE_CHARS = 200;
     private static final String UNCAUGHT_FILTER = "uncaught";
@@ -589,11 +592,13 @@ public final class JavaDebugCapability implements DebugCapability {
             arguments.setClientID("vintelli");
             arguments.setClientName("Vintelli");
             arguments.setLinesStartAt1(true);
+            arguments.setColumnsStartAt1(true);
             Capabilities capabilities = protocol.initialize(arguments).get(requestTimeout.toMillis(), TimeUnit.MILLISECONDS);
             if (capabilities == null || !Boolean.TRUE.equals(capabilities.getSupportsConfigurationDoneRequest())) {
                 throw new IOException("The Java debug adapter does not support configurationDone");
             }
-            debugCapabilities = new DebugCapabilities(true, false, true, true, true, false);
+            debugCapabilities = new DebugCapabilities(true, false, true, true, true, false,
+                    Boolean.TRUE.equals(capabilities.getSupportsStepInTargetsRequest()));
             conditionalBreakpoints = Boolean.TRUE.equals(capabilities.getSupportsConditionalBreakpoints());
             setVariableSupported = Boolean.TRUE.equals(capabilities.getSupportsSetVariable());
             logPoints = Boolean.TRUE.equals(capabilities.getSupportsLogPoints());
@@ -889,6 +894,10 @@ public final class JavaDebugCapability implements DebugCapability {
         }
 
         private CapabilityResult<Boolean> requestExecution(SteppingAction action) {
+            return requestExecution(action, null);
+        }
+
+        private CapabilityResult<Boolean> requestExecution(SteppingAction action, Integer targetId) {
             IDebugProtocolServer protocol = server;
             DebugSessionSnapshot before = snapshot();
             if (protocol == null || isTerminal()) return CapabilityResult.failed(
@@ -911,11 +920,11 @@ public final class JavaDebugCapability implements DebugCapability {
                 pending = new PendingExecution(expected, threadId, stopGeneration, transition);
                 pendingExecution = pending;
             }
-            return executeAndAwait(protocol, action, before, pauseProbe, pending);
+            return executeAndAwait(protocol, action, targetId, before, pauseProbe, pending);
         }
 
         private CapabilityResult<Boolean> executeAndAwait(IDebugProtocolServer protocol, SteppingAction action,
-                DebugSessionSnapshot before, boolean pauseProbe, PendingExecution pending) {
+                Integer targetId, DebugSessionSnapshot before, boolean pauseProbe, PendingExecution pending) {
             boolean acknowledged = false;
             try {
                 synchronized (this) {
@@ -950,6 +959,7 @@ public final class JavaDebugCapability implements DebugCapability {
                     case STEP_INTO -> {
                         StepInArguments arguments = new StepInArguments();
                         arguments.setThreadId(stoppedThreadId(before));
+                        arguments.setTargetId(targetId);
                         protocol.stepIn(arguments).get(requestTimeout.toMillis(), TimeUnit.MILLISECONDS);
                     }
                     case STEP_OUT -> {
@@ -1005,7 +1015,8 @@ public final class JavaDebugCapability implements DebugCapability {
         private void updatePauseCapability(boolean supported) {
             synchronized (this) {
                 debugCapabilities = new DebugCapabilities(debugCapabilities.resume(), supported,
-                        debugCapabilities.stepOver(), debugCapabilities.stepInto(), debugCapabilities.stepOut(), true);
+                        debugCapabilities.stepOver(), debugCapabilities.stepInto(), debugCapabilities.stepOut(), true,
+                        debugCapabilities.stepInTargets());
                 update(snapshot -> new DebugSessionSnapshot(id, label, snapshot.state(), snapshot.threads(),
                         snapshot.reason(), snapshot.stoppedReason(), snapshot.stoppedThreadId(),
                         snapshot.currentFrame(), debugCapabilities));
@@ -1310,6 +1321,44 @@ public final class JavaDebugCapability implements DebugCapability {
         @Override public CapabilityResult<Boolean> stepOver() { return requestExecution(SteppingAction.STEP_OVER); }
         @Override public CapabilityResult<Boolean> stepInto() { return requestExecution(SteppingAction.STEP_INTO); }
         @Override public CapabilityResult<Boolean> stepOut() { return requestExecution(SteppingAction.STEP_OUT); }
+
+        @Override
+        public CapabilityResult<List<DebugCapability.StepInTarget>> stepInTargets(int frameId) {
+            if (!debugCapabilities.stepInTargets()) {
+                return CapabilityResult.failed(stepInTargetsUnsupported());
+            }
+            IDebugProtocolServer protocol = server;
+            if (protocol == null || isTerminal() || snapshot().state() != State.STOPPED) return inspectionUnavailable();
+            try {
+                StepInTargetsArguments args = new StepInTargetsArguments();
+                args.setFrameId(frameId);
+                StepInTargetsResponse response = awaitInspection(protocol.stepInTargets(args), requestTimeout);
+                List<DebugCapability.StepInTarget> result = response == null || response.getTargets() == null
+                        ? List.of()
+                        : Arrays.stream(response.getTargets()).filter(Objects::nonNull).limit(MAX_STEP_IN_TARGETS)
+                                .map(target -> new DebugCapability.StepInTarget(target.getId(), target.getLabel(),
+                                        orZero(target.getLine()), orZero(target.getColumn()),
+                                        orZero(target.getEndLine()), orZero(target.getEndColumn())))
+                                .toList();
+                return CapabilityResult.ok(result);
+            } catch (Exception failure) { return CapabilityResult.failed(new CapabilityFailure(failureReason(failure), "")); }
+        }
+
+        @Override
+        public CapabilityResult<Boolean> stepInto(int targetId) {
+            if (!debugCapabilities.stepInTargets()) {
+                return CapabilityResult.failed(stepInTargetsUnsupported());
+            }
+            return requestExecution(SteppingAction.STEP_INTO, targetId);
+        }
+
+        private CapabilityFailure stepInTargetsUnsupported() {
+            return new CapabilityFailure("Step into targets are not supported by this adapter", "");
+        }
+
+        private int orZero(Integer value) {
+            return value == null ? 0 : value;
+        }
 
         private CapabilityResult<List<DebugCapability.SourceBreakpoint>> setBreakpoints(String sourcePath,
                 List<DebugCapability.SourceBreakpoint> requested) {

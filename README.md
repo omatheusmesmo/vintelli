@@ -195,6 +195,7 @@ Debug supported Maven applications and tests from the toolbar, with a suspended
 loopback JDWP port and process-tree Stop: [debug launch](docs/debug-launch.md).
 Resume, pause and step through the selected stopped frame; the editor reveals
 the frame and marks its current line separately from breakpoints.
+`Shift+F7` (Smart Step Into) chooses which call on the stopped line to step into.
 
 The Java debugger architecture is recorded in [spike 385](docs/spikes/spike-385-native-java-debugger.md):
 typed DAP with Java Debug via jdtls. The provider is opt-in and experimental. Breakpoints are

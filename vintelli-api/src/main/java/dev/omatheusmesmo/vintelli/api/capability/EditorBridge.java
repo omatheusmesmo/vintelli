@@ -54,6 +54,17 @@ public interface EditorBridge extends ProviderDescriptor {
     default void updateExecutionLocation(DebugCapability.DebugFrame frame) { }
 
     /**
+     * Highlights the calls Smart Step Into can choose between, on the lines of the stopped frame.
+     *
+     * @param selected index into {@code targets} of the chosen call
+     */
+    default void showStepTargets(DebugCapability.DebugFrame frame, List<DebugCapability.StepInTarget> targets,
+            int selected) { }
+
+    /** Removes the highlights of {@link #showStepTargets}. */
+    default void clearStepTargets() { }
+
+    /**
      * @return the editor's complete source breakpoint sets, keyed by absolute source path
      */
     default Map<Path, List<DebugCapability.SourceBreakpoint>> sourceBreakpoints() {

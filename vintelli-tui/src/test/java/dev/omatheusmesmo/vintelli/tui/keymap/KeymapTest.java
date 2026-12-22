@@ -204,6 +204,7 @@ class KeymapTest {
                 "debug.exception-uncaught", "debug.exception-caught",
                 "debug.view-breakpoints", "debug.remove-all-breakpoints",
                 "debug.run-to-cursor",
+                "debug.smart-step-into",
                 "terminal.execute",
                 "problems.navigate", "problems.refresh", "problems.select-next", "problems.select-previous",
                 "problems.filter-all", "problems.filter-errors", "problems.filter-warnings",

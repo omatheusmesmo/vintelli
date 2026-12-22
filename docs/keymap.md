@@ -719,6 +719,7 @@ session is suspended at a location (the Run window shows the session stopped):
 | `F9` | `debug.resume` | `project_new_directory` in the project pane |
 | `Shift+F9` | `run.debug`, starts Debug for the selected run configuration | the same |
 | `Alt+F9` | `debug.run-to-cursor`, resumes until the caret line | no action |
+| `Shift+F7` | `debug.smart-step-into`, see [Smart Step Into](usage.md#smart-step-into) | no action |
 
 The rule is a key context (`KeyContext`), not a second keymap: `F7` and `F9`
 stay bound to both actions, and `Keymap.matches(event, action, context)` lets
@@ -957,6 +958,7 @@ adding it to that test on purpose.
 | editor_toggleBookmark | F11 | F11 | same | Toggles a bookmark on the caret line; the gutter marks it and the Bookmarks popup lists it (docs/keymap.md) |
 | editor_toggleBookmarkWithMnemonic | - | Ctrl+F11 | different | Toggles a bookmark with a mnemonic; IntelliJ binds it to Ctrl+F11, which is Focus Editor here (#363), so it runs from the palette only (docs/keymap.md) |
 | navigation_showBookmarks | Shift+F11 | Shift+F11 | same | Opens the Bookmarks popup with the IntelliJ chord; Enter opens, Delete removes and F2 edits the description (docs/keymap.md) |
+| debug.smart-step-into | Shift+F7 | Shift+F7 | same | Smart Step Into: highlights the calls on the stopped line and steps into the chosen one; answers only while a debug session is suspended, except in a focused diff tab where Shift+F7 is Previous Difference |
 
 ### Palette and help layout
 

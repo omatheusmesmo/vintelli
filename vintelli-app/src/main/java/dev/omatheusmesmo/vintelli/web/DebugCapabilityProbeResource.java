@@ -49,6 +49,7 @@ public final class DebugCapabilityProbeResource {
     private volatile List<DebugFrame> frames = List.of();
     private volatile List<DebugScope> scopes = List.of();
     private volatile List<DebugVariable> variables = List.of();
+    private volatile List<DebugCapability.StepInTarget> stepTargets = List.of();
     private DebugSession session;
     private String error = "";
 
@@ -67,7 +68,7 @@ public final class DebugCapabilityProbeResource {
     public synchronized View start(@QueryParam("kind") @DefaultValue("attach") String kind) {
         checkEnabled();
         if (!kind.equals("attach") && !kind.equals("launch") && !kind.equals("breakpoints")
-                && !kind.equals("stepping") && !kind.equals("inspection")) {
+                && !kind.equals("stepping") && !kind.equals("inspection") && !kind.equals("step-targets")) {
             throw new BadRequestException("Unknown debug probe kind");
         }
         CapabilitySelection<DebugCapability> selection = registry.debug();
@@ -85,6 +86,7 @@ public final class DebugCapabilityProbeResource {
         error = "";
         breakpoints = List.of();
         frames = List.of(); scopes = List.of(); variables = List.of();
+        stepTargets = List.of();
         CapabilityResult<DebugSession> result;
         if (!kind.equals("launch")) {
             result = provider.attach(new DebugCapability.AttachRequest(attachPort, "native probe attach"),
@@ -146,7 +148,30 @@ public final class DebugCapabilityProbeResource {
                 } else error = stack.failureOf().map(failure -> failure.reason()).orElse("Stack inspection failed");
             }
         }
+        if (kind.equals("step-targets")) {
+            stepIntoLastTarget();
+        }
         return view(provider, true);
+    }
+
+    private void stepIntoLastTarget() {
+        if (session.snapshot().state() != DebugCapability.State.STOPPED) {
+            session.pause().failureOf().ifPresent(failure -> error = failure.reason());
+        }
+        CapabilityResult<List<DebugFrame>> stack = session.stackTrace(session.snapshot().stoppedThreadId());
+        if (!(stack instanceof CapabilityResult.Ok<List<DebugFrame>> ok) || ok.value().isEmpty()) {
+            error = stack.failureOf().map(failure -> failure.reason()).orElse("Stack inspection failed");
+            return;
+        }
+        CapabilityResult<List<DebugCapability.StepInTarget>> targets =
+                session.stepInTargets(ok.value().getFirst().frameId());
+        if (!(targets instanceof CapabilityResult.Ok<List<DebugCapability.StepInTarget>> found)
+                || found.value().isEmpty()) {
+            error = targets.failureOf().map(failure -> failure.reason()).orElse("No step into targets");
+            return;
+        }
+        stepTargets = found.value();
+        session.stepInto(stepTargets.getLast().id()).failureOf().ifPresent(failure -> error = failure.reason());
     }
 
     @GET
@@ -155,7 +180,7 @@ public final class DebugCapabilityProbeResource {
         CapabilitySelection<DebugCapability> selection = registry.debug();
         if (selection instanceof CapabilitySelection.Unavailable<DebugCapability> unavailable) {
             return new View(false, unavailable.reason(), null, List.of(), List.copyOf(output), List.copyOf(breakpoints),
-                    List.of(), List.of(), List.of(), registeredWindows());
+                    List.of(), List.of(), List.of(), registeredWindows(), List.of());
         }
         return view(((CapabilitySelection.Selected<DebugCapability>) selection).provider(), true);
     }
@@ -183,7 +208,7 @@ public final class DebugCapabilityProbeResource {
         DebugSessionSnapshot snapshot = session == null ? null : session.snapshot();
         return new View(available, error, snapshot, provider == null ? List.of() : provider.snapshot(),
                 List.copyOf(output), List.copyOf(breakpoints), List.copyOf(frames), List.copyOf(scopes), List.copyOf(variables),
-                registeredWindows());
+                registeredWindows(), List.copyOf(stepTargets));
     }
 
     private List<String> registeredWindows() {
@@ -208,6 +233,7 @@ public final class DebugCapabilityProbeResource {
     public record View(boolean available, String error, DebugSessionSnapshot snapshot,
             List<DebugSessionSnapshot> sessions, List<String> output,
             List<DebugCapability.SourceBreakpoint> breakpoints, List<DebugFrame> frames,
-            List<DebugScope> scopes, List<DebugVariable> variables, List<String> toolWindows) {
+            List<DebugScope> scopes, List<DebugVariable> variables, List<String> toolWindows,
+            List<DebugCapability.StepInTarget> stepTargets) {
     }
 }

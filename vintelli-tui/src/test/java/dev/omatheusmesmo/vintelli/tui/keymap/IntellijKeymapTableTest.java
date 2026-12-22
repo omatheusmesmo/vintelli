@@ -58,7 +58,8 @@ class IntellijKeymapTableTest {
             Map.entry("mouse.scroll_down", Set.of("scroll", "scrollDown")),
             Map.entry("mouse.scroll_left", Set.of("scroll", "scrollLeft")),
             Map.entry("mouse.scroll_right", Set.of("scroll", "scrollRight")),
-            Map.entry("shift+f6", Set.of("project_rename", "editor_rename")));
+            Map.entry("shift+f6", Set.of("project_rename", "editor_rename")),
+            Map.entry("shift+f7", Set.of("debug.smart-step-into", "diff_previousHunk")));
 
     private static List<ToolWindow> windowList() {
         ShellThemes themes = new ShellThemes(ShellThemes.DEFAULT_THEME, (Path) null);
