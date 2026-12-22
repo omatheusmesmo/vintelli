@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Records the animated demos of the project site from the real application.
 # Usage: demos.sh <quarkus-run.jar | native runner> [output-dir]
-# Every clip is a VHS tape that drives the TUI at 120x36 cells with the project's Nerd Font, in a throwaway copy of
-# HEAD that is a git repository whose working tree carries the changes an agent would leave behind, so the diff
-# gutter and the rollback of a change are the real ones.
+# Every clip is a VHS tape that drives the TUI at 120x36 cells with the project's Nerd Font, in its own throwaway copy
+# of HEAD that is a git repository whose working tree carries the changes an agent would leave behind, so the diff
+# gutter and the rollback of a change are the real ones. No clip sees the tabs, layout or files another one left.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -55,21 +55,24 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$WORK/repo"
-git -C "$REPO_ROOT" archive HEAD | tar -x -C "$WORK/repo"
-git -C "$WORK/repo" init -q -b main
-git -C "$WORK/repo" add -A
-git -C "$WORK/repo" -c user.name="Vintelli demos" -c user.email="demos@vintelli.invalid" commit -qm "HEAD"
-git -C "$WORK/repo" apply "$DEMOS_DIR/agent.patch" || die "the agent patch does not apply to HEAD"
-
-fill() {
-  sed -e "s|@WORK@|$WORK|g" -e "s|@LAUNCH_PREFIX@|$LAUNCH_PREFIX|g" -e "s|@LAUNCH_SUFFIX@|$LAUNCH_SUFFIX|g" \
-      -e "s|@BUILD@|$BUILD|g" -e "s|@CLIP@|$1|g" -e "s|@FONT@|$FONT_FAMILY|g" "$2"
+prepare_clip() {
+  local clip="$1" home="$WORK/$1" wrapper="app.sh"
+  local project="$home/vintelli"
+  mkdir -p "$project" "$home/bin" "$home/config" "$home/state"
+  git -C "$REPO_ROOT" archive HEAD | tar -x -C "$project"
+  git -C "$project" init -q -b main
+  git -C "$project" add -A
+  git -C "$project" -c user.name="Vintelli demos" -c user.email="demos@vintelli.invalid" commit -qm "HEAD"
+  git -C "$project" apply "$DEMOS_DIR/agent.patch" || die "the agent patch does not apply to HEAD"
+  [ "$clip" != startup ] || wrapper="startup.sh"
+  fill "$clip" "$DEMOS_DIR/$wrapper" > "$home/bin/vintelli"
+  chmod +x "$home/bin/vintelli"
 }
 
-fill startup "$DEMOS_DIR/app.sh" > "$WORK/app.sh"
-fill startup "$DEMOS_DIR/startup.sh" > "$WORK/startup.sh"
-chmod +x "$WORK/app.sh" "$WORK/startup.sh"
+fill() {
+  sed -e "s|@WORK@|$WORK/$1|g" -e "s|@LAUNCH_PREFIX@|$LAUNCH_PREFIX|g" -e "s|@LAUNCH_SUFFIX@|$LAUNCH_SUFFIX|g" \
+      -e "s|@BUILD@|$BUILD|g" -e "s|@CLIP@|$1|g" -e "s|@FONT@|$FONT_FAMILY|g" "$2"
+}
 
 case "$(basename "$OUTPUT_DIR")" in
   demos) ;;
@@ -111,9 +114,10 @@ lines="$(tail -n 1 "$WORK/size.txt")"
 [ "$cols" = "120" ] && [ "$lines" = "36" ] || die "the terminal is ${cols}x${lines} cells, expected 120x36"
 
 for clip in "${CLIPS[@]}"; do
+  prepare_clip "$clip"
   settings "$clip" > "$WORK/$clip.tape"
   fill "$clip" "$DEMOS_DIR/$clip.tape" >> "$WORK/$clip.tape"
-  (cd "$OUTPUT_REAL" && vhs "$WORK/$clip.tape" > "$WORK/$clip.log" 2>&1) \
+  (cd "$OUTPUT_REAL" && PATH="$WORK/$clip/bin:$PATH" vhs "$WORK/$clip.tape" > "$WORK/$clip.log" 2>&1) \
     || die "clip $clip failed: $(tail -3 "$WORK/$clip.log")"
   for ext in webm gif png; do
     [ -s "$OUTPUT_REAL/$clip.$ext" ] || die "clip $clip produced no $ext"

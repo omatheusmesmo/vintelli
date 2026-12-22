@@ -1,8 +1,9 @@
 Hide
-Type "@WORK@/app.sh"
+Type "vintelli"
 Enter
-Show
 Wait+Screen@90s /vintelli-tui/
+Sleep 1s
+Show
 Sleep 500ms
 Ctrl+O
 Wait+Screen@20s /Go to File/
