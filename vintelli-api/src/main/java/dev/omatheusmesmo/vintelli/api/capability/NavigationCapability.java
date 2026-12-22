@@ -15,6 +15,15 @@ public interface NavigationCapability extends ProviderDescriptor {
     CapabilityResult<List<Location>> references(SourcePosition position, boolean includeDeclaration);
 
     /**
+     * @return the text of a source that is not a file, for a location with an {@code externalUri}; the default fails
+     *         with reason {@code not-supported}
+     */
+    default CapabilityResult<String> externalSource(Location location) {
+        return CapabilityResult.failed(new CapabilityFailure("not-supported",
+                "the provider cannot read a source that is not a file"));
+    }
+
+    /**
      * @return the document outline (classes, methods, fields, ...) the server
      *         returns for the file, or a failed result when the provider cannot
      *         answer
@@ -82,10 +91,18 @@ public interface NavigationCapability extends ProviderDescriptor {
         }
     }
 
-    /** A resolved file position, with zero based line and UTF-16 column. */
-    record Location(Path filePath, int line, int column) {
+    /**
+     * A resolved file position, with zero based line and UTF-16 column. {@code externalUri} is the server URI of a
+     * source that is not a file, such as a {@code jdt://} class of a library, and is empty for a file.
+     */
+    record Location(Path filePath, int line, int column, String externalUri) {
         public Location {
             Objects.requireNonNull(filePath, "filePath");
+            Objects.requireNonNull(externalUri, "externalUri");
+        }
+
+        public Location(Path filePath, int line, int column) {
+            this(filePath, line, column, "");
         }
     }
 

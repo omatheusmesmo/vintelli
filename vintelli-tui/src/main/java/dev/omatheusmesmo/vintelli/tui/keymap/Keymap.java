@@ -296,6 +296,7 @@ public final class Keymap {
         builder.bind(KeyTrigger.ctrl(' '), KeyActions.COMPLETION);
         builder.bind(KeyTrigger.ctrl('@'), KeyActions.COMPLETION);
         builder.bind(KeyTrigger.ctrl('q'), KeyActions.QUICK_DOCUMENTATION);
+        builder.bind(KeyTrigger.alt(' '), KeyActions.QUICK_DEFINITION);
         builder.bind(new CtrlAltKeyTrigger('l'), KeyActions.REFORMAT_CODE);
         builder.bind(new CtrlAltKeyTrigger('o'), KeyActions.OPTIMIZE_IMPORTS);
         builder.bind(KeyTrigger.alt('='), KeyActions.PROJECT_WIDER);
@@ -356,6 +357,7 @@ public final class Keymap {
                 builder.bind(KeyTrigger.key(KeyCode.KP_SUBTRACT, true, false, true),
                         KeyActions.PROJECT_COLLAPSE_ALL);
                 builder.bind(new ShiftedKeyTrigger(KeyTrigger.ctrl('w')), KeyActions.SHRINK_SELECTION);
+                builder.bind(new ShiftedKeyTrigger(KeyTrigger.ctrl('i')), KeyActions.QUICK_DEFINITION);
             }
             case VIM -> {
             }

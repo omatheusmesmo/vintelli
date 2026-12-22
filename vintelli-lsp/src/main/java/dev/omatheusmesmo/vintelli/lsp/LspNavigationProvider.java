@@ -47,6 +47,11 @@ public final class LspNavigationProvider implements NavigationCapability {
     }
 
     @Override
+    public CapabilityResult<String> externalSource(Location location) {
+        return client.classFileContents(location.externalUri());
+    }
+
+    @Override
     public CapabilityResult<List<DocumentHighlight>> documentHighlights(SourcePosition position) {
         CapabilityResult<List<DocumentHighlightEntry>> result = client.documentHighlights(position.filePath(),
                 position.line(), position.column());
@@ -119,11 +124,21 @@ public final class LspNavigationProvider implements NavigationCapability {
                 symbol.children().stream().map(LspNavigationProvider::map).toList());
     }
 
+    private static Location locationOf(CodeReference reference) {
+        String target = reference.targetFile();
+        if (!target.startsWith("jdt:")) {
+            return new Location(Path.of(target), reference.startLine(), reference.startColumn());
+        }
+        int query = target.indexOf('?');
+        String resource = query < 0 ? target : target.substring(0, query);
+        return new Location(Path.of(resource.substring(resource.lastIndexOf('/') + 1)), reference.startLine(),
+                reference.startColumn(), target);
+    }
+
     private static CapabilityResult<List<Location>> map(CapabilityResult<List<CodeReference>> result) {
         if (result instanceof CapabilityResult.Ok<List<CodeReference>> ok) {
             return CapabilityResult.ok(ok.value().stream()
-                    .map(reference -> new Location(Path.of(reference.targetFile()), reference.startLine(),
-                            reference.startColumn()))
+                    .map(LspNavigationProvider::locationOf)
                     .toList());
         }
         CapabilityResult.Failed<List<CodeReference>> failed = (CapabilityResult.Failed<List<CodeReference>>) result;

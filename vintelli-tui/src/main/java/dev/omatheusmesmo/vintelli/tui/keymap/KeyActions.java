@@ -46,6 +46,7 @@ public final class KeyActions {
     public static final String QUICK_FIX = "editor_quickFix";
     public static final String COMPLETION = "editor_completion";
     public static final String QUICK_DOCUMENTATION = "editor_quickDocumentation";
+    public static final String QUICK_DEFINITION = "editor_quickDefinition";
     public static final String GENERATE = "editor_generate";
     public static final String EXTRACT_VARIABLE = "editor_extractVariable";
     public static final String EXTRACT_METHOD = "editor_extractMethod";
@@ -178,6 +179,7 @@ public final class KeyActions {
                 new KeyAction(NEXT_TAB, "Next Editor Tab"),
                 new KeyAction(PREVIOUS_TAB, "Previous Editor Tab"),
                 new KeyAction(DEFINITION, "Go to Definition"),
+                new KeyAction(QUICK_DEFINITION, "Quick Definition"),
                 new KeyAction(USAGES, "Find Usages"),
                 new KeyAction(CALL_HIERARCHY, "Call Hierarchy"),
                 new KeyAction(NEXT_PROBLEM, "Next Problem"),

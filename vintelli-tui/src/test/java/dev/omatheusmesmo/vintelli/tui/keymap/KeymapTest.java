@@ -213,7 +213,7 @@ class KeymapTest {
                 "editor_cut", "editor_copy", "editor_paste", "editor_duplicateLine", "editor_selectAll",
                 "editor_close", "editor_nextTab", "editor_previousTab", "editor_definition",
                 "editor_usages", "editor_nextProblem", "editor_previousProblem", "editor_nextChange", "editor_previousChange", "editor_rollbackChange", "editor_quickFix", "editor_completion",
-                "editor_quickDocumentation", "editor_generate",
+                "editor_quickDocumentation", "editor_quickDefinition", "editor_generate",
                 "editor_extractVariable", "editor_extractMethod", "editor_extractConstant",
                 "editor_addToAgentContext",
                 "editor_reformatCode", "editor_optimizeImports",

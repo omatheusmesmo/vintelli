@@ -293,6 +293,19 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
     }
 
     /**
+     * @return the source jdt.ls gives for a {@code jdt://} class URI, a failed result when there is none
+     */
+    public CapabilityResult<String> classFileContents(String uri) {
+        CapabilityResult<String> source = serve(requestSelection(), current -> current.classFileContents(uri),
+                Function.identity());
+        if (source instanceof CapabilityResult.Ok<String> ok && ok.value().isBlank()) {
+            return CapabilityResult.failed(new CapabilityFailure("no source",
+                    "the language server returned no text for " + uri));
+        }
+        return source;
+    }
+
+    /**
      * @return the project wide references of the symbol at the file position
      */
     public CapabilityResult<List<CodeReference>> references(Path file, int line, int column,
