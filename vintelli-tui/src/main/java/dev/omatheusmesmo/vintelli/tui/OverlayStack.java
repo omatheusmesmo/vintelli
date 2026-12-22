@@ -32,6 +32,7 @@ final class OverlayStack {
         GENERATE(false),
         NAVIGATION_TARGETS(false),
         QUICK_DOCUMENTATION(false, true),
+        QUICK_DEFINITION(false),
         RECENT_LOCATIONS(false),
         BREAKPOINTS(false),
         BOOKMARKS(false),

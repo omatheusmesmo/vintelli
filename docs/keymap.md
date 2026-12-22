@@ -129,6 +129,22 @@ empty answer, and the reason when the server cannot answer. An answer that
 arrives after the caret or the text moved is dropped, so the popup never shows
 the documentation of a position the caret has left.
 
+### Quick definition
+
+`Ctrl+Shift+I` or `Alt+Space` shows the source of the declaration of the symbol
+at the caret in a popup below the caret line (above it when there is no room),
+highlighted like the editor. The file and the caret stay where they are. The
+popup titles the declaration with its file and line (`Util.java:42`) and is up
+to 15 lines tall: `Up`, `Down`, `PageUp`, `PageDown` and the mouse wheel scroll
+it. With several declarations the title shows `1/3` and `Alt+Left` and
+`Alt+Right` page between them. A click outside the popup closes it. `Enter` or `Ctrl+B` (the Go to Definition chord)
+opens the declaration and `Escape` closes the popup. A source outside the
+project, such as a decompiled library class, is shown but cannot be opened, and
+the status line says so. When there is no source to show, the status line says
+why. `Ctrl+Shift+I` needs the Kitty keyboard protocol (a legacy terminal sends
+it as Tab); a desktop that keeps `Alt+Space` for itself leaves the command
+palette.
+
 ### Generate
 
 `Alt+Insert` asks the language server for the `source.generate` actions of the
@@ -959,6 +975,7 @@ adding it to that test on purpose.
 | editor_toggleBookmarkWithMnemonic | - | Ctrl+F11 | different | Toggles a bookmark with a mnemonic; IntelliJ binds it to Ctrl+F11, which is Focus Editor here (#363), so it runs from the palette only (docs/keymap.md) |
 | navigation_showBookmarks | Shift+F11 | Shift+F11 | same | Opens the Bookmarks popup with the IntelliJ chord; Enter opens, Delete removes and F2 edits the description (docs/keymap.md) |
 | debug.smart-step-into | Shift+F7 | Shift+F7 | same | Smart Step Into: highlights the calls on the stopped line and steps into the chosen one; answers only while a debug session is suspended, except in a focused diff tab where Shift+F7 is Previous Difference |
+| editor_quickDefinition | Ctrl+Shift+I \| Alt+Space | Ctrl+Shift+I | different | Peeks at the declaration in a popup; Ctrl+Shift+I needs the Kitty keyboard protocol because a legacy terminal sends it as Tab, so Alt+Space, the IntelliJ macOS chord, is bound too; some desktops keep Alt+Space, and the palette runs it there (docs/keymap.md) |
 
 ### Palette and help layout
 

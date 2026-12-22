@@ -91,6 +91,7 @@ import org.eclipse.lsp4j.SymbolInformation;
 import org.eclipse.lsp4j.SymbolKind;
 import org.eclipse.lsp4j.WorkspaceSymbol;
 import org.eclipse.lsp4j.WorkspaceSymbolParams;
+import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.eclipse.lsp4j.TextDocumentSyncKind;
 import org.eclipse.lsp4j.TypeHierarchyItem;
 import org.eclipse.lsp4j.TypeHierarchyPrepareParams;
@@ -98,6 +99,7 @@ import org.eclipse.lsp4j.TypeHierarchySubtypesParams;
 import org.eclipse.lsp4j.TypeHierarchySupertypesParams;
 import org.eclipse.lsp4j.jsonrpc.Launcher;
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
+import org.eclipse.lsp4j.jsonrpc.services.JsonRequest;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
@@ -196,6 +198,13 @@ public final class FakeLspServer {
         private final AtomicInteger debugAdapterRequests = new AtomicInteger();
         private volatile LanguageClient remoteClient;
         private volatile String initializationOptions = "";
+
+        @JsonRequest("java/classFileContents")
+        public CompletableFuture<String> classFileContents(TextDocumentIdentifier document) {
+            trace("java/classFileContents");
+            return CompletableFuture.completedFuture(
+                    LIBRARY_TYPE_URI.equals(document.getUri()) ? LIBRARY_SOURCE : "");
+        }
 
         FakeLanguageServer(Optional<Path> trace, String marker, List<String> arguments) {
             this.trace = trace;
@@ -345,6 +354,8 @@ public final class FakeLspServer {
     public static final String WORKSPACE_SYMBOL_QUERY = "AbCo";
     public static final String WORKSPACE_TYPE_URI = "file:///fake/workspace/AbstractController.java";
     public static final String LIBRARY_TYPE_URI = "jdt://contents/rt.jar/java.util/ArrayList.class?=fake";
+    public static final String LIBRARY_SOURCE = "public class ArrayList {\n}\n";
+    public static final int LIBRARY_DEFINITION_LINE = 9;
 
     public static final int RICH_COMPLETION_LINE = 1;
     public static final int BUFFER_COMPLETION_LINE = 2;
@@ -468,6 +479,10 @@ public final class FakeLspServer {
         public CompletableFuture<Either<List<? extends Location>, List<? extends org.eclipse.lsp4j.LocationLink>>> definition(
                 DefinitionParams params) {
             server.trace("definition");
+            if (params.getPosition().getLine() == LIBRARY_DEFINITION_LINE) {
+                return CompletableFuture.completedFuture(Either.forLeft(List.of(new Location(
+                        LIBRARY_TYPE_URI, new Range(new Position(1, 0), new Position(1, 9))))));
+            }
             return CompletableFuture.completedFuture(Either.forLeft(List.of(new Location(
                     params.getTextDocument().getUri(), new Range(new Position(0, 0), new Position(0, 4))))));
         }

@@ -15,6 +15,8 @@ import dev.omatheusmesmo.vintelli.tui.editor.BreakpointsModel;
 import dev.omatheusmesmo.vintelli.tui.editor.Bookmark;
 import dev.omatheusmesmo.vintelli.tui.editor.BookmarksModel;
 import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
+import dev.omatheusmesmo.vintelli.tui.editor.CompletionSite;
+import dev.omatheusmesmo.vintelli.tui.editor.QuickDefinition;
 import dev.omatheusmesmo.vintelli.tui.editor.RecentLocationsModel;
 import dev.omatheusmesmo.vintelli.tui.editor.SelectionCursor;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcons;
@@ -80,6 +82,9 @@ final class EditorController {
          */
         void openNavigationTargets(Runnable opener);
 
+        /** Shows the Quick Definition popup as the top overlay, after the opener sets its declarations. */
+        void openQuickDefinition(Runnable opener);
+
         /** Shows the Recent Locations popup as the top overlay, after the opener sets its places. */
         void openRecentLocations(Runnable opener);
 
@@ -125,6 +130,8 @@ final class EditorController {
     private final Host host;
     private final FileIcons icons;
     private final NavigationTargets navigationTargets = new NavigationTargets();
+    private final QuickDefinition quickDefinition = new QuickDefinition();
+    private final QuickDefinitionLoader definitionLoader;
     private final RecentLocationsModel recentLocations = new RecentLocationsModel();
     private final BreakpointsModel breakpoints = new BreakpointsModel();
     private final BookmarksModel bookmarks = new BookmarksModel();
@@ -149,11 +156,74 @@ final class EditorController {
         this.host = host;
         this.icons = icons;
         this.targetBuilder = new NavigationTargetBuilder(projectRoot, this::sourceText);
+        this.definitionLoader = new QuickDefinitionLoader(projectRoot, this::sourceText);
     }
 
     /** The popup that lists several targets; the shell draws it and routes its keys and clicks here. */
     NavigationTargets navigationTargets() {
         return navigationTargets;
+    }
+
+    /** The popup that peeks at a declaration; the shell draws it and routes its keys and wheel here. */
+    QuickDefinition quickDefinition() {
+        return quickDefinition;
+    }
+
+    /**
+     * Routes a key to the open Quick Definition popup. Enter opens the declaration shown; a source the editor cannot
+     * open, outside the project or not a file, stays in the popup and the status line says why.
+     */
+    void pressQuickDefinition(OverlayKey key, boolean alt) {
+        quickDefinition.press(key, alt).ifPresent(target -> {
+            if (!target.externalUri().isEmpty() || !definitionLoader.insideProject(target.file())) {
+                host.status(target.header() + " is outside the project, so the editor cannot open it");
+                return;
+            }
+            quickDefinition.close();
+            openRevealed(target.file(), target.line());
+        });
+    }
+
+    /**
+     * Shows the source of the declaration of the symbol at the caret in a popup, leaving the document and the caret
+     * as they are. The server and the files are read on a virtual thread; the popup opens on the render thread, only
+     * while the request is still the pending one and the caret has not moved.
+     */
+    void openQuickDefinition() {
+        if (editor == null || editor.completionSite().isEmpty()) {
+            host.status("Open a project file first");
+            return;
+        }
+        NavigationCapability provider = host.navigationProvider();
+        if (provider == null) {
+            host.status("Navigation provider unavailable");
+            return;
+        }
+        CompletionSite requested = editor.completionSite().orElseThrow();
+        NavigationCapability.SourcePosition position = new NavigationCapability.SourcePosition(
+                requested.file(), requested.row(), requested.column());
+        long request = ++navigationRequest;
+        pendingNavigation.set(new PendingNavigation(request, "Quick Definition"));
+        host.status("Waiting for the language server: Quick Definition…");
+        Thread.ofVirtual().name("vintelli-quick-definition").start(() -> {
+            QuickDefinitionLoader.Outcome outcome = definitionLoader.load(provider, position);
+            host.deliverToRenderThread(() -> finishQuickDefinition(request, requested, outcome));
+        });
+    }
+
+    private void finishQuickDefinition(long request, CompletionSite requested, QuickDefinitionLoader.Outcome outcome) {
+        PendingNavigation current = pendingNavigation.get();
+        if (current == null || current.request() != request || !pendingNavigation.compareAndSet(current, null)) {
+            return;
+        }
+        if (!editor.completionSite().equals(Optional.of(requested))) {
+            host.status("Quick Definition dropped: the caret moved");
+        } else if (outcome.targets().isEmpty()) {
+            host.status(outcome.problem());
+        } else {
+            host.openQuickDefinition(() -> quickDefinition.open(outcome.targets()));
+            host.status("Quick Definition: " + outcome.targets().getFirst().header());
+        }
     }
 
     RecentLocationsModel recentLocations() {
@@ -1112,6 +1182,11 @@ final class EditorController {
             case KeyActions.DEFINITION -> {
                 closeOverlays.run();
                 navigateToSymbol(false);
+                yield true;
+            }
+            case KeyActions.QUICK_DEFINITION -> {
+                closeOverlays.run();
+                openQuickDefinition();
                 yield true;
             }
             case KeyActions.USAGES -> {

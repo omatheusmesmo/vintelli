@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -111,10 +112,11 @@ import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.WorkspaceFolder;
 import org.eclipse.lsp4j.WorkspaceSymbol;
 import org.eclipse.lsp4j.WorkspaceSymbolParams;
+import org.eclipse.lsp4j.jsonrpc.Endpoint;
 import org.eclipse.lsp4j.jsonrpc.Launcher;
+import org.eclipse.lsp4j.jsonrpc.json.JsonRpcMethod;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.jsonrpc.messages.Either3;
-import org.eclipse.lsp4j.launch.LSPLauncher;
 import org.eclipse.lsp4j.services.LanguageServer;
 import org.jboss.logging.Logger;
 
@@ -151,10 +153,13 @@ final class LspServerSession implements AutoCloseable {
     private static final Duration SHUTDOWN_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration EXIT_TIMEOUT = Duration.ofSeconds(5);
 
+    private static final String CLASS_FILE_CONTENTS = "java/classFileContents";
+
     private final Launch launch;
     private final Process process;
     private final ExecutorService executor;
     private final LanguageServer server;
+    private final Endpoint endpoint;
     private final Future<Void> listening;
     private final VintelliLanguageClient listener;
     private final InitializeResult initializeResult;
@@ -185,11 +190,13 @@ final class LspServerSession implements AutoCloseable {
     }
 
     private LspServerSession(Launch launch, Process process, ExecutorService executor, LanguageServer server,
-            Future<Void> listening, VintelliLanguageClient listener, InitializeResult initializeResult) {
+            Endpoint endpoint, Future<Void> listening, VintelliLanguageClient listener,
+            InitializeResult initializeResult) {
         this.launch = launch;
         this.process = process;
         this.executor = executor;
         this.server = server;
+        this.endpoint = endpoint;
         this.listening = listening;
         this.listener = listener;
         this.initializeResult = initializeResult;
@@ -213,22 +220,41 @@ final class LspServerSession implements AutoCloseable {
         drainStderr(launch.profile(), process, executor);
         VintelliLanguageClient listener = new VintelliLanguageClient();
         try {
-            Launcher<LanguageServer> launcher = LSPLauncher.createClientLauncher(
-                    listener,
-                    process.getInputStream(),
-                    process.getOutputStream(),
-                    executor,
-                    null);
+            Launcher<LanguageServer> launcher = clientLauncher(listener, process, executor);
             Future<Void> listening = launcher.startListening();
             LanguageServer server = launcher.getRemoteProxy();
             InitializeResult initializeResult = handshake(server, launch);
-            return new LspServerSession(launch, process, executor, server, listening, listener, initializeResult);
+            return new LspServerSession(launch, process, executor, server, launcher.getRemoteEndpoint(), listening,
+                    listener, initializeResult);
         } catch (InterruptedException | ExecutionException | TimeoutException | RuntimeException failure) {
             executor.shutdownNow();
             destroyTree(process);
             throw new IOException("failed to start the language server of profile '" + launch.profile() + "': "
                     + failureDetail(failure), failure);
         }
+    }
+
+    /**
+     * The LSP4J client launcher that also knows the return type of the jdt.ls {@value #CLASS_FILE_CONTENTS} request,
+     * without which LSP4J drops the answer.
+     */
+    private static Launcher<LanguageServer> clientLauncher(VintelliLanguageClient listener, Process process,
+            ExecutorService executor) {
+        Launcher.Builder<LanguageServer> builder = new Launcher.Builder<>() {
+            @Override
+            protected Map<String, JsonRpcMethod> getSupportedMethods() {
+                Map<String, JsonRpcMethod> methods = new LinkedHashMap<>(super.getSupportedMethods());
+                methods.put(CLASS_FILE_CONTENTS,
+                        JsonRpcMethod.request(CLASS_FILE_CONTENTS, String.class, TextDocumentIdentifier.class));
+                return methods;
+            }
+        };
+        return builder.setLocalService(listener)
+                .setRemoteInterface(LanguageServer.class)
+                .setInput(process.getInputStream())
+                .setOutput(process.getOutputStream())
+                .setExecutorService(executor)
+                .create();
     }
 
     String serverName() {
@@ -319,6 +345,12 @@ final class LspServerSession implements AutoCloseable {
         return server.getTextDocumentService()
                 .hover(new HoverParams(new TextDocumentIdentifier(uri), position))
                 .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+    }
+
+    String classFileContents(String uri) throws ExecutionException, InterruptedException, TimeoutException {
+        Object answer = endpoint.request(CLASS_FILE_CONTENTS, new TextDocumentIdentifier(uri))
+                .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+        return answer instanceof String text ? text : "";
     }
 
     Either<List<? extends Location>, List<? extends LocationLink>> definition(String uri, Position position)

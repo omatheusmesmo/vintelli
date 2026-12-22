@@ -471,6 +471,123 @@ class EditorControllerTest {
         assertEquals(caller.toString(), editor.activeDocument().orElseThrow().file());
     }
 
+    private static final String PEEKED = "class Util {\n    int before;\n\n"
+            + "    void helper() {\n        body();\n    }\n}\n";
+
+    private Path peekedUtil() throws IOException {
+        Path util = Files.writeString(project.resolve("src/Util.java"), PEEKED).toRealPath();
+        readable.put(util, PEEKED);
+        return util;
+    }
+
+    private void peek() throws InterruptedException {
+        assertTrue(controller.handle(KeyActions.QUICK_DEFINITION, () -> { }));
+        awaitNavigation();
+    }
+
+    private List<String> peekedLines() {
+        return controller.quickDefinition().view().orElseThrow().target().lines();
+    }
+
+    @Test
+    void quickDefinitionShowsTheMethodBodyAndLeavesTheDocumentAndCaretAlone() throws Exception {
+        Path caller = caretOnHelperCall();
+        Path util = peekedUtil();
+        navigation = new FakeNavigation(List.of(new Location(util, 3, 9)), List.of());
+        navigation.answerSymbols(file -> List.of(new NavigationCapability.DocumentSymbol("Util", 5, 0, 0, 6, 1,
+                0, 6, 0, 10, List.of(new NavigationCapability.DocumentSymbol("helper", 6, 3, 4, 5, 5,
+                        3, 9, 3, 15, List.of())))));
+
+        peek();
+
+        assertEquals(List.of("    void helper() {", "        body();", "    }"), peekedLines());
+        assertEquals("Util.java:4", controller.quickDefinition().view().orElseThrow().target().header());
+        assertEquals(caller.toString(), editor.activeDocument().orElseThrow().file());
+        assertEquals(1, caretLine());
+        assertEquals(1, editor.tabs().size());
+    }
+
+    @Test
+    void quickDefinitionWithoutSymbolsShowsTheLinesFromTheTargetLine() throws Exception {
+        caretOnHelperCall();
+        Path util = peekedUtil();
+        navigation = new FakeNavigation(List.of(new Location(util, 3, 9)), List.of());
+
+        peek();
+
+        assertEquals(List.of("    void helper() {", "        body();", "    }", "}"), peekedLines());
+    }
+
+    @Test
+    void enterInQuickDefinitionOpensTheFileAtTheTargetLine() throws Exception {
+        caretOnHelperCall();
+        Path util = peekedUtil();
+        navigation = new FakeNavigation(List.of(new Location(util, 3, 9)), List.of());
+        peek();
+
+        controller.pressQuickDefinition(OverlayKey.ENTER, false);
+
+        assertFalse(controller.quickDefinition().isOpen());
+        assertEquals(util.toString(), editor.activeDocument().orElseThrow().file());
+        assertEquals(3, caretLine());
+    }
+
+    @Test
+    void altLeftAndRightPageBetweenDeclarations() throws Exception {
+        caretOnHelperCall();
+        Path util = peekedUtil();
+        navigation = new FakeNavigation(List.of(new Location(util, 1, 4), new Location(util, 3, 9)), List.of());
+        peek();
+
+        controller.pressQuickDefinition(OverlayKey.RIGHT, false);
+        assertEquals(0, controller.quickDefinition().view().orElseThrow().index(), "Right alone does not page");
+        controller.pressQuickDefinition(OverlayKey.LEFT, true);
+
+        assertEquals(1, controller.quickDefinition().view().orElseThrow().index());
+        assertEquals("Util.java:4", controller.quickDefinition().view().orElseThrow().target().header());
+    }
+
+    @Test
+    void aLibrarySourceIsShownFromTheProviderAndEnterSaysWhyItDoesNotOpen() throws Exception {
+        Path caller = caretOnHelperCall();
+        String uri = "jdt://contents/rt.jar/java.util/ArrayList.class?=fake";
+        navigation = new FakeNavigation(List.of(new Location(Path.of("ArrayList.class"), 1, 0, uri)), List.of());
+        navigation.answerLibrarySource("package java.util;\npublic class ArrayList {\n}\n");
+        peek();
+
+        assertEquals(List.of("public class ArrayList {", "}"), peekedLines());
+        controller.pressQuickDefinition(OverlayKey.ENTER, false);
+
+        assertTrue(controller.quickDefinition().isOpen());
+        assertEquals("ArrayList.class:2 is outside the project, so the editor cannot open it", lastStatus());
+        assertEquals(caller.toString(), editor.activeDocument().orElseThrow().file());
+    }
+
+    @Test
+    void quickDefinitionWithoutALocationSaysWhy() throws Exception {
+        caretOnHelperCall();
+        navigation = new FakeNavigation(List.of(), List.of());
+
+        peek();
+
+        assertFalse(controller.quickDefinition().isOpen());
+        assertEquals(QuickDefinitionLoader.NO_DEFINITION, lastStatus());
+    }
+
+    @Test
+    void aQuickDefinitionAnswerAfterTheCaretMovedIsDropped() throws Exception {
+        caretOnHelperCall();
+        Path util = peekedUtil();
+        navigation = new FakeNavigation(List.of(new Location(util, 3, 9)), List.of());
+
+        assertTrue(controller.handle(KeyActions.QUICK_DEFINITION, () -> { }));
+        editor.goToLine(3, 1);
+        awaitNavigation();
+
+        assertFalse(controller.quickDefinition().isOpen());
+        assertEquals("Quick Definition dropped: the caret moved", lastStatus());
+    }
+
     private Path caretOnHelperCall() throws IOException {
         Path caller = Files.writeString(project.resolve("src/Caller.java"),
                 "class Caller {\nhelper();\n}\nhelper();\nhelper();\n").toRealPath();
@@ -484,6 +601,7 @@ class EditorControllerTest {
         private final List<Location> usages;
         private final List<Boolean> includeDeclaration = new ArrayList<>();
         private SymbolAnswer symbols = file -> List.of();
+        private String librarySource = "";
 
         FakeNavigation(List<Location> definitions, List<Location> usages) {
             this.definitions = definitions;
@@ -492,6 +610,15 @@ class EditorControllerTest {
 
         void answerSymbols(SymbolAnswer answer) {
             this.symbols = answer;
+        }
+
+        void answerLibrarySource(String source) {
+            this.librarySource = source;
+        }
+
+        @Override
+        public CapabilityResult<String> externalSource(Location location) {
+            return CapabilityResult.ok(librarySource);
         }
 
         @Override
@@ -874,6 +1001,11 @@ class EditorControllerTest {
 
             @Override
             public void openNavigationTargets(Runnable opener) {
+                opener.run();
+            }
+
+            @Override
+            public void openQuickDefinition(Runnable opener) {
                 opener.run();
             }
 

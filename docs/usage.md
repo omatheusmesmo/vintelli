@@ -373,6 +373,11 @@ first, then the Javadoc or markdown the language server sends, shown as plain te
 marked by colour. Up, Down, PageUp and PageDown scroll it and Escape closes it; see
 [Quick documentation](keymap.md#quick-documentation) for the rest.
 
+Ctrl+Shift+I, or Alt+Space, peeks at the declaration of the symbol at the caret in a
+popup without leaving the file: Up, Down, PageUp and PageDown scroll it, Alt+Left and
+Alt+Right page between declarations, Enter or Ctrl+B opens it and Escape closes it. See
+[Quick definition](keymap.md#quick-definition) for the rest.
+
 In the editor, a left click places the caret on the character under the pointer
 and focuses the editor. Drag with the left button to select text; releasing ends
 the drag. Shift with the arrows, Home, End, PageUp or PageDown selects from the
