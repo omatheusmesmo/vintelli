@@ -105,6 +105,22 @@ class JavaDebugCapabilityProbeTest {
     }
 
     @Test
+    void packagedProviderStepsIntoTheChosenTarget() throws Exception {
+        Process debuggee = startExternalDebuggee(JavaDebugCapabilityProbeResource.attachPort());
+        try {
+            assertTrue(debuggeeReady(debuggee), "the external JDWP debuggee did not start");
+            var response = given().queryParam("kind", "step-targets").post(PROBE).then().statusCode(200).extract();
+            assertEquals("", response.path("error"));
+            assertEquals(List.of("first()", "second()"), response.path("stepTargets.label"));
+            assertEquals(List.of("pause", "stepInto:2"),
+                    JavaDebugCapabilityProbeResource.adapter().executionActions());
+        } finally {
+            given().delete(PROBE).then().statusCode(200);
+            destroy(debuggee);
+        }
+    }
+
+    @Test
     void packagedProviderSerializesInspectionDataFromTheHeadlessDapTwin() throws Exception {
         Process debuggee = startExternalDebuggee(JavaDebugCapabilityProbeResource.attachPort());
         try {

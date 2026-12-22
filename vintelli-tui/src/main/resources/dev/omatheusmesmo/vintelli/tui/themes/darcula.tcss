@@ -246,6 +246,16 @@ EditorTabBarElement-overflow {
   text-style: bold;
 }
 
+.smart-step-target {
+  background: $editor-selection;
+}
+
+.smart-step-target-selected {
+  background: $selection-bg;
+  color: $selection-fg;
+  text-style: bold;
+}
+
 .editor-caret {
   text-style: reversed;
 }

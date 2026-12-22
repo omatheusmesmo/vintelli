@@ -38,6 +38,9 @@ import org.eclipse.lsp4j.debug.StackFrame;
 import org.eclipse.lsp4j.debug.StackTraceArguments;
 import org.eclipse.lsp4j.debug.StackTraceResponse;
 import org.eclipse.lsp4j.debug.StepInArguments;
+import org.eclipse.lsp4j.debug.StepInTarget;
+import org.eclipse.lsp4j.debug.StepInTargetsArguments;
+import org.eclipse.lsp4j.debug.StepInTargetsResponse;
 import org.eclipse.lsp4j.debug.StepOutArguments;
 import org.eclipse.lsp4j.debug.OutputEventArguments;
 import org.eclipse.lsp4j.debug.StoppedEventArguments;
@@ -76,6 +79,9 @@ final class DapTwin implements AutoCloseable {
     private volatile List<Integer> breakpointLines = List.of();
     private final List<String> executionActions = new CopyOnWriteArrayList<>();
     private final AtomicInteger stackTraceCalls = new AtomicInteger();
+    private final List<Integer> stepInTargetIds = new CopyOnWriteArrayList<>();
+    private final List<Integer> stepInTargetFrames = new CopyOnWriteArrayList<>();
+    private volatile boolean columnsStartAt1;
     private final List<String> evaluations = new CopyOnWriteArrayList<>();
     private final List<String> evaluationContexts = new CopyOnWriteArrayList<>();
     private final AtomicInteger counter = new AtomicInteger();
@@ -107,6 +113,9 @@ final class DapTwin implements AutoCloseable {
     }
 
     List<String> executionActions() { return List.copyOf(executionActions); }
+    List<Integer> stepInTargetIds() { return List.copyOf(stepInTargetIds); }
+    List<Integer> stepInTargetFrames() { return List.copyOf(stepInTargetFrames); }
+    boolean columnsStartAt1() { return columnsStartAt1; }
     List<String> evaluations() { return List.copyOf(evaluations); }
     List<String> evaluationContexts() { return List.copyOf(evaluationContexts); }
     List<String> breakpointConditions() { return breakpointConditions; }
@@ -172,6 +181,7 @@ final class DapTwin implements AutoCloseable {
 
     enum Mode {
         NORMAL,
+        STEP_TARGETS,
         WAIT_FOR_CONFIGURATION_DONE,
         TERMINATE_DURING_ATTACH,
         FAIL_ONCE_THEN_INITIALIZED,
@@ -386,7 +396,9 @@ final class DapTwin implements AutoCloseable {
 
             @Override
             public CompletableFuture<Capabilities> initialize(InitializeRequestArguments arguments) {
+                columnsStartAt1 = Boolean.TRUE.equals(arguments.getColumnsStartAt1());
                 Capabilities capabilities = new Capabilities();
+                capabilities.setSupportsStepInTargetsRequest(mode == Mode.STEP_TARGETS);
                 capabilities.setSupportsConfigurationDoneRequest(mode != Mode.UNSUPPORTED);
                 capabilities.setSupportsConditionalBreakpoints(mode != Mode.UNSUPPORTED_CONDITIONS);
                 capabilities.setSupportsSetVariable(mode != Mode.SET_VARIABLE_UNSUPPORTED);
@@ -570,8 +582,28 @@ final class DapTwin implements AutoCloseable {
                 return CompletableFuture.completedFuture(null);
             }
 
+            @Override
+            public CompletableFuture<StepInTargetsResponse> stepInTargets(StepInTargetsArguments arguments) {
+                stepInTargetFrames.add(arguments.getFrameId());
+                StepInTargetsResponse response = new StepInTargetsResponse();
+                response.setTargets(new StepInTarget[] { target(7, "trim()", 12, 30, 40),
+                        target(9, "save()", 12, 9, 41) });
+                return CompletableFuture.completedFuture(response);
+            }
+
+            private StepInTarget target(int id, String label, int line, int column, int endColumn) {
+                StepInTarget target = new StepInTarget();
+                target.setId(id);
+                target.setLabel(label);
+                target.setLine(line);
+                target.setColumn(column);
+                target.setEndColumn(endColumn);
+                return target;
+            }
+
             @Override public CompletableFuture<Void> stepIn(StepInArguments arguments) {
                 executionActions.add("stepInto");
+                if (arguments.getTargetId() != null) stepInTargetIds.add(arguments.getTargetId());
                 sendContinuedAndStopped();
                 return CompletableFuture.completedFuture(null);
             }

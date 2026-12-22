@@ -407,6 +407,8 @@ public final class Keymap {
                 builder.bind(new UnshiftedKeyTrigger(KeyTrigger.ctrl('w')), KeyActions.EXTEND_SELECTION);
                 builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.F9, false, true, false)),
                         bindingName(KeyActions.DEBUG_RUN_TO_CURSOR));
+                builder.bind(KeyTrigger.key(KeyCode.F7, false, false, true),
+                        bindingName(KeyActions.DEBUG_SMART_STEP_INTO));
             }
             case VIM -> {
                 builder.bind(KeyTrigger.key(KeyCode.F3), KeyActions.PROJECT_SELECT_OPENED_FILE);

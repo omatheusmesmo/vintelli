@@ -139,6 +139,46 @@ class JavaDebugCapabilityTest {
     }
 
     @Test
+    void stepInTargetsAreListedAndStepInSendsTheChosenTarget() throws Exception {
+        try (DapTwin twin = new DapTwin(DapTwin.Mode.STEP_TARGETS)) {
+            JavaDebugCapability capability = enabled(twin.port(), new FakeRun());
+            DebugCapability.DebugSession session = ok(capability.attach(
+                    new DebugCapability.AttachRequest(5005, "targets"), ignored -> { }));
+            awaitState(session, DebugCapability.State.STOPPED);
+            assertTrue(twin.columnsStartAt1(), "target columns are read as one based");
+            assertTrue(session.snapshot().capabilities().stepInTargets());
+
+            int frameId = ok(session.stackTrace(1)).getFirst().frameId();
+            List<DebugCapability.StepInTarget> targets = ok(session.stepInTargets(frameId));
+
+            assertEquals(List.of(new DebugCapability.StepInTarget(7, "trim()", 12, 30, 0, 40),
+                    new DebugCapability.StepInTarget(9, "save()", 12, 9, 0, 41)), targets);
+            assertEquals(List.of(frameId), twin.stepInTargetFrames());
+            assertTrue(session.stepInto(9) instanceof CapabilityResult.Ok<Boolean>);
+            assertEquals(List.of(9), twin.stepInTargetIds());
+            session.disconnect();
+        }
+    }
+
+    @Test
+    void anAdapterWithoutStepInTargetsReportsUnsupportedAndSendsNothing() throws Exception {
+        try (DapTwin twin = new DapTwin(DapTwin.Mode.NORMAL)) {
+            JavaDebugCapability capability = enabled(twin.port(), new FakeRun());
+            DebugCapability.DebugSession session = ok(capability.attach(
+                    new DebugCapability.AttachRequest(5005, "no targets"), ignored -> { }));
+            awaitState(session, DebugCapability.State.STOPPED);
+            assertFalse(session.snapshot().capabilities().stepInTargets());
+
+            assertTrue(session.stepInTargets(1).isFailure());
+            assertTrue(session.stepInto(9).isFailure());
+
+            assertEquals(List.of(), twin.stepInTargetFrames());
+            assertEquals(List.of(), twin.executionActions());
+            session.disconnect();
+        }
+    }
+
+    @Test
     void inspectionReadsBoundedStackScopesAndVariablesAndSelectsEditorFrame() throws Exception {
         try (DapTwin twin = new DapTwin(DapTwin.Mode.NORMAL)) {
             JavaDebugCapability capability = enabled(twin.port(), new FakeRun());

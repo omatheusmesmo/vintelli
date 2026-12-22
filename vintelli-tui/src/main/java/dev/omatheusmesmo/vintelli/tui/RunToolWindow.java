@@ -103,6 +103,8 @@ public final class RunToolWindow implements ToolWindow {
     private volatile EditorBridge debugEditorBridge;
     private volatile Consumer<String> stopAnnouncement = message -> { };
     private volatile Consumer<DebugSession> debugStopListener = session -> { };
+    private volatile SmartStepInto smartStep;
+    private volatile Consumer<Runnable> smartStepOpener = Runnable::run;
     private int selectedIndex;
     private int configurationRowsStart = -1;
     private int visibleConfigurationStart;
@@ -342,9 +344,9 @@ public final class RunToolWindow implements ToolWindow {
     }
 
     private static String debugActionAt(int column, String controls) {
-        String[] labels = { "Resume", "Pause", "Over", "Into", "Out" };
-        String[] actions = { KeyActions.DEBUG_RESUME, KeyActions.DEBUG_PAUSE,
-                KeyActions.DEBUG_STEP_OVER, KeyActions.DEBUG_STEP_INTO, KeyActions.DEBUG_STEP_OUT };
+        String[] labels = { "Resume", "Pause", "Over", "Into", "Out", "Smart Into" };
+        String[] actions = { KeyActions.DEBUG_RESUME, KeyActions.DEBUG_PAUSE, KeyActions.DEBUG_STEP_OVER,
+                KeyActions.DEBUG_STEP_INTO, KeyActions.DEBUG_STEP_OUT, KeyActions.DEBUG_SMART_STEP_INTO };
         int start = controls.indexOf(labels[0]);
         int buttonStart = CharWidth.of(controls.substring(0, start));
         for (int index = 0; index < labels.length; index++) {
@@ -373,7 +375,21 @@ public final class RunToolWindow implements ToolWindow {
 
     @Override
     public List<MenuEntry> menuEntries() {
-        return List.of(new MenuEntry("Run", KeyActions.DEBUG_RUN_TO_CURSOR, "Run to Cursor", runToCursorUnavailableReason()));
+        return List.of(new MenuEntry("Run", KeyActions.DEBUG_RUN_TO_CURSOR, "Run to Cursor", runToCursorUnavailableReason()),
+                new MenuEntry("Run", KeyActions.DEBUG_SMART_STEP_INTO, "Smart Step Into",
+                        smartStepUnavailableReason()));
+    }
+
+    private String smartStepUnavailableReason() {
+        DebugSession session = debugSession;
+        if (session == null) {
+            return "No debug session is active";
+        }
+        DebugSessionSnapshot snapshot = session.snapshot();
+        if (snapshot.state() != DebugCapability.State.STOPPED) {
+            return "The debug session is not suspended";
+        }
+        return snapshot.capabilities().stepInTargets() ? "" : "The debug adapter does not support step into targets";
     }
 
     private String runToCursorUnavailableReason() {
@@ -400,6 +416,10 @@ public final class RunToolWindow implements ToolWindow {
                 || KeyActions.DEBUG_STEP_OVER.equals(actionId) || KeyActions.DEBUG_STEP_INTO.equals(actionId)
                 || KeyActions.DEBUG_STEP_OUT.equals(actionId)) {
             requestDebugAction(actionId);
+            return true;
+        }
+        if (KeyActions.DEBUG_SMART_STEP_INTO.equals(actionId)) {
+            requestSmartStepInto();
             return true;
         }
         if (KeyActions.DEBUG_RUN_TO_CURSOR.equals(actionId)) {
@@ -619,7 +639,7 @@ public final class RunToolWindow implements ToolWindow {
     }
 
     private static String debugControlsLine() {
-        return "Resume  Pause  Over  Into  Out";
+        return "Resume  Pause  Over  Into  Out  Smart Into";
     }
 
     private String debugSnapshotLine() {
@@ -1151,6 +1171,10 @@ public final class RunToolWindow implements ToolWindow {
     }
 
     private void requestDebugAction(String actionId) {
+        requestDebugAction(actionId, null);
+    }
+
+    private void requestDebugAction(String actionId, String outcome) {
         DebugSession session = debugSession;
         if (session == null) {
             status = "No debug session is active";
@@ -1194,10 +1218,198 @@ public final class RunToolWindow implements ToolWindow {
                     status = actionLabel(action) + " failed: " + failed.failure().reason();
                 } else {
                     status = actionLabel(action) + " requested";
+                    if (outcome != null) announce(outcome);
                     if (action == DebugCapability.SteppingAction.RESUME) clearExecutionMarker();
                 }
             });
         });
+    }
+
+    private void requestSmartStepInto() {
+        cancelSmartStep();
+        DebugSession session = debugSession;
+        if (session == null) {
+            status = "No debug session is active";
+            return;
+        }
+        DebugSessionSnapshot snapshot = session.snapshot();
+        if (snapshot.state() != DebugCapability.State.STOPPED) {
+            status = "Smart Step Into unavailable: the session is not stopped";
+            return;
+        }
+        if (!snapshot.capabilities().stepInTargets()) {
+            status = "Smart Step Into unavailable: the debug adapter does not support step into targets";
+            return;
+        }
+        if (!debugActionPending.compareAndSet(false, true)) {
+            status = "A debugger action is already in progress";
+            return;
+        }
+        status = "Smart Step Into";
+        long generation = session.inspectionGeneration();
+        int threadId = snapshot.stoppedThreadId() > 0 ? snapshot.stoppedThreadId()
+                : snapshot.threads().isEmpty() ? 1 : snapshot.threads().getFirst().id();
+        EditorBridge editor = debugEditorBridge;
+        Thread.ofVirtual().name("vintelli-debug-action").start(() -> {
+            CapabilityResult<List<DebugCapability.DebugFrame>> frames = invokeStackTrace(session, threadId);
+            DebugCapability.DebugFrame top = frames instanceof CapabilityResult.Ok<List<DebugCapability.DebugFrame>> ok
+                    && !ok.value().isEmpty() ? ok.value().getFirst() : null;
+            CapabilityResult<List<DebugCapability.StepInTarget>> targets = top == null
+                    ? CapabilityResult.failed(frames instanceof CapabilityResult.Failed<List<DebugCapability.DebugFrame>> failed
+                            ? failed.failure() : new CapabilityFailure("No stack frame", ""))
+                    : invokeStepInTargets(session, top.frameId());
+            uiWork.execute(() -> {
+                debugActionPending.set(false);
+                offerStepTargets(new StepTargetsAnswer(session, generation, top, targets, editor));
+            });
+        });
+    }
+
+    private record StepTargetsAnswer(DebugSession session, long generation, DebugCapability.DebugFrame frame,
+            CapabilityResult<List<DebugCapability.StepInTarget>> targets, EditorBridge editor) { }
+
+    private void offerStepTargets(StepTargetsAnswer answer) {
+        DebugSession session = answer.session();
+        if (debugSession != session) return;
+        if (session.inspectionGeneration() != answer.generation()
+                || session.snapshot().state() != DebugCapability.State.STOPPED) {
+            announce("Smart Step Into cancelled: the debugger moved on");
+            return;
+        }
+        if (answer.targets() instanceof CapabilityResult.Failed<List<DebugCapability.StepInTarget>> failed) {
+            announce("Smart Step Into failed: " + failed.failure().reason());
+            return;
+        }
+        List<DebugCapability.StepInTarget> targets =
+                ((CapabilityResult.Ok<List<DebugCapability.StepInTarget>>) answer.targets()).value();
+        if (targets.isEmpty()) {
+            requestDebugAction(KeyActions.DEBUG_STEP_INTO, "No step into targets: stepped into the next call");
+            announce(status);
+            return;
+        }
+        if (targets.size() == 1) {
+            stepIntoTarget(session, targets.getFirst());
+            return;
+        }
+        SmartStepInto choice = new SmartStepInto(session, answer.generation(), answer.frame(), targets,
+                answer.editor());
+        smartStepOpener.accept(() -> {
+            smartStep = choice;
+            choice.show();
+            announce(choice.hint());
+        });
+    }
+
+    private void stepIntoTarget(DebugSession session, DebugCapability.StepInTarget target) {
+        if (!session.snapshot().capabilities().stepInto()) {
+            announce("Step into unavailable: unsupported by this adapter");
+            return;
+        }
+        if (!debugActionPending.compareAndSet(false, true)) {
+            announce("A debugger action is already in progress");
+            return;
+        }
+        status = "Step into " + target.label();
+        Thread.ofVirtual().name("vintelli-debug-action").start(() -> {
+            CapabilityResult<Boolean> result = invokeStepInto(session, target.id());
+            uiWork.execute(() -> {
+                debugActionPending.set(false);
+                if (debugSession != session) return;
+                if (result instanceof CapabilityResult.Failed<Boolean> failed) {
+                    announce("Step into " + target.label() + " failed: " + failed.failure().reason());
+                } else {
+                    announce("Step into " + target.label() + " requested");
+                }
+            });
+        });
+    }
+
+    private void announce(String message) {
+        status = message;
+        stopAnnouncement.accept(message);
+    }
+
+    /** Opens the choice through the shell, which gives it the keyboard. */
+    void bindSmartStepOpener(Consumer<Runnable> opener) {
+        this.smartStepOpener = opener;
+    }
+
+    boolean smartStepOpen() {
+        SmartStepInto choice = smartStep;
+        return choice != null && choice.current(debugSession);
+    }
+
+    /** Takes a key while the choice is open; every other key is swallowed until it is answered. */
+    boolean smartStepKey(KeyEvent event) {
+        SmartStepInto choice = smartStep;
+        if (choice == null || !choice.current(debugSession)) {
+            return false;
+        }
+        if (Keys.is(event, KeyCode.ESCAPE)) {
+            cancelSmartStep();
+            status = "Smart Step Into cancelled";
+        } else if (Keys.is(event, KeyCode.ENTER) || Keys.is(event, KeyCode.F7) && !event.hasShift()) {
+            chooseStepTarget(choice);
+        } else if (Keys.is(event, KeyCode.LEFT) || Keys.is(event, KeyCode.TAB) && event.hasShift()) {
+            choice.move(-1);
+            status = choice.hint();
+        } else if (Keys.is(event, KeyCode.RIGHT) || Keys.is(event, KeyCode.TAB)) {
+            choice.move(1);
+            status = choice.hint();
+        }
+        return true;
+    }
+
+    /** Steps into the call the pointer chose; a negative index, a click elsewhere, cancels. */
+    void smartStepClick(int index) {
+        SmartStepInto choice = smartStep;
+        if (choice == null || !choice.current(debugSession) || index < 0) {
+            cancelSmartStep();
+            status = "Smart Step Into cancelled";
+            return;
+        }
+        choice.select(index);
+        chooseStepTarget(choice);
+    }
+
+    private void chooseStepTarget(SmartStepInto choice) {
+        DebugCapability.StepInTarget target = choice.selectedTarget();
+        cancelSmartStep();
+        stepIntoTarget(choice.session(), target);
+    }
+
+    void cancelSmartStep() {
+        SmartStepInto choice = smartStep;
+        if (choice != null) {
+            smartStep = null;
+            choice.clear();
+        }
+    }
+
+    private static CapabilityResult<List<DebugCapability.DebugFrame>> invokeStackTrace(DebugSession session,
+            int threadId) {
+        try {
+            return session.stackTrace(threadId);
+        } catch (RuntimeException failure) {
+            return CapabilityResult.failed(new CapabilityFailure(message(failure), ""));
+        }
+    }
+
+    private static CapabilityResult<List<DebugCapability.StepInTarget>> invokeStepInTargets(DebugSession session,
+            int frameId) {
+        try {
+            return session.stepInTargets(frameId);
+        } catch (RuntimeException failure) {
+            return CapabilityResult.failed(new CapabilityFailure(message(failure), ""));
+        }
+    }
+
+    private static CapabilityResult<Boolean> invokeStepInto(DebugSession session, int targetId) {
+        try {
+            return session.stepInto(targetId);
+        } catch (RuntimeException failure) {
+            return CapabilityResult.failed(new CapabilityFailure(message(failure), ""));
+        }
     }
 
     private void requestRunToCursor() {
@@ -1315,6 +1527,10 @@ public final class RunToolWindow implements ToolWindow {
                             stopAnnouncement.accept(stop.summary());
                         }
                     }));
+                }
+                SmartStepInto choice = smartStep;
+                if (choice != null && !choice.current(session)) {
+                    uiWork.execute(this::cancelSmartStep);
                 }
                 DebugCapability.DebugFrame frame = snapshot.state() == DebugCapability.State.STOPPED
                         ? snapshot.currentFrame() : null;

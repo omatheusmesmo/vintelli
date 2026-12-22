@@ -75,6 +75,8 @@ final class EditorElement implements Element {
     private static final String LOGPOINT_ROLE = "editor-breakpoint-logpoint";
     private static final String DISABLED_BREAKPOINT_ROLE = "editor-breakpoint-disabled";
     private static final String EXECUTION_LINE_ROLE = "editor-execution-line";
+    private static final String STEP_TARGET_ROLE = "smart-step-target";
+    private static final String SELECTED_STEP_TARGET_ROLE = "smart-step-target-selected";
     private static final String CARET_ROLE = "editor-caret";
     private static final String MATCHED_BRACE_ROLE = "editor-matched-brace";
     private static final String STICKY_LINE_ROLE = "editor-sticky-line";
@@ -193,6 +195,9 @@ final class EditorElement implements Element {
                 paintLinks(frame.buffer(), area, document, context);
             }
             paintCaretRow(frame.buffer(), area);
+            if (document != null) {
+                paintStepTargets(frame.buffer(), area, document, context);
+            }
             caretCell = caretCellOf(area);
             if (!find.isOpenOn(document) && TYPING_FOCUS_IDS.stream().anyMatch(context::isFocused)) {
                 paintCaret(frame.buffer(), area, context);
@@ -238,6 +243,38 @@ final class EditorElement implements Element {
         if (usages != null) {
             usages.paint(buffer, area, document, context);
         }
+    }
+
+    private void paintStepTargets(Buffer buffer, Rect area, EditorDocument document, RenderContext context) {
+        TextAreaState state = document.state();
+        for (BuiltinEditor.StepTargetSpan span : editor.stepTargetSpans(document)) {
+            int viewRow = document.viewRow(span.row());
+            int screenRow = viewRow - state.scrollRow();
+            if (screenRow < 0 || screenRow >= area.height()) {
+                continue;
+            }
+            Style style = roleStyle(context, span.selected() ? SELECTED_STEP_TARGET_ROLE : STEP_TARGET_ROLE);
+            String line = state.getLine(viewRow);
+            int from = Math.clamp(state.scrollCol(), 0, line.length());
+            int start = CharWidth.of(line.substring(from, Math.clamp(span.start(), from, line.length())));
+            int end = CharWidth.of(line.substring(from, Math.clamp(span.end(), from, line.length())));
+            for (int x = start; x < end && x < area.width(); x++) {
+                Cell cell = buffer.get(area.x() + x, area.y() + screenRow);
+                buffer.set(area.x() + x, area.y() + screenRow, cell.patchStyle(style));
+            }
+        }
+    }
+
+    int stepTargetAt(int x, int y) {
+        EditorDocument document = editor.document();
+        if (document == null || !textBody.contains(x, y)) {
+            return -1;
+        }
+        TextPosition at = textPosition(document, x, y);
+        int row = document.documentRow(at.row());
+        return editor.stepTargetSpans(document).stream()
+                .filter(span -> span.row() == row && at.column() >= span.start() && at.column() < span.end())
+                .map(BuiltinEditor.StepTargetSpan::index).findFirst().orElse(-1);
     }
 
     private void paintLinks(Buffer buffer, Rect area, EditorDocument document, RenderContext context) {
@@ -899,6 +936,9 @@ final class EditorElement implements Element {
     @Override public EventResult handleKeyEvent(KeyEvent event, boolean focused) {
         synchronized (editor) {
             editor.clearLinkHover();
+            if (Keys.is(event, KeyCode.TAB) && editor.stepTargetKey(event)) {
+                return EventResult.HANDLED;
+            }
             if (editor.answersCloseConfirmation(event)) {
                 return EventResult.UNHANDLED;
             }

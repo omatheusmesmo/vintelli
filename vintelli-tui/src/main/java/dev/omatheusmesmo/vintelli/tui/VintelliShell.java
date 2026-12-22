@@ -422,6 +422,22 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                 .map(RunToolWindow.class::cast).findFirst().orElse(null);
         if (runWindow != null) {
             runWindow.bindStopAnnouncement(message -> status = message);
+            runWindow.bindSmartStepOpener(opener -> {
+                inputCaptured = false;
+                overlays().stack().open(Kind.SMART_STEP_INTO, opener);
+                if (editor != null) {
+                    editor.requestFocus();
+                }
+            });
+            if (editor != null) {
+                editor.attachStepTargetKeys(key -> {
+                    boolean taken = runWindow.smartStepKey(key);
+                    if (taken) {
+                        status = runWindow.statusMessage();
+                    }
+                    return taken;
+                });
+            }
         }
         this.toolbar = new ToolbarController(projectRoot.getFileName() == null ? projectRoot.toString()
                 : projectRoot.getFileName().toString(), runWindow, this::toolbarBranch, toolbarHost());
@@ -532,6 +548,9 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         stack.registerOverlay(Kind.BREAKPOINTS, editorController.breakpoints()::isOpen,
                 editorController.breakpoints()::close);
         stack.registerOverlay(Kind.BOOKMARKS, editorController.bookmarks()::isOpen, editorController.bookmarks()::close);
+        if (runWindow != null) {
+            stack.registerOverlay(Kind.SMART_STEP_INTO, runWindow::smartStepOpen, runWindow::cancelSmartStep);
+        }
         stack.registerPrompt(Kind.PROJECT_DELETE, projects::deletePending);
         if (editor != null) {
             stack.registerPrompt(Kind.EDITOR_CLOSE, editor::closeConfirmationPending);
@@ -1298,7 +1317,8 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
 
     private Element overlayElements() {
         KeymapParts parts = overlays();
-        List<Kind> open = parts.stack().openOverlays();
+        List<Kind> open = parts.stack().openOverlays().stream()
+                .filter(kind -> kind != Kind.SMART_STEP_INTO).toList();
         if (open.isEmpty() || TerminalSizeNotice.tooSmall(shellArea)) {
             return null;
         }
@@ -1411,6 +1431,13 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             editorController.pointNavigationTargets(mouse.x(), mouse.y(), mouse.isClick(),
                     OverlayInput.scrollDirection(mouse));
             afterNavigationTargetsInput();
+            return EventResult.HANDLED;
+        }
+        if (top == Kind.SMART_STEP_INTO) {
+            if (mouse.isClick()) {
+                runWindow.smartStepClick(editor == null ? -1 : editor.stepTargetAt(mouse.x(), mouse.y()));
+                status = runWindow.statusMessage();
+            }
             return EventResult.HANDLED;
         }
         if (top == Kind.BREAKPOINTS) {
@@ -1588,6 +1615,10 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             case BOOKMARKS -> parts.bookmarks().handleKey(key).ifPresent(editorController::bookmarkChoice);
             case QUICK_DOCUMENTATION -> handleQuickDocumentationKey(key);
             case RENAME -> handleRenameKey(parts, key);
+            case SMART_STEP_INTO -> {
+                runWindow.smartStepKey(key);
+                status = runWindow.statusMessage();
+            }
             default -> throw new IllegalStateException("Not a drawn overlay: " + overlay);
         }
     }
@@ -2792,6 +2823,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                 || KeyActions.DEBUG_STEP_OVER.equals(actionId) || KeyActions.DEBUG_STEP_INTO.equals(actionId)
                 || KeyActions.DEBUG_STEP_OUT.equals(actionId) || KeyActions.DEBUG_SET_VALUE.equals(actionId)
                 || KeyActions.DEBUG_RUN_TO_CURSOR.equals(actionId)
+                || KeyActions.DEBUG_SMART_STEP_INTO.equals(actionId)
                 || KeyActions.DEBUG_EXCEPTION_UNCAUGHT.equals(actionId)
                 || KeyActions.DEBUG_EXCEPTION_CAUGHT.equals(actionId)
                 || KeyActions.MAVEN_ACTIVATE.equals(actionId) || KeyActions.TERMINAL_EXECUTE.equals(actionId)

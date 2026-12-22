@@ -35,6 +35,7 @@ final class OverlayStack {
         RECENT_LOCATIONS(false),
         BREAKPOINTS(false),
         BOOKMARKS(false),
+        SMART_STEP_INTO(false),
         PROJECT_DELETE(true),
         EDITOR_CLOSE(true),
         VCS_PROMPT(true),
