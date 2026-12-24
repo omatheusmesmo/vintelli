@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import dev.omatheusmesmo.vintelli.api.search.FuzzyMatcher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -44,8 +45,8 @@ class LocalProjectSearchTest {
         assertEquals(Path.of("src/Main.java"), found.get().getFirst().file());
         assertTrue(found.get().getFirst().score() > found.get().getLast().score());
         assertTrue(virtual.get());
-        assertTrue(LocalProjectSearch.fuzzyScore("src/MyApplicationIndex.java", "mai") >= 0);
-        assertEquals(-1, LocalProjectSearch.fuzzyScore("src/Main.java", "zzz"));
+        assertTrue(FuzzyMatcher.score("src/MyApplicationIndex.java", "mai") >= 0);
+        assertEquals(-1, FuzzyMatcher.score("src/Main.java", "zzz"));
     }
 
     @Test

@@ -121,7 +121,7 @@ public final class LspNavigationProvider implements NavigationCapability {
         return new NavigationCapability.DocumentSymbol(symbol.name(), symbol.kind().getValue(), symbol.startLine(), symbol.startColumn(),
                 symbol.endLine(), symbol.endColumn(), symbol.selectionStartLine(), symbol.selectionStartColumn(),
                 symbol.selectionEndLine(), symbol.selectionEndColumn(),
-                symbol.children().stream().map(LspNavigationProvider::map).toList());
+                symbol.children().stream().map(LspNavigationProvider::map).toList(), symbol.detail());
     }
 
     private static Location locationOf(CodeReference reference) {

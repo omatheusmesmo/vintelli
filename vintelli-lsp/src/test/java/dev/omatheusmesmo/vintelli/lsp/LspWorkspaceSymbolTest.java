@@ -69,6 +69,17 @@ class LspWorkspaceSymbolTest {
     }
 
     @Test
+    void theProviderKeepsTheDetailOfADocumentSymbol() throws Exception {
+        Path document = Files.writeString(workspace.resolve("Fake.java"), "class Fake {}");
+        try (LspClient client = new LspClient(config(fakeCommand(trace("detail"))))) {
+            List<NavigationCapability.DocumentSymbol> symbols = ok(
+                    new LspNavigationProvider(client).documentSymbols(document));
+
+            assertEquals(" : void", symbols.getFirst().children().getFirst().detail());
+        }
+    }
+
+    @Test
     void theProviderMapsTheSymbolsToThePortRecords() throws Exception {
         try (LspClient client = new LspClient(config(fakeCommand(trace("provider"))))) {
             List<NavigationCapability.WorkspaceSymbol> symbols = ok(

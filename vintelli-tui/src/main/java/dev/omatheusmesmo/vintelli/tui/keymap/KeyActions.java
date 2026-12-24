@@ -63,6 +63,7 @@ public final class KeyActions {
     public static final String GO_TO_FILE = "navigation_goToFile";
     public static final String GO_TO_CLASS = "navigation_goToClass";
     public static final String GO_TO_SYMBOL = "navigation_goToSymbol";
+    public static final String FILE_STRUCTURE = "navigation_fileStructure";
     public static final String GO_TO_LINE = "navigation_goToLine";
     public static final String FOCUS_NAVIGATION_BAR = "navigation_focusBreadcrumbs";
     public static final String FIND_IN_FILES = "navigation_findInFiles";
@@ -204,6 +205,7 @@ public final class KeyActions {
                 new KeyAction(GO_TO_FILE, "Go to File"),
                 new KeyAction(GO_TO_CLASS, "Go to Class"),
                 new KeyAction(GO_TO_SYMBOL, "Go to Symbol"),
+                new KeyAction(FILE_STRUCTURE, "File Structure"),
                 new KeyAction(GO_TO_LINE, "Go to Line"),
                 new KeyAction(FOCUS_NAVIGATION_BAR, "Focus Navigation Bar"),
                 new KeyAction(FIND_IN_FILES, "Find in Files"),

@@ -20,6 +20,7 @@ import dev.omatheusmesmo.vintelli.tui.editor.QuickDefinition;
 import dev.omatheusmesmo.vintelli.tui.editor.RecentLocationsModel;
 import dev.omatheusmesmo.vintelli.tui.editor.SelectionCursor;
 import dev.omatheusmesmo.vintelli.tui.icons.FileIcons;
+import dev.omatheusmesmo.vintelli.tui.symbol.FileStructure;
 import dev.omatheusmesmo.vintelli.tui.keymap.KeyActions;
 import dev.omatheusmesmo.vintelli.tui.navigation.NavigationTarget;
 import dev.omatheusmesmo.vintelli.tui.navigation.NavigationTargets;
@@ -36,6 +37,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -81,6 +83,9 @@ final class EditorController {
          * as the top overlay.
          */
         void openNavigationTargets(Runnable opener);
+
+        /** Shows the File Structure popup as the top overlay, after the opener points it at a file. */
+        void openFileStructure(Runnable opener);
 
         /** Shows the Quick Definition popup as the top overlay, after the opener sets its declarations. */
         void openQuickDefinition(Runnable opener);
@@ -131,6 +136,7 @@ final class EditorController {
     private final FileIcons icons;
     private final NavigationTargets navigationTargets = new NavigationTargets();
     private final QuickDefinition quickDefinition = new QuickDefinition();
+    private final FileStructure fileStructure = new FileStructure();
     private final QuickDefinitionLoader definitionLoader;
     private final RecentLocationsModel recentLocations = new RecentLocationsModel();
     private final BreakpointsModel breakpoints = new BreakpointsModel();
@@ -224,6 +230,59 @@ final class EditorController {
             host.openQuickDefinition(() -> quickDefinition.open(outcome.targets()));
             host.status("Quick Definition: " + outcome.targets().getFirst().header());
         }
+    }
+
+    /** The popup that lists the members of the active file; the shell draws it and routes its input here. */
+    FileStructure fileStructure() {
+        return fileStructure;
+    }
+
+    /**
+     * Shows the outline of the active file in a popup. The popup opens at once and the document symbols, the same
+     * the Structure tool window reads, are asked on a virtual thread.
+     */
+    void openFileStructure() {
+        if (editor == null || editor.activeDocument().isEmpty()) {
+            host.status("Open a file to see its structure");
+            return;
+        }
+        NavigationCapability provider = host.navigationProvider();
+        if (provider == null) {
+            host.status("Navigation provider unavailable");
+            return;
+        }
+        BuiltinEditor.DocumentView document = editor.activeDocument().orElseThrow();
+        Path file = Path.of(document.file());
+        AtomicLong request = new AtomicLong();
+        host.openFileStructure(() -> request.set(fileStructure.open(file, document.line())));
+        host.status("File Structure: type to filter, Enter jumps, Escape closes");
+        Thread.ofVirtual().name("vintelli-file-structure").start(() -> {
+            CapabilityResult<List<NavigationCapability.DocumentSymbol>> symbols = outlineOf(provider, file);
+            host.deliverToRenderThread(() -> fileStructure.publish(request.get(), symbols));
+        });
+    }
+
+    private static CapabilityResult<List<NavigationCapability.DocumentSymbol>> outlineOf(NavigationCapability provider,
+            Path file) {
+        try {
+            return provider.documentSymbols(file);
+        } catch (RuntimeException failure) {
+            return CapabilityResult.failed(new CapabilityFailure("LSP unavailable", failure.getMessage()));
+        }
+    }
+
+    /** Routes a key to the open File Structure popup; Enter moves the caret to the selected symbol. */
+    void pressFileStructure(OverlayKey key, int codePoint) {
+        fileStructure.press(key, codePoint).ifPresent(this::openStructureTarget);
+    }
+
+    /** Routes a click to the open File Structure popup. */
+    void clickFileStructure(int x, int y) {
+        fileStructure.click(x, y).ifPresent(this::openStructureTarget);
+    }
+
+    private void openStructureTarget(FileStructure.Target target) {
+        openFile(target.file(), target.line());
     }
 
     RecentLocationsModel recentLocations() {
@@ -1182,6 +1241,11 @@ final class EditorController {
             case KeyActions.DEFINITION -> {
                 closeOverlays.run();
                 navigateToSymbol(false);
+                yield true;
+            }
+            case KeyActions.FILE_STRUCTURE -> {
+                closeOverlays.run();
+                openFileStructure();
                 yield true;
             }
             case KeyActions.QUICK_DEFINITION -> {

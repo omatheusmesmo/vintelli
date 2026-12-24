@@ -1005,6 +1005,11 @@ class EditorControllerTest {
             }
 
             @Override
+            public void openFileStructure(Runnable opener) {
+                opener.run();
+            }
+
+            @Override
             public void openQuickDefinition(Runnable opener) {
                 opener.run();
             }

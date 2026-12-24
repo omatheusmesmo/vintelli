@@ -220,7 +220,7 @@ class KeymapTest {
                 "editor_rename",
                 "editor_toggleImportFold",
                 "editor_toggleBreakpoint", "editor_editBreakpointCondition",
-                "navigation_goToFile", "navigation_goToClass", "navigation_goToSymbol", "navigation_findInFiles",
+                "navigation_goToFile", "navigation_goToClass", "navigation_goToSymbol", "navigation_fileStructure", "navigation_findInFiles",
                 "navigation_goToLine", "navigation_back", "navigation_forward",
                 "navigation_recentLocations", "navigation_lastEditLocation", "navigation_typeHierarchy", "navigation_callHierarchy",
                 "navigation_focusBreadcrumbs",
