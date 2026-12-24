@@ -87,8 +87,8 @@ class EditorStickyLinesTest {
         assertTrue(rowText(buffer, 0).contains(LINES.get(CLASS_ROW)), "the class header is pinned on the first row");
         assertTrue(rowText(buffer, 1).contains(LINES.get(TICK_ROW)), "the method signature is pinned on the second row");
         assertTrue(rowText(buffer, 2).contains(LINES.get(top).strip()), "the body starts under the pinned rows");
-        int gutter = Integer.toString(editor.document().lineCount()).length() + 3;
-        assertEquals(Integer.toString(TICK_ROW + 1), rowText(buffer, 1).substring(0, gutter).strip(),
+        int gutter = Integer.toString(editor.document().lineCount()).length() + 4;
+        assertEquals(Integer.toString(TICK_ROW + 1), rowText(buffer, 1).substring(0, gutter - 2).strip(),
                 "the pinned method row shows its own line number");
         assertEquals(role("editor-sticky-line"), buffer.get(AREA.x() + 30, 0).style().bg().orElse(null),
                 "the pinned rows carry the sticky background of the theme");
@@ -133,10 +133,10 @@ class EditorStickyLinesTest {
 
         Buffer buffer = render(editor);
 
-        int gutter = Integer.toString(editor.document().lineCount()).length() + 3;
+        int gutter = Integer.toString(editor.document().lineCount()).length() + 4;
         assertEquals(0, editor.document().scrollRow(), "the viewport starts at the first line");
-        assertEquals("1", rowText(buffer, AREA.y()).substring(0, gutter).strip(), "the first row is the class line");
-        assertEquals("2", rowText(buffer, AREA.y() + 1).substring(0, gutter).strip(),
+        assertEquals("1", rowText(buffer, AREA.y()).substring(0, gutter - 2).strip(), "the first row is the class line");
+        assertEquals("2", rowText(buffer, AREA.y() + 1).substring(0, gutter - 2).strip(),
                 "the second row is the first field, so nothing is pinned above it");
     }
 

@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EditorCaretTest {
 
     private static final Rect AREA = new Rect(0, 0, 50, 6);
-    private static final int TEXT_LEFT = 4;
+    private static final int TEXT_LEFT = 5;
     private static final String TEXT_AREA_FOCUS = BuiltinEditor.TEXT_AREA_ID;
 
     @TempDir Path project;
@@ -112,7 +112,7 @@ class EditorCaretTest {
 
         int scrollRow = editor.document().state().scrollRow();
         assertTrue(scrollRow > 0, "the document scrolled to keep the caret visible");
-        int gutterWidth = Integer.toString(editor.document().lineCount()).length() + 3;
+        int gutterWidth = Integer.toString(editor.document().lineCount()).length() + 4;
         assertCaretOn(buffer, gutterWidth, 30 - scrollRow, "l");
     }
 

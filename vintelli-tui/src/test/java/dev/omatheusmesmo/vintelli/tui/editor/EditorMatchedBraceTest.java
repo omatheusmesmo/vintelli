@@ -27,7 +27,7 @@ class EditorMatchedBraceTest {
     private static final Rect AREA = new Rect(0, 0, 50, 8);
     private static final String ROLE = "editor-matched-brace";
     private static final String TEXT = "foo(bar(1), 2)\n";
-    private static final int TEXT_LEFT = 4;
+    private static final int TEXT_LEFT = 5;
 
     @TempDir Path project;
 

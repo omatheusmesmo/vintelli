@@ -92,6 +92,10 @@ import org.eclipse.lsp4j.PrepareRenameParams;
 import org.eclipse.lsp4j.PrepareRenameResult;
 import org.eclipse.lsp4j.ReferencesCapabilities;
 import org.eclipse.lsp4j.RenameCapabilities;
+import org.eclipse.lsp4j.FoldingRange;
+import org.eclipse.lsp4j.FoldingRangeCapabilities;
+import org.eclipse.lsp4j.FoldingRangeProviderOptions;
+import org.eclipse.lsp4j.FoldingRangeRequestParams;
 import org.eclipse.lsp4j.SelectionRange;
 import org.eclipse.lsp4j.SelectionRangeCapabilities;
 import org.eclipse.lsp4j.SelectionRangeParams;
@@ -388,6 +392,19 @@ final class LspServerSession implements AutoCloseable {
             throws ExecutionException, InterruptedException, TimeoutException {
         return server.getTextDocumentService()
                 .documentHighlight(new DocumentHighlightParams(new TextDocumentIdentifier(uri), position))
+                .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+    }
+
+    boolean foldingRangeAdvertised() {
+        Either<Boolean, FoldingRangeProviderOptions> provider = initializeResult.getCapabilities()
+                .getFoldingRangeProvider();
+        return provider != null && (provider.isRight() || Boolean.TRUE.equals(provider.getLeft()));
+    }
+
+    List<FoldingRange> foldingRange(String uri)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        return server.getTextDocumentService()
+                .foldingRange(new FoldingRangeRequestParams(new TextDocumentIdentifier(uri)))
                 .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
     }
 
@@ -707,6 +724,12 @@ final class LspServerSession implements AutoCloseable {
         return result;
     }
 
+    private static FoldingRangeCapabilities foldingCapabilities() {
+        FoldingRangeCapabilities folding = new FoldingRangeCapabilities();
+        folding.setLineFoldingOnly(Boolean.TRUE);
+        return folding;
+    }
+
     private static ClientCapabilities clientCapabilities() {
         WorkspaceClientCapabilities workspace = new WorkspaceClientCapabilities();
         workspace.setWorkspaceFolders(true);
@@ -719,6 +742,7 @@ final class LspServerSession implements AutoCloseable {
         textDocument.setImplementation(new ImplementationCapabilities());
         textDocument.setDocumentHighlight(new DocumentHighlightCapabilities());
         textDocument.setSelectionRange(new SelectionRangeCapabilities());
+        textDocument.setFoldingRange(foldingCapabilities());
         textDocument.setCompletion(new CompletionCapabilities());
         textDocument.setCodeAction(codeActionCapabilities());
         textDocument.setRename(new RenameCapabilities(Boolean.TRUE, Boolean.FALSE));

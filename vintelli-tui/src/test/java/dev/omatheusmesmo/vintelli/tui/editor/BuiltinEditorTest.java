@@ -51,13 +51,13 @@ class BuiltinEditorTest {
         editor.open(new OpenRequest(file, 0));
 
         Buffer initial = render(editor, 50, 6);
-        assertTrue(row(initial, 0).startsWith("  1 first line"), row(initial, 0));
-        assertTrue(row(initial, 1).startsWith("  2 second line"), row(initial, 1));
+        assertTrue(row(initial, 0).startsWith("  1  first line"), row(initial, 0));
+        assertTrue(row(initial, 1).startsWith("  2  second line"), row(initial, 1));
 
         editor.document().position(5, 0);
         Buffer scrolled = render(editor, 50, 6);
-        assertTrue(row(scrolled, 0).startsWith("  2 second line"), row(scrolled, 0));
-        assertTrue(row(scrolled, 4).startsWith("  6 sixth line"), row(scrolled, 4));
+        assertTrue(row(scrolled, 0).startsWith("  2  second line"), row(scrolled, 0));
+        assertTrue(row(scrolled, 4).startsWith("  6  sixth line"), row(scrolled, 4));
     }
 
     @Test
@@ -96,7 +96,7 @@ class BuiltinEditorTest {
     private static final String IMPORTS ="package demo;\n\nimport java.util.List;\nimport java.util.Map;\n\nimport static java.lang.Math.max;\n\nclass A {\n    int x;\n}\n";
 
     private BuiltinEditor foldedEditor() throws IOException {
-        BuiltinEditor editor = editor(null);
+        BuiltinEditor editor = nerdIconEditor();
         editor.open(new OpenRequest(write("A.java", IMPORTS), 0));
         assertTrue(editor.toggleImportFold());
         return editor;
@@ -107,9 +107,9 @@ class BuiltinEditorTest {
         BuiltinEditor editor = foldedEditor();
 
         Buffer folded = render(editor, 60, 8);
-        assertTrue(row(folded, 0).startsWith("   1 package demo;"), row(folded, 0));
-        assertTrue(row(folded, 2).startsWith("   3 import ... (3 statements)"), row(folded, 2));
-        assertTrue(row(folded, 4).startsWith("   8 class A {"), row(folded, 4));
+        assertTrue(row(folded, 0).startsWith("   1  package demo;"), row(folded, 0));
+        assertTrue(row(folded, 2).startsWith("   3\u25b8 import ..."), row(folded, 2));
+        assertTrue(row(folded, 4).startsWith("   8\u25be class A {"), row(folded, 4));
         assertEquals(IMPORTS, editor.activeDocument().orElseThrow().text());
 
         assertTrue(editor.toggleImportFold());
@@ -231,7 +231,7 @@ class BuiltinEditorTest {
 
         boolean targetVisible = false;
         for (int y = 0; y < 6; y++) {
-            targetVisible |= row(scrolled, y).contains("60 line 60");
+            targetVisible |= row(scrolled, y).contains("60  line 60");
         }
         assertTrue(targetVisible, "the target row is brought into view");
     }
@@ -301,7 +301,7 @@ class BuiltinEditorTest {
 
     @Test
     void selectionsMapBetweenViewAndDocumentRows() {
-        ImportFold fold = new ImportFold(2, 4, 3);
+        FoldLayout fold = new FoldLayout(List.of(new FoldRegion(FoldRegion.Kind.IMPORTS, 2, 5, 0, "import ...", 0)));
         SelectionCursor selection = SelectionCursor.collapsed(7, 3).extendTo(8, 1);
 
         assertEquals(new SelectionCursor(4, 3, 5, 1), fold.toView(selection));
@@ -974,6 +974,22 @@ class BuiltinEditorTest {
         Path file = project.resolve(name);
         Files.writeString(file, contents);
         return file;
+    }
+
+    private BuiltinEditor nerdIconEditor() {
+        String previous = System.getProperty("vintelli.icons");
+        try {
+            System.setProperty("vintelli.icons", "nerd");
+            BuiltinEditor editor = editor(null);
+            editor.icons();
+            return editor;
+        } finally {
+            if (previous == null) {
+                System.clearProperty("vintelli.icons");
+            } else {
+                System.setProperty("vintelli.icons", previous);
+            }
+        }
     }
 
     private BuiltinEditor editor(Path session) {

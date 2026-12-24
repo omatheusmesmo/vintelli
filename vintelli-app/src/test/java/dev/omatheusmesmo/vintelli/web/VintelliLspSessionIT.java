@@ -102,6 +102,22 @@ class VintelliLspSessionIT {
     }
 
     @Test
+    void foldingRangesAreAvailableThroughTheClient() throws IOException {
+        Files.writeString(LspTwinResource.document(), "class Fake {}\n");
+
+        given().queryParam("file", LspTwinResource.document().toAbsolutePath().toString())
+                .get("/lsp/folding")
+                .then()
+                .statusCode(200)
+                .body("state", equalTo("OK"))
+                .body("text", containsString("COMMENT 0 2"))
+                .body("text", containsString("IMPORTS 3 4"))
+                .body("text", containsString("REGION 5 8"));
+
+        assertTrue(LspTwinResource.trace().contains("textDocument/foldingRange\n"), LspTwinResource.trace());
+    }
+
+    @Test
     void shutdownReachesTheServerAndEndsTheProcess() {
         given().queryParam("file", LspTwinResource.document().toAbsolutePath().toString())
                 .get("/lsp/hover")

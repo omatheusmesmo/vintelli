@@ -304,6 +304,11 @@ EditorTabBarElement-overflow {
   background: $editor-caret-row;
 }
 
+.folded-text {
+    text-style: dim;
+    background: $editor-caret-row;
+}
+
 .editor-sticky-line {
   background: $editor-caret-row;
 }

@@ -39,7 +39,7 @@ screen_keys() {
 
 EDITOR_FILE="ShellLayout.java"
 EDITOR_FILE_PATH="ShellLayout.java vintelli-tui/src/main/java"
-EDITOR_FILE_FIRST_LINE="1 package dev.omatheusmesmo"
+EDITOR_FILE_FIRST_LINE="1  package dev.omatheusmesmo"
 
 [ -n "$JAR_ARGUMENT" ] || die "usage: capture.sh <quarkus-run.jar> [output-dir]"
 [ -f "$JAR_ARGUMENT" ] || die "runner jar not found: $JAR_ARGUMENT"

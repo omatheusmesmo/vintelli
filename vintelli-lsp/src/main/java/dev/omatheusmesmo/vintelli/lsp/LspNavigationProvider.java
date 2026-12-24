@@ -5,6 +5,7 @@ import java.util.List;
 
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.CodeActionCapability;
+import dev.omatheusmesmo.vintelli.api.capability.FoldingCapability;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
 import jakarta.inject.Inject;
@@ -12,7 +13,7 @@ import jakarta.inject.Singleton;
 
 /** Navigation provider backed by the configured language server over stdio. */
 @Singleton
-public final class LspNavigationProvider implements NavigationCapability {
+public final class LspNavigationProvider implements NavigationCapability, FoldingCapability {
 
     private final LspClient client;
 
@@ -88,6 +89,11 @@ public final class LspNavigationProvider implements NavigationCapability {
         CapabilityResult.Failed<List<SelectionRangeEntry>> failed =
                 (CapabilityResult.Failed<List<SelectionRangeEntry>>) result;
         return CapabilityResult.failed(failed.failure());
+    }
+
+    @Override
+    public CapabilityResult<List<FoldingCapability.FoldRange>> foldingRanges(Path file, String content) {
+        return client.foldingRanges(file, content);
     }
 
     @Override

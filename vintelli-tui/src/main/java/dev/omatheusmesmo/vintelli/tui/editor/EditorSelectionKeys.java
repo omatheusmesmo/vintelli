@@ -74,4 +74,11 @@ final class EditorSelectionKeys {
     static boolean replacesSelection(KeyEvent event) {
         return Keys.is(event, KeyCode.ENTER) || event.isTyping();
     }
+
+    /** Whether the key changes the text where the caret is, as typing, Enter, Tab and the delete keys do. */
+    static boolean editsText(KeyEvent event) {
+        return event.isTyping()
+                || Keys.is(event, KeyCode.ENTER) || Keys.is(event, KeyCode.TAB)
+                || Keys.is(event, KeyCode.BACKSPACE) || Keys.is(event, KeyCode.DELETE);
+    }
 }

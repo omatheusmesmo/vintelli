@@ -72,6 +72,10 @@ final class ShellMenuCatalog {
         addMenu(entries, "View", KeyActions.BOTTOM_SHORTER, "Shrink Tool Windows", "");
         addMenu(entries, "View", KeyActions.FOCUS_EDITOR, "Focus Editor", "");
         addMenu(entries, "View", KeyActions.TOGGLE_IMPORT_FOLD, "Fold or Unfold Imports", canEdit ? "" : editorUnavailable);
+        addMenu(entries, "View", KeyActions.FOLD, "Fold", canEdit ? "" : editorUnavailable);
+        addMenu(entries, "View", KeyActions.UNFOLD, "Unfold", canEdit ? "" : editorUnavailable);
+        addMenu(entries, "View", KeyActions.FOLD_ALL, "Fold All", canEdit ? "" : editorUnavailable);
+        addMenu(entries, "View", KeyActions.UNFOLD_ALL, "Unfold All", canEdit ? "" : editorUnavailable);
         String searchUnavailable = host.projectSearchAvailable() ? "" : "Project search unavailable";
         addMenu(entries, "Navigate", KeyActions.GO_TO_FILE, "Go to File", searchUnavailable);
         addMenu(entries, "Navigate", KeyActions.FIND_IN_FILES, "Find in Files", searchUnavailable);

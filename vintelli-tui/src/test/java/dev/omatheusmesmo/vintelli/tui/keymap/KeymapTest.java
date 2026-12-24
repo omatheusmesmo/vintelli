@@ -219,6 +219,7 @@ class KeymapTest {
                 "editor_reformatCode", "editor_optimizeImports",
                 "editor_rename",
                 "editor_toggleImportFold",
+                "editor_fold", "editor_unfold", "editor_foldAll", "editor_unfoldAll",
                 "editor_toggleBreakpoint", "editor_editBreakpointCondition",
                 "navigation_goToFile", "navigation_goToClass", "navigation_goToSymbol", "navigation_fileStructure", "navigation_findInFiles",
                 "navigation_goToLine", "navigation_back", "navigation_forward",
@@ -816,10 +817,10 @@ class KeymapTest {
     void ctrlShiftKeypadPlusAndMinusExpandAndCollapseTheProjectTree() {
         Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, KeyboardMode.AUTO, WINDOWS);
 
-        assertEquals(Set.of(KeyActions.PROJECT_EXPAND_ALL),
+        assertEquals(Set.of(KeyActions.PROJECT_EXPAND_ALL, KeyActions.UNFOLD_ALL),
                 answeringActions(keymap, KeyEvent.ofKey(KeyCode.KP_ADD, CTRL_SHIFT)),
                 "Ctrl+Shift+KP_ADD expands all");
-        assertEquals(Set.of(KeyActions.PROJECT_COLLAPSE_ALL),
+        assertEquals(Set.of(KeyActions.PROJECT_COLLAPSE_ALL, KeyActions.FOLD_ALL),
                 answeringActions(keymap, KeyEvent.ofKey(KeyCode.KP_SUBTRACT, CTRL_SHIFT)),
                 "Ctrl+Shift+KP_SUBTRACT collapses all");
         assertEquals(Set.of(KeyActions.PROJECT_EXPAND_ALL), answeringActions(keymap, KeyEvent.ofKey(KeyCode.F4)),

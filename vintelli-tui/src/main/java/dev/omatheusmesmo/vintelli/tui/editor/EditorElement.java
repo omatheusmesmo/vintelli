@@ -51,6 +51,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -93,6 +94,8 @@ final class EditorElement implements Element {
     private static final int REVEAL_PASSES = 8;
     private static final String NAVIGATION_ROLE = "gutter-navigation";
     private static final String QUICK_FIX_ROLE = "editor-quick-fix";
+    private static final String FOLDED_TEXT_ROLE = "folded-text";
+    private static final int GUTTER_CHROME = 4;
     private static final String QUICK_FIX = "☼ ";
     private static final String QUICK_FIX_ASCII = "* ";
     private static final String BOOKMARK_ROLE = "editor-bookmark";
@@ -119,6 +122,7 @@ final class EditorElement implements Element {
     private Rect caretCell;
     private Rect changePopupArea = Rect.ZERO;
     private int changeBarX = -1;
+    private int foldColumnX = -1;
     private Rect stickyArea = Rect.ZERO;
     private List<DocumentSymbol> stickyHeaders = List.of();
     private final Map<Integer, GutterNavigationController.Marker> navigationMarkers = new HashMap<>();
@@ -207,6 +211,7 @@ final class EditorElement implements Element {
             }
             paintCaretRow(frame.buffer(), area);
             if (document != null) {
+                paintFolds(frame.buffer(), area, document, context);
                 paintStepTargets(frame.buffer(), area, document, context);
             }
             caretCell = caretCellOf(area);
@@ -229,6 +234,35 @@ final class EditorElement implements Element {
     private void observeChanges(EditorDocument document) {
         if (document != null) {
             editor.observeVcsChanges(document);
+        }
+    }
+
+    private void observeFolding(EditorDocument document) {
+        FoldingController folding = editor.folding();
+        if (folding != null && document != null) {
+            folding.observe(document);
+        }
+    }
+
+    private void paintFolds(Buffer buffer, Rect area, EditorDocument document, RenderContext context) {
+        TextAreaState state = document.state();
+        Style style = roleStyle(context, FOLDED_TEXT_ROLE);
+        int end = Math.min(state.lineCount(), state.scrollRow() + area.height());
+        for (int row = state.scrollRow(); row < end; row++) {
+            FoldRegion region = document.foldOnViewRow(row);
+            if (region == null) {
+                continue;
+            }
+            String line = state.getLine(row);
+            int from = Math.min(state.scrollCol(), line.length());
+            int start = CharWidth.of(line.substring(from, Math.clamp(region.head(), from, line.length())));
+            int stop = CharWidth.of(line.substring(from,
+                    Math.clamp(region.head() + region.placeholder().length(), from, line.length())));
+            int y = area.y() + row - state.scrollRow();
+            for (int x = start; x < stop && x < area.width(); x++) {
+                Cell cell = buffer.get(area.x() + x, y);
+                buffer.set(area.x() + x, y, cell.patchStyle(style));
+            }
         }
     }
 
@@ -307,7 +341,7 @@ final class EditorElement implements Element {
                 return links.clear();
             }
             TextPosition at = textPosition(document, event.x(), event.y());
-            if (document.foldPlaceholder(at.row())) {
+            if (document.foldPlaceholder(at.row(), at.column())) {
                 return links.clear();
             }
             return links.pointerAt(document, document.documentRow(at.row()),
@@ -403,7 +437,7 @@ final class EditorElement implements Element {
     }
 
     private void scrollToDocumentRow(EditorDocument document, int row) {
-        int viewRow = Math.max(0, document.viewRow(row));
+        int viewRow = document.shownRow(row);
         int top = ErrorStripe.topRowCentering(viewRow, textBody.height(), document.state().lineCount());
         document.scrollBy(top - document.scrollRow(), textBody.height());
     }
@@ -559,6 +593,7 @@ final class EditorElement implements Element {
             observeUsages(document);
             observeChanges(document);
             observeSymbols(document);
+            observeFolding(document);
             if (!area.equals(renderedArea)) {
                 dragDocument = null;
                 barDragDocument = null;
@@ -570,6 +605,7 @@ final class EditorElement implements Element {
             barArea = Rect.ZERO;
             changeBarX = -1;
             navigationMarkers.clear();
+            foldColumnX = -1;
             stickyArea = Rect.ZERO;
             stickyHeaders = List.of();
             Column column = Toolkit.column().id("editor-document");
@@ -580,7 +616,7 @@ final class EditorElement implements Element {
                 column.add(Toolkit.text("Open a file from Project or Go to File").fill());
             } else {
                 Row body = Toolkit.row().fill();
-                int gutterWidth = Integer.toString(document.lineCount()).length() + 3;
+                int gutterWidth = Integer.toString(document.lineCount()).length() + GUTTER_CHROME;
                 boolean finding = find.isOpenOn(document);
                 int bodyHeight = Math.max(0, area.height() - (finding ? 2 : 1));
                 int codeWidth = Math.max(0, area.width() - gutterWidth);
@@ -593,6 +629,7 @@ final class EditorElement implements Element {
                 stickyArea = new Rect(area.x(), area.y(), area.width(), sticky);
                 bodyArea = new Rect(area.x(), area.y() + sticky, area.width(), bodyRows);
                 changeBarX = bodyArea.x() + gutterWidth - 1;
+                foldColumnX = bodyArea.x() + gutterWidth - 2;
                 body.add(Toolkit.richText(gutter(document, bodyRows, gutterWidth, context))
                         .length(gutterWidth).id("editor-gutter"));
                 document.highlighter().editorPalette(editor.palette());
@@ -704,6 +741,7 @@ final class EditorElement implements Element {
         Style current = roleStyle(context, CURRENT_LINE_NUMBER_ROLE);
         int caret = document.state().cursorRow();
         Map<Integer, DebugCapability.SourceBreakpoint> breakpoints = editor.breakpoints(document);
+        NavigableMap<Integer, FoldRegion> foldable = document.foldRegions();
         boolean ascii = editor.icons().mode() == IconMode.ASCII;
         boolean hintAllowed = !document.readOnly();
         List<Line> lines = new ArrayList<>();
@@ -717,7 +755,7 @@ final class EditorElement implements Element {
         for (int row = first; row < end; row++) {
             boolean diagnostic = document.hasDiagnosticAt(row);
             boolean quickFixHint = hintAllowed && row == caret && document.hasDiagnosticAt(row, EditorElement::suggestsFix);
-            var breakpoint = breakpoints.get(document.documentRow(row));
+            var breakpoint = breakpoints.get(breakpointRow(document, breakpoints, row));
             String marker;
             Style markerStyle = Style.EMPTY;
             if (breakpoint != null) {
@@ -760,10 +798,10 @@ final class EditorElement implements Element {
                     }
                 }
             }
-            boolean executing = editor.executionLine(document, document.documentRow(row));
+            boolean executing = editor.executionLine(document, document.documentRow(row), document.lastDocumentRow(row));
             if (executing) marker = marker.substring(0, 1) + (ascii ? ">" : "▶");
             String digits = Integer.toString(document.documentRow(row) + 1);
-            String padding = " ".repeat(width - 3 - digits.length());
+            String padding = " ".repeat(width - GUTTER_CHROME - digits.length());
             int documentRow = document.documentRow(row);
             Optional<LineHunks.Kind> agentChange = editor.agentChangeKindAt(document, documentRow);
             Optional<LineHunks.Kind> change = agentChange.or(() -> editor.vcsChangeKindAt(document, documentRow));
@@ -773,9 +811,31 @@ final class EditorElement implements Element {
             lines.add(Line.from(Span.styled(marker.substring(0, 1), markerStyle),
                     Span.styled(marker.substring(1), executing ? roleStyle(context, EXECUTION_LINE_ROLE) : markerStyle),
                     Span.styled(padding + digits, row == caret ? current : number),
+                    Span.styled(foldGlyph(document, foldable, documentRow, ascii), number),
                     Span.styled(bar, barStyle)));
         }
         return Text.from(lines);
+    }
+
+    private static String foldGlyph(EditorDocument document, NavigableMap<Integer, FoldRegion> foldable, int row,
+            boolean ascii) {
+        if (document.isFolded(row)) {
+            return ascii ? "+" : "\u25b8";
+        }
+        if (foldable.containsKey(row)) {
+            return ascii ? "-" : "\u25be";
+        }
+        return " ";
+    }
+
+    /** The row of the breakpoint a view row shows: the first one among the document rows it stands for. */
+    private static int breakpointRow(EditorDocument document,
+            Map<Integer, DebugCapability.SourceBreakpoint> breakpoints, int viewRow) {
+        int first = document.documentRow(viewRow);
+        int last = document.lastDocumentRow(viewRow);
+        return last == first ? first : breakpoints.keySet().stream()
+                .filter(row -> row >= first && row <= last)
+                .min(Integer::compareTo).orElse(first);
     }
 
     private static String bookmarkMarker(Bookmark bookmark, boolean ascii) {
@@ -872,11 +932,26 @@ final class EditorElement implements Element {
                     && event.x() < textBody.x()) {
                 int row = Math.clamp(document.state().scrollRow() + event.y() - bodyArea.y(), 0,
                         document.state().lineCount() - 1);
-                editor.toggleBreakpoint(document.documentRow(row));
+                if (event.x() == foldColumnX) {
+                    if (document.toggleFoldAt(document.documentRow(row))) {
+                        editor.changed();
+                        editor.requestFocus();
+                    }
+                    return true;
+                }
+                editor.toggleBreakpoint(breakpointRow(document, editor.breakpoints(document), row));
                 return true;
             }
             if (event.isPress() && event.isLeftButton() && textBody.contains(event.x(), event.y())) {
                 TextPosition at = textPosition(document, event.x(), event.y());
+                FoldRegion region = document.foldOnViewRow(at.row());
+                if (region != null && at.column() >= region.head()
+                        && at.column() < region.head() + region.placeholder().length()) {
+                    document.toggleFoldAt(region.start());
+                    editor.changed();
+                    editor.requestFocus();
+                    return true;
+                }
                 document.pointerPress(at.row(), at.column());
                 dragDocument = document;
                 editor.requestFocus();
@@ -1016,6 +1091,10 @@ final class EditorElement implements Element {
                 }
                 caretKeyHandled(event);
                 return EventResult.HANDLED;
+            }
+            if (EditorSelectionKeys.editsText(event)) {
+                document.unfoldForEdit();
+                textArea.state(document.state());
             }
             int rowBefore = document.row();
             int columnBefore = document.column();

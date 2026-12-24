@@ -356,6 +356,12 @@ public final class Keymap {
                 builder.bind(KeyTrigger.key(KeyCode.KP_ADD, true, false, true), KeyActions.PROJECT_EXPAND_ALL);
                 builder.bind(KeyTrigger.key(KeyCode.KP_SUBTRACT, true, false, true),
                         KeyActions.PROJECT_COLLAPSE_ALL);
+                builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.KP_SUBTRACT, true, false, false)),
+                        KeyActions.FOLD);
+                builder.bind(new UnshiftedKeyTrigger(KeyTrigger.key(KeyCode.KP_ADD, true, false, false)),
+                        KeyActions.UNFOLD);
+                builder.bind(KeyTrigger.key(KeyCode.KP_SUBTRACT, true, false, true), KeyActions.FOLD_ALL);
+                builder.bind(KeyTrigger.key(KeyCode.KP_ADD, true, false, true), KeyActions.UNFOLD_ALL);
                 builder.bind(new ShiftedKeyTrigger(KeyTrigger.ctrl('w')), KeyActions.SHRINK_SELECTION);
                 builder.bind(new ShiftedKeyTrigger(KeyTrigger.ctrl('i')), KeyActions.QUICK_DEFINITION);
             }

@@ -43,6 +43,7 @@ import dev.omatheusmesmo.vintelli.tui.editor.QuickFixRequest;
 import dev.omatheusmesmo.vintelli.tui.editor.RenameController;
 import dev.omatheusmesmo.vintelli.tui.editor.RenameOverlay;
 import dev.omatheusmesmo.vintelli.tui.editor.RenameSite;
+import dev.omatheusmesmo.vintelli.tui.editor.FoldingController;
 import dev.omatheusmesmo.vintelli.tui.editor.StickyScopeController;
 import dev.omatheusmesmo.vintelli.tui.menu.MenuPopup;
 import dev.omatheusmesmo.vintelli.tui.OverlayStack.Kind;
@@ -67,6 +68,7 @@ import dev.omatheusmesmo.vintelli.tui.symbol.FileStructureOverlay;
 import dev.omatheusmesmo.vintelli.api.search.ProjectSearch;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityRegistry;
 import dev.omatheusmesmo.vintelli.api.idea.IdeaMcpConnection;
+import dev.omatheusmesmo.vintelli.api.capability.FoldingCapability;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.api.capability.ProjectFileOperations;
 import dev.omatheusmesmo.vintelli.api.capability.TypeHierarchyCapability;
@@ -171,6 +173,8 @@ import java.util.stream.Collectors;
  */
 @Singleton
 public final class VintelliShell implements GlobalEventHandler, ShellHighlightPort, ShellDiffViewPort {
+    private static final Set<String> FOLD_ACTIONS = Set.of(KeyActions.FOLD, KeyActions.UNFOLD, KeyActions.FOLD_ALL,
+            KeyActions.UNFOLD_ALL);
 
     static final int PROJECT_PANEL_WIDTH = PaneLayoutController.PROJECT_PANEL_WIDTH;
     static final int TOOL_STRIP_WIDTH = PaneLayoutController.TOOL_STRIP_WIDTH;
@@ -406,6 +410,8 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                     this::deliverToRenderThread));
             editor.attachGutterNavigation(new GutterNavigationController(this::availableNavigationProvider, editor,
                     this::deliverToRenderThread, this::openGutterTargets));
+            editor.attachFolding(new FoldingController(this::availableFoldingProvider, editor,
+                    this::deliverToRenderThread));
         }
         Path projectRoot = editor == null ? Path.of("").toAbsolutePath().normalize() : editor.project();
         Path configRoot = persistLayout ? ConfigDirectory.configRoot(ConfigDirectory.sharedConfigDir(),
@@ -1814,6 +1820,14 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                     && !editorHasFocus()) {
                 continue;
             }
+            if (FOLD_ACTIONS.contains(action.id()) && !editorHasFocus()) {
+                continue;
+            }
+            if ((KeyActions.PROJECT_EXPAND_ALL.equals(action.id())
+                    || KeyActions.PROJECT_COLLAPSE_ALL.equals(action.id()))
+                    && editorHasFocus() && FOLD_ACTIONS.stream().anyMatch(fold -> parts.keymap().matches(key, fold))) {
+                continue;
+            }
             if (debuggerKeysClaimed && KeyActions.DEBUGGER_KEY_ACTIONS.contains(action.id())) {
                 continue;
             }
@@ -2587,6 +2601,10 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     private void openKeymapHelp(KeymapParts parts) {
         parts.stack().open(Kind.KEYMAP_HELP, parts.keymapHelp()::open);
         status = "Keymap: " + parts.keymap().source();
+    }
+
+    private FoldingCapability availableFoldingProvider() {
+        return availableNavigationProvider() instanceof FoldingCapability folding ? folding : null;
     }
 
     private NavigationCapability availableNavigationProvider() {
