@@ -27,6 +27,7 @@ import com.google.gson.JsonParser;
 import dev.omatheusmesmo.vintelli.api.capability.CallHierarchyCapability;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityFailure;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
+import dev.omatheusmesmo.vintelli.api.capability.FoldingCapability;
 import dev.omatheusmesmo.vintelli.api.capability.CodeActionCapability;
 import dev.omatheusmesmo.vintelli.api.capability.CompletionCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability;
@@ -36,6 +37,7 @@ import dev.omatheusmesmo.vintelli.api.capability.TypeHierarchyCapability;
 import jakarta.annotation.PreDestroy;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import org.eclipse.lsp4j.FoldingRangeKind;
 import org.eclipse.lsp4j.CallHierarchyIncomingCall;
 import org.eclipse.lsp4j.CallHierarchyItem;
 import org.eclipse.lsp4j.CallHierarchyOutgoingCall;
@@ -437,6 +439,43 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
             }
             return CapabilityResult.failed(failureDetail(selection, failure));
         }
+    }
+
+    /**
+     * @return the foldable regions of the file for the text {@code content}; a failed result with reason
+     *         {@code not-advertised} when the server does not advertise {@code foldingRangeProvider}, without
+     *         sending the request
+     */
+    public CapabilityResult<List<FoldingCapability.FoldRange>> foldingRanges(Path file, String content) {
+        Selection selection = requestSelection();
+        if (selection.failure() != null) {
+            return CapabilityResult.failed(new CapabilityFailure("unavailable", selection.failure()));
+        }
+        try {
+            LspServerSession current = ensureStarted(selection);
+            if (!current.foldingRangeAdvertised()) {
+                return CapabilityResult.failed(new CapabilityFailure("not-advertised",
+                        "the language server of profile '" + selection.profile()
+                                + "' does not advertise foldingRangeProvider"));
+            }
+            current.synchronizeDocument(file, content);
+            return CapabilityResult.ok(current.foldingRange(LspServerSession.uriFor(file)).stream()
+                    .map(range -> new FoldingCapability.FoldRange(range.getStartLine(), range.getEndLine(),
+                            foldKind(range.getKind())))
+                    .toList());
+        } catch (ExecutionException | IOException | InterruptedException | TimeoutException | RuntimeException failure) {
+            if (failure instanceof InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return CapabilityResult.failed(failureDetail(selection, failure));
+        }
+    }
+
+    private static FoldingCapability.Kind foldKind(String kind) {
+        if (FoldingRangeKind.Comment.equals(kind)) {
+            return FoldingCapability.Kind.COMMENT;
+        }
+        return FoldingRangeKind.Imports.equals(kind) ? FoldingCapability.Kind.IMPORTS : FoldingCapability.Kind.REGION;
     }
 
     /**

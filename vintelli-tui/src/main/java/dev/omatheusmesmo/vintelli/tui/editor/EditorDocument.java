@@ -3,6 +3,7 @@ package dev.omatheusmesmo.vintelli.tui.editor;
 import dev.omatheusmesmo.vintelli.api.capability.CompletionCapability.Replacement;
 import dev.omatheusmesmo.vintelli.api.capability.DebugCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnostic;
+import dev.omatheusmesmo.vintelli.api.capability.FoldingCapability.FoldRange;
 import dev.tamboui.widgets.input.TextAreaState;
 
 import java.io.IOException;
@@ -19,10 +20,12 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.NavigableMap;
 import java.util.TreeMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -64,9 +67,23 @@ public final class EditorDocument {
     private List<Diagnostic> diagnostics = List.of();
     private boolean analysed;
     private Breakpoints breakpoints = Breakpoints.NONE;
-    /** While folded, {@code view} is the widget-facing copy of {@code state} with the import block replaced by its placeholder. */
-    private ImportFold fold;
+    /**
+     * While something is folded, {@code view} is the widget-facing copy of {@code state} with each folded region
+     * replaced by one row, and {@code layout} maps between the two.
+     */
+    private final NavigableMap<Integer, FoldRegion> folded = new TreeMap<>();
+    private final FoldScanner foldScanner = new FoldScanner();
+    private FoldLayout layout;
     private TextAreaState view;
+    private String[] viewLines;
+    private int placedViewRow;
+    private int placedViewColumn;
+    private NavigableMap<Integer, FoldRegion> regions;
+    private long regionsVersion;
+    private List<FoldRange> serverRanges = List.of();
+    private long serverVersion = -1;
+    /** Bumped on every change of the text, so fold regions are found once per text. */
+    private long version;
     /** Pointer and keyboard selection in document rows and columns; null when nothing is selected. */
     private SelectionCursor selection;
     /** Set when the caret moved or the text changed, so the next frame brings the caret into view. */
@@ -117,11 +134,40 @@ public final class EditorDocument {
     boolean analysed() { return analysed; }
     TextAreaState state() { return view != null ? view : state; }
     public int lineCount() { return state.lineCount(); }
-    public boolean importsFolded() { return fold != null; }
-    int documentRow(int viewRow) { return fold == null ? viewRow : fold.toDocument(viewRow); }
-    int viewRow(int documentRow) { return fold == null ? documentRow : fold.hides(documentRow) ? -1 : fold.toView(documentRow); }
-    int documentColumn(int viewRow, int viewColumn) { return fold == null ? viewColumn : fold.documentColumn(viewRow, viewColumn); }
-    boolean foldPlaceholder(int viewRow) { return fold != null && viewRow == fold.start(); }
+    public boolean importsFolded() {
+        return folded.values().stream().anyMatch(region -> region.kind() == FoldRegion.Kind.IMPORTS);
+    }
+
+    int documentRow(int viewRow) { return layout == null ? viewRow : layout.toDocument(viewRow); }
+
+    /** The view row that shows a document row, or -1 when folding hides it. */
+    int viewRow(int documentRow) {
+        if (layout == null) { return documentRow; }
+        FoldRegion region = layout.covering(documentRow);
+        return region == null || documentRow == region.start() && region.head() > 0 ? layout.toView(documentRow) : -1;
+    }
+
+    /** The view row that shows a document row or the placeholder that stands for it. */
+    int shownRow(int documentRow) { return layout == null ? documentRow : layout.toView(documentRow); }
+
+    int documentColumn(int viewRow, int viewColumn) {
+        return layout == null ? viewColumn : layout.documentPoint(viewRow, viewColumn)[1];
+    }
+
+    /** The folded region drawn on a view row, or null. */
+    FoldRegion foldOnViewRow(int viewRow) { return layout == null ? null : layout.at(viewRow); }
+
+    /** Whether a view position lies on a placeholder or on the text that follows it on the folded row. */
+    boolean foldPlaceholder(int viewRow, int viewColumn) {
+        FoldRegion region = foldOnViewRow(viewRow);
+        return region != null && viewColumn >= region.head();
+    }
+
+    /** The last document row that a view row stands for. */
+    int lastDocumentRow(int viewRow) {
+        FoldRegion region = foldOnViewRow(viewRow);
+        return region == null ? documentRow(viewRow) : region.end();
+    }
 
     boolean hasDiagnosticAt(int viewRow) {
         return hasDiagnosticAt(viewRow, value -> true);
@@ -129,9 +175,186 @@ public final class EditorDocument {
 
     boolean hasDiagnosticAt(int viewRow, Predicate<Diagnostic> matching) {
         int first = documentRow(viewRow);
-        int span = fold != null && viewRow == fold.start() ? fold.count() : 1;
+        int last = lastDocumentRow(viewRow);
         return diagnostics.stream().filter(matching)
-                .anyMatch(value -> value.startLine() >= first && value.startLine() < first + span);
+                .anyMatch(value -> value.startLine() >= first && value.startLine() <= last);
+    }
+
+    long version() { return version; }
+
+    /** The foldable regions of the text, keyed by their first row. */
+    NavigableMap<Integer, FoldRegion> foldRegions() {
+        if (regions == null || regionsVersion != version) {
+            String name = file.getFileName().toString();
+            regions = foldScanner.scan(state.text(), name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT),
+                    serverVersion == version ? serverRanges : List.of());
+            regionsVersion = version;
+        }
+        return regions;
+    }
+
+    /** Takes the ranges a language server answered for the text of {@code answeredVersion}. */
+    void serverFolds(List<FoldRange> ranges, long answeredVersion) {
+        if (answeredVersion != version) { return; }
+        serverRanges = List.copyOf(ranges);
+        serverVersion = answeredVersion;
+        regions = null;
+    }
+
+    boolean isFolded(int documentRow) { return folded.containsKey(documentRow); }
+
+    /** Folds or unfolds the region that starts on a document row. */
+    boolean toggleFoldAt(int documentRow) {
+        if (folded.containsKey(documentRow)) {
+            return refolded(() -> folded.remove(documentRow) != null);
+        }
+        FoldRegion region = foldRegions().get(documentRow);
+        return region != null && refolded(() -> folded.put(documentRow, region) == null);
+    }
+
+    /** Folds the innermost open region around the caret. */
+    boolean foldAtCaret() {
+        int row = row();
+        Optional<FoldRegion> innermost = foldRegions().headMap(row, true).descendingMap().values().stream()
+                .filter(region -> region.end() >= row && !folded.containsKey(region.start()))
+                .findFirst();
+        return innermost.isPresent()
+                && refolded(() -> folded.put(innermost.get().start(), innermost.get()) == null);
+    }
+
+    boolean unfoldAtCaret() {
+        int row = row();
+        Optional<FoldRegion> shown = folded.values().stream()
+                .filter(region -> region.start() <= row && region.end() >= row)
+                .findFirst();
+        return shown.isPresent() && refolded(() -> folded.remove(shown.get().start()) != null);
+    }
+
+    boolean foldAll() {
+        NavigableMap<Integer, FoldRegion> all = foldRegions();
+        return !all.isEmpty() && refolded(() -> {
+            folded.putAll(all);
+            return true;
+        });
+    }
+
+    boolean unfoldAll() {
+        return !folded.isEmpty() && refolded(() -> {
+            folded.clear();
+            return true;
+        });
+    }
+
+    /** Collapses the import block when expanded and expands it when collapsed; false when there is nothing to collapse. */
+    boolean toggleImportFold() {
+        if (importsFolded()) {
+            return refolded(() -> folded.values().removeIf(region -> region.kind() == FoldRegion.Kind.IMPORTS));
+        }
+        Optional<FoldRegion> imports = foldRegions().values().stream()
+                .filter(region -> region.kind() == FoldRegion.Kind.IMPORTS).findFirst();
+        return imports.isPresent()
+                && refolded(() -> folded.put(imports.get().start(), imports.get()) == null);
+    }
+
+    /**
+     * Unfolds a folded block before a key edits the source text its row shows, so the edit applies to it. A key on a
+     * placeholder is not an edit of the text: it unfolds the region and is discarded.
+     */
+    void unfoldForEdit() {
+        if (view == null) { return; }
+        FoldRegion region = layout.at(view.cursorRow());
+        if (region == null || region.kind() != FoldRegion.Kind.BLOCK) { return; }
+        int column = view.cursorCol();
+        int end = region.head() + region.placeholder().length();
+        if (column <= region.head() || column > end) {
+            refolded(() -> folded.remove(region.start()) != null);
+        }
+    }
+
+    /**
+     * Changes the set of folded regions as a user command: the viewport keeps its first row, and a caret that the
+     * change hides moves to the first row of the region.
+     */
+    private boolean refolded(BooleanSupplier change) {
+        int top = documentRow(state().scrollRow());
+        if (!change.getAsBoolean()) { return false; }
+        expansion.clear();
+        clearSelection();
+        folded.values().stream().filter(region -> region.hides(row(), column())).findFirst().ifPresent(region ->
+                place(state, region.start(), Math.min(region.head(), state.getLine(region.start()).length())));
+        rebuildView();
+        TextAreaState shown = state();
+        shown.scrollUp(shown.scrollRow());
+        shown.scrollDown(shownRow(top), 1);
+        revealPending = true;
+        return true;
+    }
+
+    private void rebuildView() {
+        if (folded.isEmpty()) {
+            layout = null;
+            view = null;
+            viewLines = null;
+        } else {
+            layout = new FoldLayout(folded.values());
+            viewLines = layout.view(state.text().split("\n", -1)).toArray(String[]::new);
+            view = new TextAreaState(String.join("\n", viewLines));
+            place(view, layout.toView(row()), layout.viewColumn(row(), column()));
+            rememberViewCaret();
+        }
+        pushSelection();
+        paintDiagnostics();
+    }
+
+    private void rememberViewCaret() {
+        placedViewRow = view.cursorRow();
+        placedViewColumn = view.cursorCol();
+    }
+
+    /** Runs a change of the full text that is made outside the widget, and keeps the regions it leaves untouched folded. */
+    private void rewrite(Runnable change) {
+        String before = state.text();
+        selection = null;
+        layout = null;
+        view = null;
+        change.run();
+        shiftFolds(before, state.text());
+        rebuildView();
+    }
+
+    private void shiftFolds(String before, String after) {
+        if (folded.isEmpty()) { return; }
+        if (!before.equals(after)) {
+            String[] old = before.split("\n", -1);
+            String[] updated = after.split("\n", -1);
+            int prefix = commonPrefix(old, updated);
+            int oldEnd = old.length - commonSuffix(old, updated, prefix);
+            int delta = updated.length - old.length;
+            List<FoldRegion> kept = new ArrayList<>();
+            for (FoldRegion region : folded.values()) {
+                if (region.end() < prefix) {
+                    kept.add(region);
+                } else if (region.start() >= oldEnd) {
+                    kept.add(region.shifted(delta));
+                }
+            }
+            folded.clear();
+            kept.forEach(region -> folded.put(region.start(), region));
+        }
+        folded.values().removeIf(region -> region.hides(row(), column()));
+    }
+
+    private static int commonPrefix(String[] old, String[] updated) {
+        int prefix = 0;
+        while (prefix < Math.min(old.length, updated.length) && old[prefix].equals(updated[prefix])) { prefix++; }
+        return prefix;
+    }
+
+    private static int commonSuffix(String[] old, String[] updated, int prefix) {
+        int suffix = 0;
+        while (suffix < Math.min(old.length, updated.length) - prefix
+                && old[old.length - 1 - suffix].equals(updated[updated.length - 1 - suffix])) { suffix++; }
+        return suffix;
     }
 
     boolean readOnly() {
@@ -145,9 +368,10 @@ public final class EditorDocument {
         Revision before = revision();
         expansion.clear();
         edit.run();
-        if (fold != null) { syncFold(); }
+        if (view != null) { syncView(); }
         if (!before.text().equals(text())) {
             textRevision++;
+            version++;
             undo.push(before);
             while (undo.size() > HISTORY_LIMIT) { undo.removeLast(); }
             redo.clear();
@@ -163,13 +387,13 @@ public final class EditorDocument {
         mutate(() -> {
             int row = row();
             int column = column();
-            boolean folded = fold != null;
-            dropFold();
-            List<String> lines = new ArrayList<>(Arrays.asList(state.text().split("\n", -1)));
-            lines.add(row + 1, lines.get(row));
-            state.setText(String.join("\n", lines));
-            position(row + 1, column);
-            if (folded) { foldImports(); }
+            rewrite(() -> {
+                List<String> lines = new ArrayList<>(Arrays.asList(state.text().split("\n", -1)));
+                lines.add(row + 1, lines.get(row));
+                state.setText(String.join("\n", lines));
+                place(state, row + 1, column);
+                revealPending = true;
+            });
         });
     }
 
@@ -180,13 +404,14 @@ public final class EditorDocument {
 
     /** Replaces the whole text as one undoable step, and puts the cursor at the given place of the new text. */
     void replaceText(String replacement, int caretRow, int caretColumn) {
-        mutate(() -> {
-            boolean folded = fold != null;
-            dropFold();
-            state.setText(replacement);
-            position(caretRow, caretColumn);
-            if (folded) { foldImports(); }
-        });
+        mutate(() -> rewrite(() -> load(replacement, caretRow, caretColumn)));
+    }
+
+    private void load(String text, int caretRow, int caretColumn) {
+        expansion.clear();
+        state.setText(text);
+        place(state, caretRow, caretColumn);
+        revealPending = true;
     }
 
     public boolean undo() { return restore(undo, redo); }
@@ -197,15 +422,14 @@ public final class EditorDocument {
         expansion.clear();
         to.push(revision());
         Revision revision = from.pop();
-        boolean folded = fold != null;
-        dropFold();
-        state.setText(revision.text());
-        textRevision++;
-        position(revision.row(), revision.column());
+        rewrite(() -> {
+            textRevision++;
+            version++;
+            load(revision.text(), revision.row(), revision.column());
+        });
         diagnostics(revision.diagnostics());
         breakpoints.restore(revision.breakpoints());
         breakpoints.restoreBookmarks(revision.bookmarks());
-        if (folded) { foldImports(); }
         return true;
     }
 
@@ -215,13 +439,18 @@ public final class EditorDocument {
 
     void position(int row, int column) {
         expansion.clear();
-        if (fold != null && fold.hides(row)) { dropFold(); }
         placeCaret(row, column);
     }
 
     private void placeCaret(int row, int column) {
+        if (folded.values().removeIf(region -> region.hides(row, column))) {
+            rebuildView();
+        }
         place(state, row, column);
-        if (fold != null) { place(view, fold.toView(row), fold.viewColumn(row, column)); }
+        if (view != null) {
+            place(view, layout.toView(row()), layout.viewColumn(row(), column()));
+            rememberViewCaret();
+        }
         revealPending = true;
     }
 
@@ -235,13 +464,18 @@ public final class EditorDocument {
     /** Places the caret at a row and character column of the widget-facing view, as a pointer click does. */
     void placeView(int viewRow, int viewColumn) {
         expansion.clear();
-        if (fold == null) {
+        if (view == null) {
             place(state, viewRow, viewColumn);
             return;
         }
         place(view, viewRow, viewColumn);
-        int viewRowPlaced = view.cursorRow();
-        place(state, fold.toDocument(viewRowPlaced), fold.documentColumn(viewRowPlaced, view.cursorCol()));
+        followViewCaret();
+    }
+
+    private void followViewCaret() {
+        rememberViewCaret();
+        int[] point = layout.documentPoint(placedViewRow, placedViewColumn);
+        place(state, point[0], point[1]);
     }
 
     void pointerPress(int viewRow, int viewColumn) {
@@ -264,7 +498,7 @@ public final class EditorDocument {
     void extendSelection(Runnable move) {
         SelectionCursor anchored = selection == null ? SelectionCursor.collapsed(row(), column()) : selection;
         move.run();
-        if (fold != null) { syncFold(); }
+        if (view != null) { syncView(); }
         selection = anchored.extendTo(row(), column());
         revealPending = true;
         pushSelection();
@@ -280,7 +514,7 @@ public final class EditorDocument {
      */
     void pageCaret(boolean down, int rows) {
         movePage(down, rows);
-        if (fold != null) { syncFold(); }
+        if (view != null) { syncView(); }
         dropPointerSelection();
         revealPending = true;
     }
@@ -348,7 +582,7 @@ public final class EditorDocument {
         TextAreaState shown = state();
         List<SelectionCursor> ranges = SelectionFallback.around(Arrays.asList(shown.text().split("\n", -1)),
                 highlighter::isCodeBracket, shown.cursorRow(), shown.cursorCol());
-        return fold == null ? ranges : ranges.stream().map(range -> fold.toDocument(range)).toList();
+        return layout == null ? ranges : ranges.stream().map(layout::toDocument).toList();
     }
 
     /** Clamps a range from the language server to the text the document holds now. */
@@ -413,13 +647,8 @@ public final class EditorDocument {
             for (Span span : bottomUp) {
                 updated = updated.substring(0, span.start()) + span.text() + updated.substring(span.end());
             }
-            int caretRow = (int) updated.substring(0, caret).chars().filter(c -> c == '\n').count();
-            int caretColumn = caret - (updated.lastIndexOf('\n', caret - 1) + 1);
-            boolean folded = fold != null;
-            dropFold();
-            state.setText(updated);
-            position(caretRow, caretColumn);
-            if (folded) { foldImports(); }
+            String result = updated;
+            rewrite(() -> loadAt(result, caret));
         });
     }
 
@@ -450,14 +679,12 @@ public final class EditorDocument {
         int end = offsetOf(range.endRow(), range.endCol());
         String text = state.text();
         String updated = text.substring(0, start) + replacement + text.substring(end);
-        int caret = start + replacement.length();
-        int caretRow = (int) updated.substring(0, caret).chars().filter(c -> c == '\n').count();
-        int caretColumn = caret - (updated.lastIndexOf('\n', caret - 1) + 1);
-        boolean folded = fold != null;
-        dropFold();
-        state.setText(updated);
-        position(caretRow, caretColumn);
-        if (folded) { foldImports(); }
+        rewrite(() -> loadAt(updated, start + replacement.length()));
+    }
+
+    private void loadAt(String text, int caret) {
+        int caretRow = (int) text.substring(0, caret).chars().filter(c -> c == '\n').count();
+        load(text, caretRow, caret - (text.lastIndexOf('\n', caret - 1) + 1));
     }
 
     private int offsetOf(int row, int column) {
@@ -478,7 +705,7 @@ public final class EditorDocument {
 
     private void pushSelection() {
         SelectionCursor shown = selection == null ? SelectionCursor.collapsed(0, 0)
-                : fold == null ? selection : fold.toView(selection);
+                : layout == null ? selection : layout.toView(selection);
         highlighter.setSelection(shown);
     }
 
@@ -544,58 +771,47 @@ public final class EditorDocument {
         }
     }
 
-    /** Collapses the import block when expanded and expands it when collapsed; false when there is nothing to collapse. */
-    boolean toggleImportFold() {
-        if (fold != null) { dropFold(); return true; }
-        return foldImports();
-    }
-
-    private boolean foldImports() {
-        fold = ImportFold.detect(text()).orElse(null);
-        if (fold == null) { return false; }
-        clearSelection();
-        revealPending = true;
-        String[] lines = text().split("\n", -1);
-        List<String> shown = new ArrayList<>(Arrays.asList(lines).subList(0, fold.start()));
-        shown.add(fold.placeholder());
-        shown.addAll(Arrays.asList(lines).subList(fold.start() + fold.count(), lines.length));
-        view = new TextAreaState(String.join("\n", shown));
-        place(view, fold.toView(row()), fold.viewColumn(row(), column()));
-        paintDiagnostics();
-        return true;
-    }
-
-    private void dropFold() {
-        fold = null;
-        view = null;
-        clearSelection();
-        paintDiagnostics();
-    }
-
-    /** Writes the widget's edits of the folded view back into the full text; an edit that damages the placeholder expands the block and is discarded. */
-    private void syncFold() {
+    /**
+     * Writes the widget's edits of the folded view back into the full text. An edit that touches a folded row is
+     * discarded and unfolds its region.
+     */
+    private void syncView() {
         String[] shown = view.text().split("\n", -1);
-        String placeholder = fold.placeholder();
-        int at = -1;
-        for (int i = 0; i < shown.length; i++) {
-            if (shown[i].equals(placeholder)) {
-                if (at >= 0) { at = -1; break; }
-                at = i;
+        if (!Arrays.equals(shown, viewLines)) {
+            int prefix = commonPrefix(viewLines, shown);
+            int suffix = commonSuffix(viewLines, shown, prefix);
+            int oldEnd = viewLines.length - suffix;
+            List<FoldRegion> touched = IntStream.range(prefix, oldEnd).mapToObj(layout::at)
+                    .filter(region -> region != null).toList();
+            if (!touched.isEmpty()) {
+                touched.forEach(region -> folded.remove(region.start()));
+                rebuildView();
+                return;
             }
-        }
-        if (at < 0) { dropFold(); return; }
-        String[] full = state.text().split("\n", -1);
-        List<String> merged = new ArrayList<>(Arrays.asList(shown).subList(0, at));
-        merged.addAll(Arrays.asList(full).subList(fold.start(), fold.start() + fold.count()));
-        merged.addAll(Arrays.asList(shown).subList(at + 1, shown.length));
-        ImportFold moved = new ImportFold(at, fold.count(), fold.statements());
-        String text = String.join("\n", merged);
-        if (!text.equals(state.text())) {
-            state.setText(text);
+            List<String> full = new ArrayList<>(Arrays.asList(state.text().split("\n", -1)));
+            int from = prefix == viewLines.length ? full.size() : layout.toDocument(prefix);
+            int to = oldEnd == viewLines.length ? full.size() : layout.toDocument(oldEnd);
+            List<String> replacement = Arrays.asList(shown).subList(prefix, shown.length - suffix);
+            int delta = replacement.size() - (to - from);
+            full.subList(from, to).clear();
+            full.addAll(from, replacement);
+            List<FoldRegion> moved = new ArrayList<>(folded.values());
+            folded.clear();
+            moved.forEach(region -> {
+                FoldRegion at = region.start() >= to ? region.shifted(delta) : region;
+                folded.put(at.start(), at);
+            });
+            state.setText(String.join("\n", full));
             textRevision++;
+            version++;
+            layout = new FoldLayout(folded.values());
+            viewLines = shown;
+            followViewCaret();
+            return;
         }
-        fold = moved;
-        place(state, moved.toDocument(view.cursorRow()), moved.documentColumn(view.cursorRow(), view.cursorCol()));
+        if (view.cursorRow() != placedViewRow || view.cursorCol() != placedViewColumn) {
+            followViewCaret();
+        }
     }
 
     boolean find(String query) {
@@ -639,8 +855,11 @@ public final class EditorDocument {
 
     /** Puts recovered unsaved text into a restored document without making it an undo step. */
     void recoverText(String recovered) {
-        state().setText(recovered);
+        folded.clear();
+        rebuildView();
+        state.setText(recovered);
         textRevision++;
+        version++;
     }
 
     private static IOException externalChange() {
@@ -671,7 +890,7 @@ public final class EditorDocument {
 
     private void paintDiagnostics() {
         highlighter.setDiagnostics(diagnostics.stream().map(value -> new EditorSyntaxHighlighter.Diagnostic(
-                fold == null ? value.startLine() : fold.toView(value.startLine()), switch (value.severity()) {
+                shownRow(value.startLine()), switch (value.severity()) {
                     case ERROR -> EditorSyntaxHighlighter.Severity.ERROR;
                     case WARNING -> EditorSyntaxHighlighter.Severity.WARNING;
                     default -> EditorSyntaxHighlighter.Severity.INFO;
@@ -682,9 +901,9 @@ public final class EditorDocument {
 
     private Stream<EditorSyntaxHighlighter.DeprecatedRange> deprecatedRanges(Diagnostic value) {
         return IntStream.rangeClosed(value.startLine(), value.endLine())
-                .filter(row -> fold == null || !fold.hides(row))
+                .filter(row -> viewRow(row) >= 0)
                 .mapToObj(row -> new EditorSyntaxHighlighter.DeprecatedRange(
-                        fold == null ? row : fold.toView(row),
+                        viewRow(row),
                         row == value.startLine() ? value.startColumn() : 0,
                         row == value.endLine() ? value.endColumn() : Integer.MAX_VALUE));
     }

@@ -29,6 +29,7 @@ import dev.omatheusmesmo.vintelli.tui.navigation.UsageSearch;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1133,6 +1134,15 @@ final class EditorController {
         }
     }
 
+    private void runFold(Consumer<BuiltinEditor> command) {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+        } else {
+            command.accept(editor);
+            host.status(editor.status());
+        }
+    }
+
     private void duplicateLine() {
         if (editor == null) {
             host.status("Built-in editor unavailable");
@@ -1353,6 +1363,26 @@ final class EditorController {
             case KeyActions.TOGGLE_IMPORT_FOLD -> {
                 closeOverlays.run();
                 toggleImportFold();
+                yield true;
+            }
+            case KeyActions.FOLD -> {
+                closeOverlays.run();
+                runFold(BuiltinEditor::fold);
+                yield true;
+            }
+            case KeyActions.UNFOLD -> {
+                closeOverlays.run();
+                runFold(BuiltinEditor::unfold);
+                yield true;
+            }
+            case KeyActions.FOLD_ALL -> {
+                closeOverlays.run();
+                runFold(BuiltinEditor::foldAll);
+                yield true;
+            }
+            case KeyActions.UNFOLD_ALL -> {
+                closeOverlays.run();
+                runFold(BuiltinEditor::unfoldAll);
                 yield true;
             }
             case KeyActions.TOGGLE_BREAKPOINT -> {

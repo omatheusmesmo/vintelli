@@ -53,6 +53,9 @@ import org.eclipse.lsp4j.DiagnosticTag;
 import org.eclipse.lsp4j.DocumentHighlight;
 import org.eclipse.lsp4j.DocumentHighlightKind;
 import org.eclipse.lsp4j.DocumentHighlightParams;
+import org.eclipse.lsp4j.FoldingRange;
+import org.eclipse.lsp4j.FoldingRangeKind;
+import org.eclipse.lsp4j.FoldingRangeRequestParams;
 import org.eclipse.lsp4j.SelectionRange;
 import org.eclipse.lsp4j.SelectionRangeParams;
 import org.eclipse.lsp4j.DidChangeNotebookDocumentParams;
@@ -242,6 +245,7 @@ public final class FakeLspServer {
             capabilities.setReferencesProvider(true);
             capabilities.setDocumentHighlightProvider(!arguments.contains("--no-document-highlight"));
             capabilities.setSelectionRangeProvider(!arguments.contains("--no-selection-range"));
+            capabilities.setFoldingRangeProvider(!arguments.contains("--no-folding-range"));
             CompletionOptions completion = new CompletionOptions();
             completion.setResolveProvider(arguments.contains("--resolve-provider"));
             capabilities.setCompletionProvider(completion);
@@ -501,6 +505,16 @@ public final class FakeLspServer {
             server.trace("textDocument/selectionRange");
             return CompletableFuture.completedFuture(params.getPositions().stream()
                     .map(position -> selectionChain()).toList());
+        }
+
+        @Override
+        public CompletableFuture<List<FoldingRange>> foldingRange(FoldingRangeRequestParams params) {
+            server.trace("textDocument/foldingRange");
+            FoldingRange comment = new FoldingRange(0, 2);
+            comment.setKind(FoldingRangeKind.Comment);
+            FoldingRange imports = new FoldingRange(3, 4);
+            imports.setKind(FoldingRangeKind.Imports);
+            return CompletableFuture.completedFuture(List.of(comment, imports, new FoldingRange(5, 8)));
         }
 
         private static SelectionRange selectionChain() {

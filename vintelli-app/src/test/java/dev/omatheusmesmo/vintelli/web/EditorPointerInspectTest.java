@@ -14,7 +14,7 @@ import static org.hamcrest.Matchers.is;
 /**
  * Routes pointer gestures through the editor's own mouse path on the gated
  * inspection surface and reads back the caret, selection and viewport. The
- * Pointer.java fixture has 41 document rows, so the line-number gutter is five
+ * Pointer.java fixture has 41 document rows, so the line-number gutter is six
  * cells wide and the text starts at column 5 of the 80 by 24 viewport.
  * {@link EditorPointerInspectIT} replays the same assertions on the packaged app.
  */
@@ -22,7 +22,7 @@ import static org.hamcrest.Matchers.is;
 @WithTestResource(value = EditorPointerInspectResource.class, scope = TestResourceScope.RESTRICTED_TO_CLASS)
 class EditorPointerInspectTest {
 
-    private static final int TEXT_LEFT = 5;
+    private static final int TEXT_LEFT = 6;
 
     @TestHTTPResource("/inspect/editor")
     URI editor;

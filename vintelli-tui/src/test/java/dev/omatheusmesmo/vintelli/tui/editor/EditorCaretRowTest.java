@@ -23,7 +23,7 @@ class EditorCaretRowTest {
 
     private static final int WIDTH = 50;
     private static final int HEIGHT = 6;
-    private static final int TEXT_LEFT = 4;
+    private static final int TEXT_LEFT = 5;
 
     @TempDir Path project;
 

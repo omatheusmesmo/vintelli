@@ -52,6 +52,8 @@ class IntellijKeymapTableTest {
             Map.entry("kp_enter", Set.of("select", "confirm")),
             Map.entry("ctrl+c", Set.of("quit", "editor_copy")),
             Map.entry("delete", Set.of("deleteForward", "project_delete")),
+            Map.entry("ctrl+shift+kp_add", Set.of("editor_unfoldAll", "project_expand_all")),
+            Map.entry("ctrl+shift+kp_subtract", Set.of("editor_foldAll", "project_collapse_all")),
             Map.entry("f7", Set.of("debug.step-into", "project_new_file", "diff_nextHunk")),
             Map.entry("f9", Set.of("debug.resume", "project_new_directory")),
             Map.entry("mouse.scroll_up", Set.of("scroll", "scrollUp")),

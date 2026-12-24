@@ -150,6 +150,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private LinkHoverController linkHover;
     private StickyScopeController stickyScopes;
     private GutterNavigationController gutterNavigation;
+    private FoldingController folding;
     private int stickyLines = DEFAULT_STICKY_LINES;
     private final NavigationHistory navigationHistory = new NavigationHistory();
 
@@ -344,8 +345,9 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         return Map.copyOf(breakpoints.getOrDefault(document.file(), Map.of()));
     }
 
-    synchronized boolean executionLine(EditorDocument document, int row) {
-        return executionLines.getOrDefault(document.file(), -1) == row;
+    synchronized boolean executionLine(EditorDocument document, int first, int last) {
+        int line = executionLines.getOrDefault(document.file(), -1);
+        return line >= first && line <= last;
     }
 
     @Override public synchronized void showStepTargets(DebugCapability.DebugFrame frame,
@@ -1442,7 +1444,10 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     }
     public synchronized void insert(String text) {
         if (document() == null) { return; }
-        document().mutate(() -> document().state().insert(text.replace("\r\n", "\n")));
+        document().mutate(() -> {
+            document().unfoldForEdit();
+            document().state().insert(text.replace("\r\n", "\n"));
+        });
         changed();
     }
     /**
@@ -1583,6 +1588,38 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
                 : document.importsFolded() ? "Imports folded" : "Imports expanded";
         return toggled;
     }
+
+    /** Folds the innermost open region around the caret. */
+    public synchronized boolean fold() {
+        return foldCommand(EditorDocument::foldAtCaret, "Folded", "Nothing to fold at the caret");
+    }
+
+    public synchronized boolean unfold() {
+        return foldCommand(EditorDocument::unfoldAtCaret, "Unfolded", "Nothing to unfold at the caret");
+    }
+
+    public synchronized boolean foldAll() {
+        return foldCommand(EditorDocument::foldAll, "All regions folded", "Nothing to fold");
+    }
+
+    public synchronized boolean unfoldAll() {
+        return foldCommand(EditorDocument::unfoldAll, "All regions unfolded", "Nothing to unfold");
+    }
+
+    private boolean foldCommand(Predicate<EditorDocument> command, String done, String nothing) {
+        EditorDocument document = document();
+        if (document == null) {
+            status = "No file is open";
+            return false;
+        }
+        boolean changed = command.test(document);
+        status = changed ? done : nothing;
+        if (changed) {
+            changed();
+        }
+        return changed;
+    }
+
     public synchronized void nextTab() { selectTab(selectedTab() + 1); }
     public synchronized void previousTab() { selectTab(selectedTab() - 1); }
 
@@ -2186,6 +2223,14 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     /**
      * Connects the controller that supplies the enclosing scope headers pinned above the viewport.
      */
+    public synchronized void attachFolding(FoldingController controller) {
+        this.folding = controller;
+    }
+
+    synchronized FoldingController folding() {
+        return folding;
+    }
+
     public synchronized void attachStickyScopes(StickyScopeController controller) {
         stickyScopes = controller;
     }

@@ -296,7 +296,7 @@ pressed, or the press of a mouse drag.
   of the text, and they also end the selection.
 - `Ctrl+A` selects the whole document in the `intellij` profile. Edit > Select
   All and the command palette run the same action.
-- A selection crosses folded import blocks: the hidden rows are part of the
+- A selection crosses folded regions: the hidden rows are part of the
   selection and go to the clipboard with the rest.
 - Terminals: `Shift` with the arrow keys is sent by essentially every terminal
   emulator. `Shift+Home`, `Shift+End`, `Shift+PageUp`, `Shift+PageDown` and
@@ -613,8 +613,8 @@ A number past the end goes to the last line, and a column past the end goes
 to the end of that line. `0`, a negative, empty or non numeric input keeps the
 panel open with a message and leaves the caret where it was. `Enter` confirms
 and returns the focus to the text, `Escape` cancels and does the same. The
-status line shows the new position, and a target inside a folded import block
-expands the block to reach it.
+status line shows the new position, and a target inside a folded region
+unfolds the region to reach it.
 
 ## Go to Class and Go to Symbol
 
@@ -998,6 +998,10 @@ adding it to that test on purpose.
 | debug.smart-step-into | Shift+F7 | Shift+F7 | same | Smart Step Into: highlights the calls on the stopped line and steps into the chosen one; answers only while a debug session is suspended, except in a focused diff tab where Shift+F7 is Previous Difference |
 | editor_quickDefinition | Ctrl+Shift+I \| Alt+Space | Ctrl+Shift+I | different | Peeks at the declaration in a popup; Ctrl+Shift+I needs the Kitty keyboard protocol because a legacy terminal sends it as Tab, so Alt+Space, the IntelliJ macOS chord, is bound too; some desktops keep Alt+Space, and the palette runs it there (docs/keymap.md) |
 | navigation_fileStructure | Ctrl+F12 | Ctrl+F12 | same | File Structure popup with the IntelliJ chord, which a legacy terminal sends too; Shift is refused so Ctrl+Shift+F12 stays toggleDebugOverlay (docs/keymap.md) |
+| editor_fold | Ctrl+KP_SUBTRACT | Ctrl+NumPad - | different | Fold is Ctrl+NumPad - in IntelliJ, which only a Kitty-capable terminal sends as its own chord; the palette and the gutter cover the rest |
+| editor_unfold | Ctrl+KP_ADD | Ctrl+NumPad + | different | Unfold is Ctrl+NumPad + in IntelliJ, which only a Kitty-capable terminal sends as its own chord; the palette and the gutter cover the rest |
+| editor_foldAll | Ctrl+Shift+KP_SUBTRACT | Ctrl+Shift+NumPad - | different | Fold All is Ctrl+Shift+NumPad - in IntelliJ; it applies while the editor has the focus, elsewhere the chord collapses the project tree |
+| editor_unfoldAll | Ctrl+Shift+KP_ADD | Ctrl+Shift+NumPad + | different | Unfold All is Ctrl+Shift+NumPad + in IntelliJ; it applies while the editor has the focus, elsewhere the chord expands the project tree |
 
 ### Palette and help layout
 

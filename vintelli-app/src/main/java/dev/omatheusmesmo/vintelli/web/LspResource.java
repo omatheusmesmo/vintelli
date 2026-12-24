@@ -1,5 +1,7 @@
 package dev.omatheusmesmo.vintelli.web;
 
+import java.nio.file.Files;
+import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.util.ArrayList;
 import java.util.List;
@@ -207,6 +209,24 @@ public final class LspResource {
                 .map(path -> reply(client.completion(path, line, column),
                         entries -> lines(entries, LspResource::entryLine)))
                 .orElseGet(() -> rejected("file is required"));
+    }
+
+    @GET
+    @Path("/folding")
+    @Blocking
+    public RestResponse<LspReply> folding(@QueryParam("file") String file) {
+        if (!enabled) {
+            return disabled();
+        }
+        return optionalFile(file).map(FileSystems.getDefault()::getPath).map(path -> {
+            try {
+                return reply(client.foldingRanges(path, Files.readString(path)), ranges -> ranges.stream()
+                        .map(range -> range.kind() + " " + range.startLine() + " " + range.endLine())
+                        .collect(Collectors.joining("\n")));
+            } catch (IOException unreadable) {
+                return rejected("file cannot be read: " + unreadable.getMessage());
+            }
+        }).orElseGet(() -> rejected("file is required"));
     }
 
     @GET

@@ -53,7 +53,7 @@ class UsageHighlightControllerTest {
                 int other;
             }
             """;
-    private static final int TEXT_LEFT = 4;
+    private static final int TEXT_LEFT = 5;
     private static final Rect AREA = new Rect(0, 0, 60, 10);
     private static final Duration DEBOUNCE = Duration.ofMillis(20);
 

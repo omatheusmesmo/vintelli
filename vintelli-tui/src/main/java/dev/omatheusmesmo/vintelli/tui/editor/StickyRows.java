@@ -35,8 +35,8 @@ final class StickyRows {
         String digits = Integer.toString(documentRow + 1);
         List<Span> spans = new ArrayList<>();
         spans.add(Span.raw("  "));
-        spans.add(Span.styled(" ".repeat(Math.max(0, gutterWidth - 3 - digits.length())) + digits, number));
-        spans.add(Span.raw(" "));
+        spans.add(Span.styled(" ".repeat(Math.max(0, gutterWidth - 4 - digits.length())) + digits, number));
+        spans.add(Span.raw("  "));
         spans.addAll(code(document, documentRow));
         int used = spans.stream().mapToInt(Span::width).sum();
         spans.add(Span.raw(" ".repeat(Math.max(0, width - used))));

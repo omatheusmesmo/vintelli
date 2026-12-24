@@ -769,11 +769,11 @@ class VintelliShellTest {
 
             assertEquals(problemsOf(fixture.window(), fixture.main()), fixture.editor().diagnostics(),
                     "the editor of the file holds the problems the window lists for it, in the window order");
-            String firstRow = awaitRenderedRow(pilot, test, "3 line 3");
-            assertTrue(firstRow.indexOf('!') >= 0 && firstRow.indexOf('!') < firstRow.indexOf("3 line 3"), firstRow);
-            String secondRow = awaitRenderedRow(pilot, test, "5 line 5");
-            assertTrue(secondRow.indexOf('!') >= 0 && secondRow.indexOf('!') < secondRow.indexOf("5 line 5"), secondRow);
-            assertFalse(rowOf(test.renderedFrame(), "2 line 2").contains("!"), test.renderedFrame());
+            String firstRow = awaitRenderedRow(pilot, test, "3  line 3");
+            assertTrue(firstRow.indexOf('!') >= 0 && firstRow.indexOf('!') < firstRow.indexOf("3  line 3"), firstRow);
+            String secondRow = awaitRenderedRow(pilot, test, "5  line 5");
+            assertTrue(secondRow.indexOf('!') >= 0 && secondRow.indexOf('!') < secondRow.indexOf("5  line 5"), secondRow);
+            assertFalse(rowOf(test.renderedFrame(), "2  line 2").contains("!"), test.renderedFrame());
 
             fixture.editor().requestFocus();
             settle(pilot);
@@ -1840,7 +1840,7 @@ class VintelliShellTest {
 
         assertTrue(rendered.contains("M vintelli/pom.xml"), "the tree should show the changed file: " + rendered);
         assertTrue(rendered.contains("pom.xml M"), "the editor tab should show Git state: " + rendered);
-        assertTrue(rendered.contains("2~changed again") || rendered.contains("2▎changed again"),
+        assertTrue(rendered.contains("2 ~changed again") || rendered.contains("2 ▎changed again"),
                 "the change bar should mark the modified line 2: " + rendered);
     }
 
@@ -4107,15 +4107,16 @@ class VintelliShellTest {
             Pilot pilot = test.pilot();
             Rect text = pilot.findElement(BuiltinEditor.TEXT_AREA_ID);
 
-            pilot.click(text.x() + 1, text.y() + 2);
-            settle(pilot);
-            assertTrue(test.renderedFrame().contains("import ..."), "a click on the placeholder keeps the block folded");
-
             pilot.click(text.x() + 1, text.y() + 4);
             settle(pilot);
             BuiltinEditor.PointerState caret = fixture.editor().pointerState().orElseThrow();
             assertEquals(5, caret.line(), "the class line, below the folded rows and the blank row, is document row 5");
             assertEquals(1, caret.column());
+
+            pilot.click(text.x() + 1, text.y() + 2);
+            settle(pilot);
+            assertFalse(fixture.editor().activeDocument().orElseThrow().dirty(), "unfolding is not an edit");
+            assertTrue(test.renderedFrame().contains("import x.A;"), "a click on the placeholder unfolds it");
         }
     }
 
@@ -4251,6 +4252,27 @@ class VintelliShellTest {
             String frame = awaitRenderedFrame(pilot, test, "import java.util.Map;");
             assertTrue(frame.contains("import java.util.Map;"), "a match inside the fold unfolds the block: " + frame);
             assertEquals(3, folded.editor().pointerState().orElseThrow().line());
+            pressCtrlC(pilot);
+        }
+    }
+
+    @Test
+    void theKeypadChordsFoldInTheEditor() throws Exception {
+        String source = "class C {\n  void run() {\n    int v = 1;\n  }\n}\n";
+        EditorShell fixture = openEditorShell("Keys.java", source, 2);
+        try (MouseShellRunner test = runMouseShell(fixture.shell(), SIZE)) {
+            Pilot pilot = test.pilot();
+            awaitRenderedFrame(pilot, test, "int v = 1;");
+
+            pilot.press(KeyCode.KP_SUBTRACT, KeyModifiers.CTRL);
+            assertTrue(awaitRenderedFrame(pilot, test, "void run() {...}").contains("void run() {...}"));
+            pilot.press(KeyCode.KP_ADD, KeyModifiers.CTRL);
+            assertTrue(awaitRenderedFrame(pilot, test, "int v = 1;").contains("int v = 1;"));
+            pilot.press(KeyCode.KP_SUBTRACT, KeyModifiers.of(true, false, true));
+            assertTrue(awaitRenderedFrame(pilot, test, "class C {...}").contains("class C {...}"),
+                    "Ctrl+Shift+NumPad - collapses the editor, not the project tree");
+            pilot.press(KeyCode.KP_ADD, KeyModifiers.of(true, false, true));
+            assertTrue(awaitRenderedFrame(pilot, test, "int v = 1;").contains("int v = 1;"));
             pressCtrlC(pilot);
         }
     }
@@ -4935,7 +4957,7 @@ class VintelliShellTest {
 
     private static int gutterRow(Buffer buffer, String number) {
         for (int row = 0; row < buffer.height(); row++) {
-            if (rowText(buffer, row).substring(EDITOR_HEADER_X).startsWith("  " + number + " ")) {
+            if (rowText(buffer, row).substring(EDITOR_HEADER_X).matches("  " + number + "[ \u25be\u25b8] .*")) {
                 return row;
             }
         }

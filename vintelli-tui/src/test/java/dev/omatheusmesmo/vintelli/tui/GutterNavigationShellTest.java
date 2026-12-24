@@ -36,7 +36,7 @@ class GutterNavigationShellTest {
     private static final Size SIZE = new Size(140, 40);
     private static final Rect VIEWPORT = new Rect(0, 0, SIZE.width(), SIZE.height());
     private static final String MAIN = "interface Job {\n    void run();\n}\n";
-    private static final int MARKER_OFFSET = 8;
+    private static final int MARKER_OFFSET = 9;
     private static final String LIBRARY = "public interface Runnable {\n    public abstract void run();\n}\n";
 
     @TempDir

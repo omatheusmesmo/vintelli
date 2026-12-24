@@ -31,7 +31,7 @@ class AgentChangeEditorTest {
 
     private static final Rect AREA = new Rect(0, 0, 60, 12);
     private static final Rect TABS = new Rect(0, 0, 80, 2);
-    private static final int BAR_X = 3;
+    private static final int BAR_X = 4;
     private static final String FILE = "Agent.txt";
     private static final String BEFORE_AGENT = "alpha\nbeta\nremoved\ngamma\ndelta\nepsilon\n";
     private static final String BUFFER = "alpha\nadded\nbeta\ngamma\ndelta-edited\nepsilon\n";

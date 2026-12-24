@@ -23,7 +23,7 @@ class EditorStepTargetTest {
 
     private static final Rect AREA = new Rect(0, 0, 60, 8);
     private static final String TEXT = "service.save(mapper.toEntity(dto.trim()));\n";
-    private static final int TEXT_LEFT = 4;
+    private static final int TEXT_LEFT = 5;
     private static final List<StepInTarget> TARGETS = List.of(new StepInTarget(1, "save(..)", 1, 9, 1, 42),
             new StepInTarget(2, "toEntity(..)", 1, 21, 1, 41), new StepInTarget(3, "trim()", 1, 34, 1, 40));
 

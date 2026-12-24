@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EditorChangeBarTest {
 
     private static final Rect AREA = new Rect(0, 0, 60, 12);
-    private static final int BAR_X = 3;
+    private static final int BAR_X = 4;
     private static final String FILE = "Changes.txt";
     private static final String HEAD = "alpha\nbeta\nremoved\ngamma\ndelta\nepsilon\n";
     private static final String BUFFER = "alpha\nadded\nbeta\ngamma\ndelta-edited\nepsilon\n";

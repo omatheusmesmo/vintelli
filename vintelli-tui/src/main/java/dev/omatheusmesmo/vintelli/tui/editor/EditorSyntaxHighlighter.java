@@ -847,6 +847,15 @@ final class EditorSyntaxHighlighter implements SyntaxHighlighter {
         }
     }
 
+    /** Whether a block or Javadoc comment is still open at the end of a row of the last pass. */
+    boolean endsInComment(int row) {
+        if (row < 0 || row >= cache.size() || cache.get(row) == null) {
+            return false;
+        }
+        LexState end = cache.get(row).endState;
+        return end == LexState.BLOCK_COMMENT || end == LexState.DOC_COMMENT;
+    }
+
     boolean isCodeBracket(int row, int column) {
         if (row < 0 || row >= cache.size() || column < 0) {
             return false;

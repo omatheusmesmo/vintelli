@@ -55,6 +55,10 @@ public final class KeyActions {
     public static final String OPTIMIZE_IMPORTS = "editor_optimizeImports";
     public static final String EDITOR_RENAME = "editor_rename";
     public static final String TOGGLE_IMPORT_FOLD = "editor_toggleImportFold";
+    public static final String FOLD = "editor_fold";
+    public static final String UNFOLD = "editor_unfold";
+    public static final String FOLD_ALL = "editor_foldAll";
+    public static final String UNFOLD_ALL = "editor_unfoldAll";
     public static final String TOGGLE_BREAKPOINT = "editor_toggleBreakpoint";
     public static final String EDIT_BREAKPOINT_CONDITION = "editor_editBreakpointCondition";
     public static final String DUPLICATE_LINE = "editor_duplicateLine";
@@ -200,6 +204,10 @@ public final class KeyActions {
                 new KeyAction(OPTIMIZE_IMPORTS, "Optimize Imports"),
                 new KeyAction(EDITOR_RENAME, "Rename Symbol"),
                 new KeyAction(TOGGLE_IMPORT_FOLD, "Fold or Unfold Imports"),
+                new KeyAction(FOLD, "Fold"),
+                new KeyAction(UNFOLD, "Unfold"),
+                new KeyAction(FOLD_ALL, "Fold All"),
+                new KeyAction(UNFOLD_ALL, "Unfold All"),
                 new KeyAction(TOGGLE_BREAKPOINT, "Toggle Line Breakpoint"),
                 new KeyAction(EDIT_BREAKPOINT_CONDITION, "Edit Breakpoint Condition"),
                 new KeyAction(GO_TO_FILE, "Go to File"),
