@@ -5,13 +5,17 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
@@ -26,6 +30,7 @@ import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.CodeActionCapability;
 import dev.omatheusmesmo.vintelli.api.capability.CompletionCapability;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability;
+import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
 import dev.omatheusmesmo.vintelli.api.capability.TypeHierarchyCapability;
 import jakarta.annotation.PreDestroy;
@@ -88,6 +93,7 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(60);
     private static final String START_DEBUG_SESSION_COMMAND = "vscode.java.startDebugSession";
     private static final int MAX_SELECTION_LEVELS = 256;
+    private static final int MAX_SUPERTYPES = 32;
 
     private final LspProfileConfig profiles;
     private final LanguageServerDiscovery discovery;
@@ -290,6 +296,69 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
         return serve(requestSelection(),
                 current -> current.definition(LspServerSession.uriFor(file), new Position(line, column)),
                 LspClient::definitionTargets);
+    }
+
+    /**
+     * @return the declarations that implement or override the symbol at the file position
+     */
+    public CapabilityResult<List<CodeReference>> implementations(Path file, int line, int column) {
+        return serve(requestSelection(),
+                current -> current.implementation(LspServerSession.uriFor(file), new Position(line, column)),
+                LspClient::definitionTargets);
+    }
+
+    /**
+     * @return the direct supertypes of the type declared at the file position, without {@code java.lang.Object}
+     */
+    public CapabilityResult<List<CodeReference>> superTypes(Path file, int line, int column) {
+        return serve(requestSelection(), current -> {
+            List<TypeHierarchyItem> items = current.prepareTypeHierarchy(LspServerSession.uriFor(file),
+                    new Position(line, column));
+            if (items == null || items.isEmpty()) {
+                return List.<TypeHierarchyItem>of();
+            }
+            return supertypesOf(current, items.get(0));
+        }, items -> items.stream()
+                .filter(item -> !("Object".equals(item.getName()) && "java.lang".equals(item.getDetail())))
+                .map(item -> referenceOf(new Location(item.getUri(), item.getSelectionRange())))
+                .toList());
+    }
+
+    /**
+     * Walks the supertypes of the type declared at the file position, closest first, and stops on each path at the
+     * first type whose outline declares a method with the signature. At most {@value #MAX_SUPERTYPES} types are
+     * read.
+     *
+     * @return the declarations of the overridden or implemented method
+     */
+    public CapabilityResult<List<CodeReference>> superMethods(Path file, int line, int column,
+            NavigationCapability.MethodSignature method) {
+        return serve(requestSelection(), current -> {
+            List<TypeHierarchyItem> items = current.prepareTypeHierarchy(LspServerSession.uriFor(file),
+                    new Position(line, column));
+            if (items == null || items.isEmpty()) {
+                return List.<CodeReference>of();
+            }
+            Deque<TypeHierarchyItem> pending = new ArrayDeque<>(supertypesOf(current, items.get(0)));
+            Set<String> visited = new HashSet<>();
+            List<CodeReference> found = new ArrayList<>();
+            while (!pending.isEmpty() && visited.size() < MAX_SUPERTYPES) {
+                TypeHierarchyItem type = pending.poll();
+                if (!visited.add(type.getUri() + "#" + type.getName())) {
+                    continue;
+                }
+                Optional<DocumentSymbol> declared = methodOf(
+                        documentSymbolsOf(current.documentSymbol(type.getUri())), type, method);
+                if (declared.isPresent()) {
+                    DocumentSymbol symbol = declared.get();
+                    found.add(new CodeReference(LspServerSession.fileFor(type.getUri()), symbol.selectionStartLine(),
+                            symbol.selectionStartColumn(), symbol.selectionEndLine(), symbol.selectionEndColumn()));
+                } else {
+                    pending.addAll(supertypesOf(current, type));
+                }
+            }
+            return List.copyOf(found);
+        }, Function.identity());
     }
 
     /**
@@ -852,6 +921,39 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
             }
             return CapabilityResult.failed(failureDetail(selection, failure));
         }
+    }
+
+    private static List<TypeHierarchyItem> supertypesOf(LspServerSession current, TypeHierarchyItem item)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        List<TypeHierarchyItem> found = current.supertypes(item);
+        return found == null ? List.of() : found;
+    }
+
+    private static Optional<DocumentSymbol> methodOf(List<DocumentSymbol> outline, TypeHierarchyItem type,
+            NavigationCapability.MethodSignature method) {
+        return typeOf(outline, type).stream()
+                .flatMap(owner -> owner.children().stream())
+                .filter(child -> child.kind() == SymbolKind.Method
+                        && NavigationCapability.MethodSignature.of(child.name()).equals(method))
+                .findFirst();
+    }
+
+    private static Optional<DocumentSymbol> typeOf(List<DocumentSymbol> symbols, TypeHierarchyItem type) {
+        int line = lineOf(type.getSelectionRange());
+        String name = type.getName().replaceFirst("<.*", "");
+        for (DocumentSymbol symbol : symbols) {
+            boolean isType = symbol.kind() == SymbolKind.Class || symbol.kind() == SymbolKind.Interface
+                    || symbol.kind() == SymbolKind.Enum || symbol.kind() == SymbolKind.Struct;
+            if (isType && (symbol.selectionStartLine() == line
+                    || symbol.name().replaceFirst("<.*", "").equals(name))) {
+                return Optional.of(symbol);
+            }
+            Optional<DocumentSymbol> nested = typeOf(symbol.children(), type);
+            if (nested.isPresent()) {
+                return nested;
+            }
+        }
+        return Optional.empty();
     }
 
     private static CapabilityFailure failureDetail(Selection selection, Throwable failure) {

@@ -244,6 +244,10 @@ EditorTabBarElement-overflow {
   color: $editor-number;
 }
 
+.gutter-navigation {
+  color: $editor-constant;
+}
+
 .editor-execution-line {
   color: $editor-number;
   text-style: bold;

@@ -144,6 +144,40 @@ public final class LspResource {
     }
 
     @GET
+    @Path("/implementations")
+    @Blocking
+    public RestResponse<LspReply> implementations(@QueryParam("file") String file,
+                                                  @QueryParam("line") @DefaultValue("0") int line,
+                                                  @QueryParam("column") @DefaultValue("0") int column) {
+        if (!enabled) {
+            return disabled();
+        }
+        return optionalFile(file)
+                .map(FileSystems.getDefault()::getPath)
+                .map(path -> reply(client.implementations(path, line, column),
+                        targets -> lines(targets, LspResource::referenceLine)))
+                .orElseGet(() -> rejected("file is required"));
+    }
+
+    @GET
+    @Path("/super-methods")
+    @Blocking
+    public RestResponse<LspReply> superMethods(@QueryParam("file") String file,
+                                               @QueryParam("line") @DefaultValue("0") int line,
+                                               @QueryParam("column") @DefaultValue("0") int column,
+                                               @QueryParam("method") @DefaultValue("") String method) {
+        if (!enabled) {
+            return disabled();
+        }
+        return optionalFile(file)
+                .map(FileSystems.getDefault()::getPath)
+                .map(path -> reply(client.superMethods(path, line, column,
+                                NavigationCapability.MethodSignature.of(method)),
+                        targets -> lines(targets, LspResource::referenceLine)))
+                .orElseGet(() -> rejected("file is required"));
+    }
+
+    @GET
     @Path("/references")
     @Blocking
     public RestResponse<LspReply> references(@QueryParam("file") String file,

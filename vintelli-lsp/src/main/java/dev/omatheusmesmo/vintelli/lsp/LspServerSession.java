@@ -75,6 +75,8 @@ import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.HoverCapabilities;
 import org.eclipse.lsp4j.HoverParams;
+import org.eclipse.lsp4j.ImplementationCapabilities;
+import org.eclipse.lsp4j.ImplementationParams;
 import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
 import org.eclipse.lsp4j.InitializedParams;
@@ -357,6 +359,13 @@ final class LspServerSession implements AutoCloseable {
             throws ExecutionException, InterruptedException, TimeoutException {
         return server.getTextDocumentService()
                 .definition(new DefinitionParams(new TextDocumentIdentifier(uri), position))
+                .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+    }
+
+    Either<List<? extends Location>, List<? extends LocationLink>> implementation(String uri, Position position)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        return server.getTextDocumentService()
+                .implementation(new ImplementationParams(new TextDocumentIdentifier(uri), position))
                 .get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
     }
 
@@ -707,6 +716,7 @@ final class LspServerSession implements AutoCloseable {
         textDocument.setHover(hover);
         textDocument.setDefinition(new DefinitionCapabilities());
         textDocument.setReferences(new ReferencesCapabilities());
+        textDocument.setImplementation(new ImplementationCapabilities());
         textDocument.setDocumentHighlight(new DocumentHighlightCapabilities());
         textDocument.setSelectionRange(new SelectionRangeCapabilities());
         textDocument.setCompletion(new CompletionCapabilities());

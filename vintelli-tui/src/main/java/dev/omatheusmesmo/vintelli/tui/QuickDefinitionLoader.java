@@ -46,9 +46,18 @@ final class QuickDefinitionLoader {
             if (!(found instanceof CapabilityResult.Ok<List<NavigationCapability.Location>> ok)) {
                 return failed(reasonOf(found.failureOf().orElseThrow()));
             }
+            return sourcesOf(provider, ok.value());
+        } catch (RuntimeException failure) {
+            return failed("Quick Definition failed: " + failure.getMessage());
+        }
+    }
+
+    /** The sources of locations that are already resolved, with the same blocking reads as {@link #load}. */
+    Outcome sourcesOf(NavigationCapability provider, List<NavigationCapability.Location> locations) {
+        try {
             List<QuickDefinition.Target> targets = new ArrayList<>();
             String problem = NO_DEFINITION;
-            for (NavigationCapability.Location location : ok.value()) {
+            for (NavigationCapability.Location location : locations) {
                 CapabilityResult<String> text = textOf(provider, location);
                 if (text instanceof CapabilityResult.Ok<String> source) {
                     targets.add(targetOf(provider, location, source.value()));

@@ -500,6 +500,28 @@ Choose a supported Maven run configuration, then click Debug or invoke **Debug
 Selected Configuration** in the palette. Attach to `127.0.0.1:5005`; Stop ends the
 debuggee and build. See [debug launch](debug-launch.md) for supported goals and configuration.
 
+### Gutter navigation markers
+
+In a Java file the editor gutter marks the declarations that are part of an inheritance relation, and a click on the
+marker follows it:
+
+| Marker | ASCII icon mode | Meaning | Click |
+|---|---|---|---|
+| `↑` | `^` | overrides or implements a method, or extends or implements a type | one super declaration opens at once; several are listed |
+| `↓` | `v` | is overridden, implemented or extended | lists the implementations |
+| `↕` | `x` | both | lists the super declarations and the implementations |
+
+- The marker color is the TCSS role `gutter-navigation`.
+- A row draws one marker. A breakpoint, the quick fix hint, a diagnostic and a bookmark win over the navigation
+  marker. A click on a drawn navigation marker navigates; a click anywhere else in the gutter, such as on the line
+  number, toggles a breakpoint.
+- A super declaration that is not a file, such as `Runnable.run` in the JDK, is shown in the Quick Definition popup
+  from the source the language server returns. When it returns none, the status line says why.
+- The lookups use `documentSymbol`, `typeHierarchy/supertypes` and `implementation`. They run in the background, only
+  for the rows on screen, and are kept until the file changes. Markers appear as the answers arrive.
+- Super methods are matched by name and number of parameters, so an overload with the same number of parameters in a
+  supertype also counts. Static and private methods are not looked up.
+
 ### Smart Step Into
 
 While a debug session is suspended, `Shift+F7` (`debug.smart-step-into`, **Smart Step Into** in the palette and the

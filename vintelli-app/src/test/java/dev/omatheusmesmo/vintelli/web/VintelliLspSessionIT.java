@@ -79,6 +79,29 @@ class VintelliLspSessionIT {
     }
 
     @Test
+    void implementationsAndSuperMethodsAreResolvedOverTheSession() throws IOException {
+        Files.writeString(LspTwinResource.document(), "class Fake {}\n");
+
+        given().queryParam("file", LspTwinResource.document().toAbsolutePath().toString())
+                .get("/lsp/implementations")
+                .then()
+                .statusCode(200)
+                .body("state", equalTo("OK"))
+                .body("text", containsString("Fake.java:4:9"))
+                .body("text", containsString("Fake.java:6:9"));
+        given().queryParam("file", LspTwinResource.document().toAbsolutePath().toString())
+                .queryParam("method", "fakeMethod()")
+                .get("/lsp/super-methods")
+                .then()
+                .statusCode(200)
+                .body("state", equalTo("OK"))
+                .body("text", containsString("SuperType.java:5:4"));
+
+        assertTrue(LspTwinResource.trace().contains("implementation\n"), LspTwinResource.trace());
+        assertTrue(LspTwinResource.trace().contains("typeHierarchy/supertypes\n"), LspTwinResource.trace());
+    }
+
+    @Test
     void shutdownReachesTheServerAndEndsTheProcess() {
         given().queryParam("file", LspTwinResource.document().toAbsolutePath().toString())
                 .get("/lsp/hover")

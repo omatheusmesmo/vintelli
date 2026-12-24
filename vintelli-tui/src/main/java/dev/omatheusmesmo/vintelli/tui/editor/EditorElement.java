@@ -47,12 +47,21 @@ import dev.tamboui.widgets.input.TextAreaState;
 import dev.tamboui.widgets.paragraph.Paragraph;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
-/** Toolkit view for the built-in editor. Calls into document state are serialized by its owner. */
+/**
+ * Toolkit view for the built-in editor. Calls into document state are serialized by its owner.
+ *
+ * <p>The gutter has one marker per row, and the first of these that applies is drawn: a breakpoint, the quick fix
+ * hint, a diagnostic, a bookmark, then the navigation marker of an overridden or implemented declaration. A press on
+ * a drawn navigation marker navigates; a press anywhere else in the gutter toggles a breakpoint.
+ */
 final class EditorElement implements Element {
     private static final String UNDERLINE = "━";
     private static final String UNDERLINE_ASCII = "-";
@@ -82,6 +91,7 @@ final class EditorElement implements Element {
     private static final String STICKY_LINE_ROLE = "editor-sticky-line";
     private static final String STICKY_BORDER_ROLE = "editor-sticky-border";
     private static final int REVEAL_PASSES = 8;
+    private static final String NAVIGATION_ROLE = "gutter-navigation";
     private static final String QUICK_FIX_ROLE = "editor-quick-fix";
     private static final String QUICK_FIX = "☼ ";
     private static final String QUICK_FIX_ASCII = "* ";
@@ -111,6 +121,7 @@ final class EditorElement implements Element {
     private int changeBarX = -1;
     private Rect stickyArea = Rect.ZERO;
     private List<DocumentSymbol> stickyHeaders = List.of();
+    private final Map<Integer, GutterNavigationController.Marker> navigationMarkers = new HashMap<>();
 
     EditorElement(BuiltinEditor editor) {
         this.editor = editor;
@@ -558,6 +569,7 @@ final class EditorElement implements Element {
             bodyArea = Rect.ZERO;
             barArea = Rect.ZERO;
             changeBarX = -1;
+            navigationMarkers.clear();
             stickyArea = Rect.ZERO;
             stickyHeaders = List.of();
             Column column = Toolkit.column().id("editor-document");
@@ -697,6 +709,11 @@ final class EditorElement implements Element {
         List<Line> lines = new ArrayList<>();
         int first = document.state().scrollRow();
         int end = Math.min(document.state().lineCount(), first + height);
+        GutterNavigationController navigation = editor.gutterNavigation();
+        if (navigation != null) {
+            navigation.observe(document, IntStream.range(first, Math.max(first, end)).map(document::documentRow)
+                    .boxed().collect(Collectors.toSet()));
+        }
         for (int row = first; row < end; row++) {
             boolean diagnostic = document.hasDiagnosticAt(row);
             boolean quickFixHint = hintAllowed && row == caret && document.hasDiagnosticAt(row, EditorElement::suggestsFix);
@@ -732,7 +749,15 @@ final class EditorElement implements Element {
                     marker = bookmarkMarker(bookmark.get(), ascii);
                     markerStyle = roleStyle(context, BOOKMARK_ROLE);
                 } else {
-                    marker = "  ";
+                    Optional<GutterNavigationController.Marker> target = navigation == null ? Optional.empty()
+                            : navigation.marker(document, document.documentRow(row));
+                    if (target.isPresent()) {
+                        marker = target.get().glyph(ascii) + " ";
+                        markerStyle = roleStyle(context, NAVIGATION_ROLE);
+                        navigationMarkers.put(row - first, target.get());
+                    } else {
+                        marker = "  ";
+                    }
                 }
             }
             boolean executing = editor.executionLine(document, document.documentRow(row));
@@ -832,6 +857,14 @@ final class EditorElement implements Element {
                 }
                 if (editor.openChangePopupAt(document.documentRow(row))) {
                     editor.requestFocus();
+                    return true;
+                }
+            }
+            if (event.isPress() && event.isLeftButton() && event.x() == bodyArea.x()
+                    && bodyArea.contains(event.x(), event.y())) {
+                GutterNavigationController.Marker marker = navigationMarkers.get(event.y() - bodyArea.y());
+                if (marker != null) {
+                    editor.gutterNavigation().open(marker);
                     return true;
                 }
             }

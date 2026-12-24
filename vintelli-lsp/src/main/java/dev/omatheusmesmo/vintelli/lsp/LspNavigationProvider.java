@@ -47,6 +47,21 @@ public final class LspNavigationProvider implements NavigationCapability {
     }
 
     @Override
+    public CapabilityResult<List<Location>> implementations(SourcePosition position) {
+        return map(client.implementations(position.filePath(), position.line(), position.column()));
+    }
+
+    @Override
+    public CapabilityResult<List<Location>> superTypes(SourcePosition position) {
+        return map(client.superTypes(position.filePath(), position.line(), position.column()));
+    }
+
+    @Override
+    public CapabilityResult<List<Location>> superMethods(SourcePosition type, MethodSignature method) {
+        return map(client.superMethods(type.filePath(), type.line(), type.column(), method));
+    }
+
+    @Override
     public CapabilityResult<String> externalSource(Location location) {
         return client.classFileContents(location.externalUri());
     }

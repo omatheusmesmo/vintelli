@@ -247,6 +247,7 @@ public final class FakeLspServer {
             capabilities.setCompletionProvider(completion);
             capabilities.setCallHierarchyProvider(true);
             capabilities.setTypeHierarchyProvider(true);
+            capabilities.setImplementationProvider(true);
             capabilities.setDocumentSymbolProvider(true);
             capabilities.setWorkspaceSymbolProvider(true);
             capabilities.setCodeActionProvider(true);
@@ -612,6 +613,9 @@ public final class FakeLspServer {
         public CompletableFuture<List<Either<org.eclipse.lsp4j.SymbolInformation, org.eclipse.lsp4j.DocumentSymbol>>> documentSymbol(
                 org.eclipse.lsp4j.DocumentSymbolParams params) {
             server.trace("documentSymbol");
+            if (params.getTextDocument().getUri().endsWith("/SuperType.java")) {
+                return superTypeSymbols();
+            }
             org.eclipse.lsp4j.Range classRange = new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(0, 0),
                     new org.eclipse.lsp4j.Position(2, 0));
             org.eclipse.lsp4j.Range classSelection = new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(0, 6),
@@ -842,6 +846,26 @@ public final class FakeLspServer {
                     range, range);
             callee.setUri("file:///fake/callee.java");
             return CompletableFuture.completedFuture(List.of(new CallHierarchyOutgoingCall(callee, List.of(range))));
+        }
+
+        private CompletableFuture<List<Either<org.eclipse.lsp4j.SymbolInformation, org.eclipse.lsp4j.DocumentSymbol>>> superTypeSymbols() {
+            Range typeRange = new Range(new Position(1, 0), new Position(1, 4));
+            org.eclipse.lsp4j.DocumentSymbol type = new org.eclipse.lsp4j.DocumentSymbol("fakeSuperType",
+                    SymbolKind.Interface, typeRange, typeRange);
+            Range methodRange = new Range(new Position(5, 4), new Position(5, 14));
+            type.setChildren(List.of(new org.eclipse.lsp4j.DocumentSymbol("fakeMethod()", SymbolKind.Method,
+                    methodRange, methodRange)));
+            return CompletableFuture.completedFuture(List.of(Either.forRight(type)));
+        }
+
+        @Override
+        public CompletableFuture<Either<List<? extends Location>, List<? extends org.eclipse.lsp4j.LocationLink>>> implementation(
+                org.eclipse.lsp4j.ImplementationParams params) {
+            server.trace("implementation");
+            String uri = params.getTextDocument().getUri();
+            return CompletableFuture.completedFuture(Either.forLeft(List.of(
+                    new Location(uri, new Range(new Position(4, 9), new Position(4, 19))),
+                    new Location(uri, new Range(new Position(6, 9), new Position(6, 19))))));
         }
 
         @Override
