@@ -20,6 +20,7 @@ import dev.omatheusmesmo.vintelli.tui.editor.BuiltinEditor;
 import dev.omatheusmesmo.vintelli.tui.editor.CompletionController;
 import dev.omatheusmesmo.vintelli.tui.editor.CompletionOverlay;
 import dev.omatheusmesmo.vintelli.tui.editor.CompletionSite;
+import dev.omatheusmesmo.vintelli.tui.editor.GutterNavigationController;
 import dev.omatheusmesmo.vintelli.tui.editor.LinkHoverController;
 import dev.omatheusmesmo.vintelli.tui.editor.QuickDefinitionOverlay;
 import dev.omatheusmesmo.vintelli.tui.editor.QuickDocumentationController;
@@ -400,6 +401,8 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             editor.attachVcsChanges(this::deliverToRenderThread);
             editor.attachStickyScopes(new StickyScopeController(this::availableNavigationProvider, editor,
                     this::deliverToRenderThread));
+            editor.attachGutterNavigation(new GutterNavigationController(this::availableNavigationProvider, editor,
+                    this::deliverToRenderThread, this::openGutterTargets));
         }
         Path projectRoot = editor == null ? Path.of("").toAbsolutePath().normalize() : editor.project();
         Path configRoot = persistLayout ? ConfigDirectory.configRoot(ConfigDirectory.sharedConfigDir(),
@@ -2355,6 +2358,10 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                 editor.requestFocus();
             }
         }
+    }
+
+    private void openGutterTargets(GutterNavigationController.Marker marker) {
+        editorController.openGutterTargets(marker);
     }
 
     private void handleNavigationTargetsKey(KeyEvent key) {

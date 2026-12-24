@@ -149,6 +149,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private UsageHighlightController usageHighlights;
     private LinkHoverController linkHover;
     private StickyScopeController stickyScopes;
+    private GutterNavigationController gutterNavigation;
     private int stickyLines = DEFAULT_STICKY_LINES;
     private final NavigationHistory navigationHistory = new NavigationHistory();
 
@@ -2191,6 +2192,17 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
 
     synchronized StickyScopeController stickyScopes() {
         return stickyScopes;
+    }
+
+    /**
+     * Connects the controller that marks overridden and implemented declarations in the gutter.
+     */
+    public synchronized void attachGutterNavigation(GutterNavigationController controller) {
+        gutterNavigation = controller;
+    }
+
+    synchronized GutterNavigationController gutterNavigation() {
+        return gutterNavigation;
     }
 
     synchronized int stickyLines() {

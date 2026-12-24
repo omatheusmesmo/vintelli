@@ -18,6 +18,7 @@ It runs with open tooling only. IntelliJ IDEA is an optional extra.
 - 🤖 **AI agents in a side panel.** Choose OpenCode, Claude Code or pi over ACP (`Alt+8`), with executable availability shown before starting a session. See [agent setup](docs/acp-agents.md).
 - 🔌 **Other agents can drive it.** The MCP server reads the shell state and pushes highlights and diffs into the TUI.
 - 🧠 **Language support over LSP.** Configurable profiles, with jdtls as the first one.
+- 🧭 **Follow the hierarchy from the gutter.** Arrows mark methods and types that override, implement or are implemented, and a click follows them. See [gutter navigation markers](docs/usage.md#gutter-navigation-markers).
 - 📚 **Trace Maven dependencies.** Expand `External Libraries` in the project tree to follow module dependencies, scopes and cached transitives; resolution stays offline and clearly marks metadata missing from `~/.m2`.
 - 🪲 **Optional Java debugging.** An experimental DAP provider uses Java Debug through jdtls. Inspect sessions, threads, call stacks, scopes and variables in the Debug tool window, and toggle persistent source breakpoints from the editor gutter or with `Ctrl+F8`; see [Java Debug Adapter setup](docs/language-servers.md#java-debug-adapter) and [debugging](docs/debug-launch.md).
 - ⌨️ **Familiar keys and colors.** The `intellij` keymap is the default, and the themes come from IntelliJ IDEA's color files.

@@ -107,6 +107,9 @@ public final class EditorDocument {
         return dirtyAnswer;
     }
 
+    /** Changes with every edit, undo, redo, save and recovery, so an answer can be tied to the text it was for. */
+    long textRevision() { return textRevision; }
+
     /** Number of times the full text was materialised; a dirty check on an unchanged document adds none. */
     int textReads() { return textReads; }
     public List<Diagnostic> diagnostics() { return diagnostics; }

@@ -84,6 +84,64 @@ public interface NavigationCapability extends ProviderDescriptor {
         }
     }
 
+    /**
+     * @return the declarations that implement or override the symbol at {@code position}, or a failed result when
+     *         the provider cannot answer; the default fails with reason {@code not-supported}
+     */
+    default CapabilityResult<List<Location>> implementations(SourcePosition position) {
+        return CapabilityResult.failed(new CapabilityFailure("not-supported",
+                "the provider cannot find implementations"));
+    }
+
+    /**
+     * @param position position of a type declaration
+     * @return the declarations of the direct supertypes of the type, without {@code java.lang.Object}, or a failed
+     *         result when the provider cannot answer; the default fails with reason {@code not-supported}
+     */
+    default CapabilityResult<List<Location>> superTypes(SourcePosition position) {
+        return CapabilityResult.failed(new CapabilityFailure("not-supported", "the provider cannot find supertypes"));
+    }
+
+    /**
+     * @param type position of the type declaration that holds the method
+     * @return the closest declarations with the same name and number of parameters on each supertype path of the
+     *         type, or a failed result when the provider cannot answer; the default fails with reason
+     *         {@code not-supported}
+     */
+    default CapabilityResult<List<Location>> superMethods(SourcePosition type, MethodSignature method) {
+        return CapabilityResult.failed(new CapabilityFailure("not-supported",
+                "the provider cannot find super methods"));
+    }
+
+    /** The name and number of parameters that match a method with the one it overrides. */
+    record MethodSignature(String name, int parameters) {
+        public MethodSignature {
+            Objects.requireNonNull(name, "name");
+        }
+
+        /** Reads a document symbol name such as {@code put(Map<K, V>, int) : void}. */
+        public static MethodSignature of(String symbolName) {
+            int open = symbolName.indexOf('(');
+            if (open < 0) {
+                return new MethodSignature(symbolName.strip(), 0);
+            }
+            String inside = symbolName.substring(open + 1, Math.max(open + 1, symbolName.lastIndexOf(')')));
+            int depth = 0;
+            int parameters = inside.isBlank() ? 0 : 1;
+            for (int index = 0; index < inside.length(); index++) {
+                char current = inside.charAt(index);
+                if (current == '<' || current == '(') {
+                    depth++;
+                } else if (current == '>' || current == ')') {
+                    depth--;
+                } else if (current == ',' && depth == 0) {
+                    parameters++;
+                }
+            }
+            return new MethodSignature(symbolName.substring(0, open).strip(), parameters);
+        }
+    }
+
     /** A source document position, with zero based line and UTF-16 column. */
     record SourcePosition(Path filePath, int line, int column) {
         public SourcePosition {

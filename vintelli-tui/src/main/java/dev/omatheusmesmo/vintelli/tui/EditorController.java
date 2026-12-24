@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import dev.omatheusmesmo.vintelli.tui.editor.GutterNavigationController;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -130,6 +131,7 @@ final class EditorController {
     private final Host host;
     private final FileIcons icons;
     private final NavigationTargets navigationTargets = new NavigationTargets();
+    private final Map<NavigationTarget, NavigationCapability.Location> externalTargets = new HashMap<>();
     private final QuickDefinition quickDefinition = new QuickDefinition();
     private final QuickDefinitionLoader definitionLoader;
     private final RecentLocationsModel recentLocations = new RecentLocationsModel();
@@ -256,7 +258,56 @@ final class EditorController {
     }
 
     void openTarget(NavigationTarget target) {
-        openRevealed(target.file(), target.line());
+        NavigationCapability.Location external = externalTargets.get(target);
+        if (external == null) {
+            openRevealed(target.file(), target.line());
+        } else {
+            peekExternal(external);
+        }
+    }
+
+    /**
+     * Follows a gutter navigation marker: a single super declaration opens at once; implementations, or several
+     * targets, are listed in the navigation popup.
+     */
+    void openGutterTargets(GutterNavigationController.Marker marker) {
+        List<NavigationCapability.Location> locations = new ArrayList<>(marker.supers());
+        locations.addAll(marker.implementations());
+        List<NavigationTarget> targets = targetBuilder.build(locations, marker.symbol());
+        if (marker.implementations().isEmpty() && locations.size() == 1) {
+            externalTargets.clear();
+            rememberExternal(targets, locations);
+            openTarget(targets.getFirst());
+            return;
+        }
+        String title = marker.implementations().isEmpty() ? "Choose Super Declaration"
+                : marker.supers().isEmpty() ? "Choose Implementation" : "Super Declarations and Implementations";
+        listTargets(title, targets);
+        rememberExternal(targets, locations);
+    }
+
+    private void rememberExternal(List<NavigationTarget> targets, List<NavigationCapability.Location> locations) {
+        for (int index = 0; index < targets.size(); index++) {
+            if (!locations.get(index).externalUri().isEmpty()) {
+                externalTargets.put(targets.get(index), locations.get(index));
+            }
+        }
+    }
+
+    private void peekExternal(NavigationCapability.Location location) {
+        NavigationCapability provider = host.navigationProvider();
+        Optional<CompletionSite> site = editor.completionSite();
+        if (provider == null || site.isEmpty()) {
+            host.status("Navigation provider unavailable");
+            return;
+        }
+        long request = ++navigationRequest;
+        pendingNavigation.set(new PendingNavigation(request, "Go to Super Declaration"));
+        host.status("Waiting for the language server: Go to Super Declaration…");
+        Thread.ofVirtual().name("vintelli-super-declaration").start(() -> {
+            QuickDefinitionLoader.Outcome outcome = definitionLoader.sourcesOf(provider, List.of(location));
+            host.deliverToRenderThread(() -> finishQuickDefinition(request, site.get(), outcome));
+        });
     }
 
     private Optional<String> sourceText(Path file) {
@@ -682,6 +733,7 @@ final class EditorController {
     }
 
     private void listTargets(String title, List<NavigationTarget> targets) {
+        externalTargets.clear();
         host.openNavigationTargets(() -> navigationTargets.open(title, targets));
         host.status(title + ": " + targets.size() + " targets");
     }
