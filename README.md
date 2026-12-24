@@ -198,6 +198,8 @@ Resume, pause and step through the selected stopped frame; the editor reveals
 the frame and marks its current line separately from breakpoints.
 `Shift+F7` (Smart Step Into) chooses which call on the stopped line to step into.
 
+`Ctrl+F12` (File Structure) lists the members of the current file in a filterable popup.
+
 The Java debugger architecture is recorded in [spike 385](docs/spikes/spike-385-native-java-debugger.md):
 typed DAP with Java Debug via jdtls. The provider is opt-in and experimental. Breakpoints are
 stored per project as line anchors; edits keep them on the same line, and truncating the file

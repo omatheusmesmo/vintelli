@@ -628,6 +628,7 @@ public final class FakeLspServer {
                     new org.eclipse.lsp4j.Position(1, 19));
             org.eclipse.lsp4j.DocumentSymbol method = new org.eclipse.lsp4j.DocumentSymbol("fakeMethod",
                     org.eclipse.lsp4j.SymbolKind.Method, methodRange, methodSelection);
+            method.setDetail(" : void");
             clazz.setChildren(java.util.List.of(method));
             return java.util.concurrent.CompletableFuture.completedFuture(
                     java.util.List.of(org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(clazz)));

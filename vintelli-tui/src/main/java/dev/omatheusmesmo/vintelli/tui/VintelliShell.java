@@ -63,6 +63,7 @@ import dev.omatheusmesmo.vintelli.tui.hierarchy.TypeTree;
 import dev.omatheusmesmo.vintelli.tui.navigation.UsageSearch;
 import dev.omatheusmesmo.vintelli.tui.symbol.SymbolSearchModel;
 import dev.omatheusmesmo.vintelli.tui.symbol.SymbolSearchOverlay;
+import dev.omatheusmesmo.vintelli.tui.symbol.FileStructureOverlay;
 import dev.omatheusmesmo.vintelli.api.search.ProjectSearch;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityRegistry;
 import dev.omatheusmesmo.vintelli.api.idea.IdeaMcpConnection;
@@ -230,6 +231,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     private final EditorPanel editorPanel;
     private final NavigationTargetsOverlay navigationTargetsOverlay;
     private final QuickDefinitionOverlay quickDefinitionOverlay;
+    private final FileStructureOverlay fileStructureOverlay;
     private final FindToolWindow findWindow;
     private final TypeHierarchyToolWindow typeHierarchyWindow;
     private final CallHierarchyToolWindow callHierarchyWindow;
@@ -357,6 +359,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         this.navigationTargetsOverlay = new NavigationTargetsOverlay(editorController.navigationTargets(), fileIcons);
         this.quickDefinitionOverlay = new QuickDefinitionOverlay(editorController.quickDefinition(),
                 themes::editorPalette);
+        this.fileStructureOverlay = new FileStructureOverlay(editorController.fileStructure());
         this.findWindow = this.toolWindows.stream().filter(FindToolWindow.class::isInstance)
                 .map(FindToolWindow.class::cast).findFirst().orElse(null);
         if (this.findWindow != null) {
@@ -548,6 +551,8 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         stack.registerOverlay(Kind.QUICK_DOCUMENTATION, quickDocumentation::isOpen, this::releaseQuickDocumentation);
         stack.registerOverlay(Kind.QUICK_DEFINITION, editorController.quickDefinition()::isOpen,
                 editorController.quickDefinition()::close);
+        stack.registerOverlay(Kind.FILE_STRUCTURE, editorController.fileStructure()::isOpen,
+                editorController.fileStructure()::close);
         if (searchModel != null) {
             stack.registerOverlay(Kind.PROJECT_SEARCH, searchModel::isOpen, searchModel::close);
         }
@@ -1174,6 +1179,12 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             }
 
             @Override
+            public void openFileStructure(Runnable opener) {
+                inputCaptured = false;
+                overlays().stack().open(Kind.FILE_STRUCTURE, opener);
+            }
+
+            @Override
             public void openQuickDefinition(Runnable opener) {
                 inputCaptured = false;
                 overlays().stack().open(Kind.QUICK_DEFINITION, opener);
@@ -1377,6 +1388,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             case QUICK_DOCUMENTATION -> new OverlayElement("quick-documentation",
                     (frame, area) -> quickDocumentationOverlay.render(frame, area,
                             editor == null ? Optional.empty() : editor.caretCell()));
+            case FILE_STRUCTURE -> new OverlayElement("file-structure", fileStructureOverlay::render);
             case QUICK_DEFINITION -> new OverlayElement("quick-definition",
                     (frame, area) -> quickDefinitionOverlay.render(frame, area,
                             editor == null ? Optional.empty() : editor.caretCell()));
@@ -1443,6 +1455,16 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                 editorController.quickDefinition().wheel(direction);
             } else if (mouse.isClick() && !editorController.quickDefinition().covers(mouse.x(), mouse.y())) {
                 parts.stack().close(Kind.QUICK_DEFINITION);
+            }
+            return EventResult.HANDLED;
+        }
+        if (top == Kind.FILE_STRUCTURE) {
+            int direction = OverlayInput.scrollDirection(mouse);
+            if (direction != 0) {
+                editorController.fileStructure().wheel(direction);
+            } else if (mouse.isClick()) {
+                editorController.clickFileStructure(mouse.x(), mouse.y());
+                returnToEditorWhenClosed(editorController.fileStructure().isOpen());
             }
             return EventResult.HANDLED;
         }
@@ -1642,6 +1664,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             case BOOKMARKS -> parts.bookmarks().handleKey(key).ifPresent(editorController::bookmarkChoice);
             case QUICK_DOCUMENTATION -> handleQuickDocumentationKey(key);
             case QUICK_DEFINITION -> handleQuickDefinitionKey(parts, key);
+            case FILE_STRUCTURE -> handleFileStructureKey(key);
             case RENAME -> handleRenameKey(parts, key);
             case SMART_STEP_INTO -> {
                 runWindow.smartStepKey(key);
@@ -2352,7 +2375,16 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         OverlayKey pressed = parts.keymap().matches(key, KeyActions.DEFINITION) ? OverlayKey.ENTER
                 : OverlayInput.key(key);
         editorController.pressQuickDefinition(pressed, key.hasAlt());
-        if (!editorController.quickDefinition().isOpen()) {
+        returnToEditorWhenClosed(editorController.quickDefinition().isOpen());
+    }
+
+    private void handleFileStructureKey(KeyEvent key) {
+        editorController.pressFileStructure(OverlayInput.key(key), key.codePoint());
+        returnToEditorWhenClosed(editorController.fileStructure().isOpen());
+    }
+
+    private void returnToEditorWhenClosed(boolean popupOpen) {
+        if (!popupOpen) {
             inputCaptured = false;
             if (editor != null) {
                 editor.requestFocus();

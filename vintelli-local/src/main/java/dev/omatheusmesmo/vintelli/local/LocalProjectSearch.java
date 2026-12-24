@@ -31,6 +31,7 @@ import java.util.stream.Collectors;
 import org.eclipse.jgit.ignore.IgnoreNode;
 import org.eclipse.microprofile.config.Config;
 
+import dev.omatheusmesmo.vintelli.api.search.FuzzyMatcher;
 import dev.omatheusmesmo.vintelli.api.search.ProjectSearch;
 import jakarta.annotation.PreDestroy;
 import jakarta.inject.Inject;
@@ -79,7 +80,7 @@ public final class LocalProjectSearch implements ProjectSearch {
             List<FileMatch> matches = new ArrayList<>();
             task.deliver(() -> results.accept(List.of()));
             walk(task, path -> {
-                int score = fuzzyScore(portable(path), filter);
+                int score = FuzzyMatcher.score(portable(path), filter);
                 if (score < 0) {
                     return;
                 }
@@ -246,35 +247,6 @@ public final class LocalProjectSearch implements ProjectSearch {
 
     private boolean rootFileExcluded(Path file, Path root) {
         return file.getParent().equals(root) && excludedName(file);
-    }
-
-    /** A subsequence match favors exact names, name prefixes, boundaries and adjacent letters. */
-    static int fuzzyScore(String path, String query) {
-        if (query.isEmpty()) {
-            return 0;
-        }
-        String candidate = path.toLowerCase(Locale.ROOT);
-        String name = candidate.substring(candidate.lastIndexOf('/') + 1);
-        int score = name.equals(query) ? 10000 : name.startsWith(query) ? 5000 : name.contains(query) ? 2000 : 0;
-        int offset = 0;
-        int previous = -2;
-        for (int index = 0; index < query.length(); index++) {
-            int found = candidate.indexOf(query.charAt(index), offset);
-            if (found < 0) {
-                return -1;
-            }
-            score += 10;
-            if (found == previous + 1) {
-                score += 20;
-            }
-            if (found == 0 || "/._-".indexOf(candidate.charAt(found - 1)) >= 0
-                    || Character.isUpperCase(path.charAt(found))) {
-                score += 30;
-            }
-            previous = found;
-            offset = found + 1;
-        }
-        return Math.max(0, score - candidate.length());
     }
 
     private Task start(SearchWork work) {

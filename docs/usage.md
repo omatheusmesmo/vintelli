@@ -378,6 +378,10 @@ popup without leaving the file: Up, Down, PageUp and PageDown scroll it, Alt+Lef
 Alt+Right page between declarations, Enter or Ctrl+B opens it and Escape closes it. See
 [Quick definition](keymap.md#quick-definition) for the rest.
 
+Ctrl+F12 opens the File Structure popup with the members of the active file: type
+to filter, Enter or a click jumps to the symbol and Escape closes it. See
+[File Structure](keymap.md#file-structure).
+
 In the editor, a left click places the caret on the character under the pointer
 and focuses the editor. Drag with the left button to select text; releasing ends
 the drag. Shift with the arrows, Home, End, PageUp or PageDown selects from the

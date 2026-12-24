@@ -86,6 +86,8 @@ final class ShellMenuCatalog {
                 canEdit ? navigationUnavailable : editorUnavailable);
         addMenu(entries, "Navigate", KeyActions.GO_TO_CLASS, "Go to Class", navigationUnavailable);
         addMenu(entries, "Navigate", KeyActions.GO_TO_SYMBOL, "Go to Symbol", navigationUnavailable);
+        addMenu(entries, "Navigate", KeyActions.FILE_STRUCTURE, "File Structure",
+                canEdit ? navigationUnavailable : editorUnavailable);
         addMenu(entries, "Navigate", KeyActions.NAVIGATION_BACK, "Back", canEdit ? "" : editorUnavailable);
         addMenu(entries, "Navigate", KeyActions.NAVIGATION_FORWARD, "Forward", canEdit ? "" : editorUnavailable);
         addMenu(entries, "Navigate", KeyActions.RECENT_LOCATIONS, "Recent Locations", canEdit ? "" : editorUnavailable);

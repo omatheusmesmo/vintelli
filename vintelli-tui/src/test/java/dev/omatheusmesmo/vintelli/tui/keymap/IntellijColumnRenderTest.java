@@ -102,7 +102,7 @@ class IntellijColumnRenderTest {
     @Test
     void helpRowAt80ColumnsKeepsTheNameAndTheActiveChordOfEveryAction() {
         Keymap keymap = Keymap.ofProfile(KeymapProfile.DEFAULT, WINDOWS);
-        String rendered = render(new Rect(0, 0, 80, 130), (frame, area) -> {
+        String rendered = render(new Rect(0, 0, 80, 150), (frame, area) -> {
             KeymapHelpOverlay overlay = new KeymapHelpOverlay(keymap);
             overlay.open();
             overlay.render(frame, area);

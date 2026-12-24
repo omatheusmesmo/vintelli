@@ -177,17 +177,25 @@ public interface NavigationCapability extends ProviderDescriptor {
         }
     }
 
-    /** One node of a document outline. */
+    /** One node of a document outline; {@code detail} is the signature or type the server adds, empty when none. */
     record DocumentSymbol(String name, int kind, int startLine, int startColumn, int endLine, int endColumn,
             int selectionStartLine, int selectionStartColumn, int selectionEndLine, int selectionEndColumn,
-            List<DocumentSymbol> children) {
+            List<DocumentSymbol> children, String detail) {
         public DocumentSymbol {
             Objects.requireNonNull(name, "name");
+            detail = detail == null ? "" : detail;
             if (children == null) {
                 children = List.of();
             } else {
                 children = List.copyOf(children);
             }
+        }
+
+        public DocumentSymbol(String name, int kind, int startLine, int startColumn, int endLine, int endColumn,
+                int selectionStartLine, int selectionStartColumn, int selectionEndLine, int selectionEndColumn,
+                List<DocumentSymbol> children) {
+            this(name, kind, startLine, startColumn, endLine, endColumn, selectionStartLine, selectionStartColumn,
+                    selectionEndLine, selectionEndColumn, children, "");
         }
     }
 }

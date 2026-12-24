@@ -439,7 +439,8 @@ Decisions behind the table:
 - **`Ctrl+F11`** (Focus Editor) takes the place of IntelliJ's Hide All Tool
   Windows, `Ctrl+Shift+F12`. That chord is `toggleDebugOverlay` here (the
   TamboUI debug overlay, #363), and TamboUI's trigger ignores Shift unless it
-  asks for it, so a `Ctrl+F12` binding would also fire on `Ctrl+Shift+F12`.
+  asks for it, so `Ctrl+F12` (File Structure) is bound with a trigger that
+  refuses Shift.
   `Alt` with a digit is intercepted by tmux and ghostty (see the spike 27
   chord matrix), and `Ctrl+Alt+letter` does not reach the shell in a legacy
   terminal (the extract chords under the decisions below are the exception). An F-key with
@@ -644,6 +645,26 @@ conversation, as IntelliJ's terminal does by default. `Ctrl+Alt+Shift+N` is a Ct
 may intercept Ctrl+Alt letters before the shell sees them (see Focus Editor
 below); the command palette and the Navigate menu are the fallback there.
 Search Everywhere does not list these symbols as a tab yet.
+
+## File Structure
+
+`File Structure` (`Ctrl+F12` in the `intellij` profile, and the Navigate menu or
+the command palette in both) lists the members of the active file in a popup
+over the editor, read from the same document symbols as the Structure tool
+window.
+
+- Each row shows the kind, the name and the detail the language server sends,
+  indented by nesting. The symbol around the caret is selected.
+- Typing filters with the matcher of Go to File: the letters have to appear in
+  the name in order. The enclosing symbols of a match stay listed, and the best
+  match is selected.
+- Up, Down, PageUp, PageDown and the mouse wheel move the selection. Enter or a
+  click moves the caret to the symbol, and Escape or a click outside closes the
+  popup.
+
+`Ctrl+F12` needs no fallback: a legacy terminal sends it (`ESC[24;5~`). The
+binding refuses Shift, so `Ctrl+Shift+F12` stays the TamboUI debug overlay. A
+desktop or multiplexer that keeps the chord leaves the palette and the menu.
 
 ## Back and Forward
 
@@ -976,6 +997,7 @@ adding it to that test on purpose.
 | navigation_showBookmarks | Shift+F11 | Shift+F11 | same | Opens the Bookmarks popup with the IntelliJ chord; Enter opens, Delete removes and F2 edits the description (docs/keymap.md) |
 | debug.smart-step-into | Shift+F7 | Shift+F7 | same | Smart Step Into: highlights the calls on the stopped line and steps into the chosen one; answers only while a debug session is suspended, except in a focused diff tab where Shift+F7 is Previous Difference |
 | editor_quickDefinition | Ctrl+Shift+I \| Alt+Space | Ctrl+Shift+I | different | Peeks at the declaration in a popup; Ctrl+Shift+I needs the Kitty keyboard protocol because a legacy terminal sends it as Tab, so Alt+Space, the IntelliJ macOS chord, is bound too; some desktops keep Alt+Space, and the palette runs it there (docs/keymap.md) |
+| navigation_fileStructure | Ctrl+F12 | Ctrl+F12 | same | File Structure popup with the IntelliJ chord, which a legacy terminal sends too; Shift is refused so Ctrl+Shift+F12 stays toggleDebugOverlay (docs/keymap.md) |
 
 ### Palette and help layout
 
