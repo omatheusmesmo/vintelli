@@ -37,7 +37,8 @@ import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
  * initialize handshake, the diagnostics of a class with one deliberate error
  * and of a clean class, a hover on a method and a shutdown that leaves no
  * server process behind. It also reads the nested outline of a class and follows
- * its overridden and overriding methods, one of them into the JDK.
+ * its overridden and overriding methods, one of them into the JDK. A saved
+ * edit adds an error and a second save removes it.
  *
  * <p>The test needs a real jdtls installation and is enabled only when
  * {@code VINTELLI_JDTLS_HOME} names the extracted archive, so the default build
@@ -131,6 +132,28 @@ class JdtlsFixtureTest {
                     new NavigationCapability.SourcePosition(nested, method.selectionStartLine(),
                             method.selectionStartColumn())));
             assertEquals(inner.children().get(1).selectionStartLine(), overriding.getFirst().line());
+        }
+
+        awaitNoServerProcess();
+    }
+
+    @Test
+    void realJdtlsReportsAnErrorSavedIntoAFileAndDropsItOnceItIsSavedAway() throws Exception {
+        copyFixture();
+        Path greeter = workspace.resolve(GREETER);
+        String clean = Files.readString(greeter);
+
+        try (LspClient client = new LspClient(profile())) {
+            assertTrue(errorsOf(awaitDiagnostics(client, greeter, found -> true)).isEmpty());
+
+            Files.writeString(greeter, clean.replaceFirst("\\{", "{\n    int saved = \"text\";"));
+            client.documentSaved(greeter);
+            List<Diagnostic> added = errorsOf(awaitDiagnostics(client, greeter, found -> !errorsOf(found).isEmpty()));
+            assertTrue(added.getFirst().message().contains("cannot convert from String to int"), added.toString());
+
+            Files.writeString(greeter, clean);
+            client.documentSaved(greeter);
+            awaitDiagnostics(client, greeter, found -> errorsOf(found).isEmpty());
         }
 
         awaitNoServerProcess();

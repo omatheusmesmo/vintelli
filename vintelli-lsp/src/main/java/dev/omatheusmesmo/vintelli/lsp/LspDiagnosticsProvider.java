@@ -2,6 +2,7 @@ package dev.omatheusmesmo.vintelli.lsp;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability;
@@ -43,5 +44,15 @@ public final class LspDiagnosticsProvider implements DiagnosticsCapability {
     @Override
     public CapabilityResult<List<DiagnosticsCapability.Diagnostic>> diagnostics(Path file) {
         return client.diagnostics(file);
+    }
+
+    @Override
+    public void documentSaved(Path file) {
+        client.documentSaved(file);
+    }
+
+    @Override
+    public void onPublication(Consumer<Path> listener) {
+        client.onDiagnosticsPublished(listener);
     }
 }

@@ -89,7 +89,10 @@ import org.eclipse.lsp4j.RenameFile;
 import org.eclipse.lsp4j.RenameParams;
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
 import org.eclipse.lsp4j.jsonrpc.messages.Either3;
+import org.eclipse.lsp4j.SaveOptions;
 import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.SynchronizationCapabilities;
+import org.eclipse.lsp4j.TextDocumentSyncOptions;
 import org.eclipse.lsp4j.ServerInfo;
 import org.eclipse.lsp4j.SymbolInformation;
 import org.eclipse.lsp4j.SymbolKind;
@@ -143,6 +146,14 @@ public final class FakeLspServer {
      * {@code --no-document-highlight} leaves {@code documentHighlightProvider}
      * out of the capabilities. {@code --no-selection-range} leaves
      * {@code selectionRangeProvider} out of the capabilities.
+     * {@code --diagnose-on-save} computes the diagnostics of every open document
+     * from their synced texts: a document with {@code save-error} has an error,
+     * and one with {@code uses-missing} has one until a document declares it.
+     * {@code --save-options} advertises sync options that ask for the text in
+     * the save notification, {@code --no-save} sync options without it, both
+     * only to a client that declares {@code synchronization.didSave}; without
+     * either flag the server advertises a bare sync kind.
+     * {@code --slow-initialize} delays the initialize answer by a second.
      */
     public static void main(String[] args) throws Exception {
         if (List.of(args).contains("--hold")) {
@@ -237,6 +248,10 @@ public final class FakeLspServer {
                 initializationOptions = params.getInitializationOptions().toString();
             }
             trace("initialize");
+            SynchronizationCapabilities synchronization = params.getCapabilities().getTextDocument()
+                    .getSynchronization();
+            boolean savesTold = synchronization != null && Boolean.TRUE.equals(synchronization.getDidSave());
+            trace("didSaveSupport " + savesTold);
             DocumentSymbolCapabilities symbols = params.getCapabilities().getTextDocument().getDocumentSymbol();
             hierarchicalSymbols = symbols != null
                     && Boolean.TRUE.equals(symbols.getHierarchicalDocumentSymbolSupport());
@@ -256,6 +271,15 @@ public final class FakeLspServer {
             }
             ServerCapabilities capabilities = new ServerCapabilities();
             capabilities.setTextDocumentSync(TextDocumentSyncKind.Full);
+            if (arguments.contains("--save-options") || arguments.contains("--no-save")) {
+                TextDocumentSyncOptions sync = new TextDocumentSyncOptions();
+                sync.setOpenClose(true);
+                sync.setChange(TextDocumentSyncKind.Full);
+                if (savesTold && arguments.contains("--save-options")) {
+                    sync.setSave(new SaveOptions(true));
+                }
+                capabilities.setTextDocumentSync(sync);
+            }
             capabilities.setHoverProvider(true);
             capabilities.setDefinitionProvider(true);
             capabilities.setReferencesProvider(true);
@@ -277,6 +301,11 @@ public final class FakeLspServer {
             }
             capabilities.setRenameProvider(true);
             capabilities.setExecuteCommandProvider(new ExecuteCommandOptions(advertisedCommands()));
+            if (arguments.contains("--slow-initialize")) {
+                return CompletableFuture.supplyAsync(() -> new InitializeResult(capabilities,
+                        new ServerInfo("fake-language-server", "1.0.0")),
+                        CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS));
+            }
             return CompletableFuture.completedFuture(new InitializeResult(capabilities,
                     new ServerInfo("fake-language-server", "1.0.0")));
         }
@@ -422,6 +451,10 @@ public final class FakeLspServer {
         public void didOpen(DidOpenTextDocumentParams params) {
             server.trace("didOpen");
             texts.put(params.getTextDocument().getUri(), params.getTextDocument().getText());
+            if (diagnosesOnSave()) {
+                publishFromTexts();
+                return;
+            }
             Diagnostic opened = new Diagnostic(
                     new Range(new Position(0, 0), new Position(0, 5)),
                     "fake problem on " + params.getTextDocument().getUri(),
@@ -435,7 +468,12 @@ public final class FakeLspServer {
         @Override
         public void didChange(DidChangeTextDocumentParams params) {
             server.trace("didChange");
+            server.trace("didChange version " + params.getTextDocument().getVersion());
             texts.put(params.getTextDocument().getUri(), params.getContentChanges().getFirst().getText());
+            if (diagnosesOnSave()) {
+                publishFromTexts();
+                return;
+            }
             server.publish(params.getTextDocument().getUri(), List.of(new Diagnostic(
                     new Range(new Position(0, 0), new Position(0, 5)), "fake problem changed",
                     DiagnosticSeverity.Warning, "fake")));
@@ -449,6 +487,23 @@ public final class FakeLspServer {
 
         @Override
         public void didSave(org.eclipse.lsp4j.DidSaveTextDocumentParams params) {
+            server.trace("didSave text=" + (params.getText() != null));
+            if (diagnosesOnSave()) {
+                publishFromTexts();
+            }
+        }
+
+        private boolean diagnosesOnSave() {
+            return server.arguments.contains("--diagnose-on-save");
+        }
+
+        private void publishFromTexts() {
+            boolean declared = texts.values().stream().anyMatch(text -> text.contains("declares-missing"));
+            texts.forEach((uri, text) -> {
+                boolean broken = text.contains("save-error") || text.contains("uses-missing") && !declared;
+                server.publish(uri, broken ? List.of(new Diagnostic(new Range(new Position(0, 0), new Position(0, 5)),
+                        "fake save error", DiagnosticSeverity.Error, "fake")) : List.of());
+            });
         }
 
         @Override

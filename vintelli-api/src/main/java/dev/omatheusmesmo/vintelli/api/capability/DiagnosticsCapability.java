@@ -3,6 +3,7 @@ package dev.omatheusmesmo.vintelli.api.capability;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * Reports code problems for a file: LSP publish diagnostics or the Problems
@@ -17,6 +18,23 @@ public interface DiagnosticsCapability extends ProviderDescriptor {
      *         example while the server is still indexing
      */
     CapabilityResult<List<Diagnostic>> diagnostics(Path file);
+
+    /**
+     * Tells the provider that the file was written to disk, so it checks the saved text. A provider that reads the
+     * disk by itself does nothing. The call may block while the language services start, so it never runs on the
+     * render thread, and it never starts them.
+     *
+     * @param file the saved file
+     */
+    default void documentSaved(Path file) {
+    }
+
+    /**
+     * Registers a listener for the files whose problems the provider learns about on its own, an empty set of
+     * problems included. The listener runs on a thread of the provider and returns quickly.
+     */
+    default void onPublication(Consumer<Path> listener) {
+    }
 
     /**
      * @param filePath file the problem points at

@@ -29,6 +29,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Provider;
 import jakarta.inject.Singleton;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -39,8 +40,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -81,6 +84,12 @@ public final class ProblemsToolWindow implements ToolWindow {
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofVirtual().name("problems-refresh-", 0).factory());
     private final AtomicLong refreshSequence = new AtomicLong();
+    private final ExecutorService saves = Executors.newSingleThreadExecutor(
+            Thread.ofVirtual().name("problems-save-", 0).factory());
+    private final Set<DiagnosticsCapability> watched = ConcurrentHashMap.newKeySet();
+    private final Set<Path> published = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean reloadQueued = new AtomicBoolean();
+    private volatile Consumer<Runnable> deliver = Runnable::run;
     private final List<Diagnostic> problems = new ArrayList<>();
     private Consumer<Diagnostic> navigateHandler;
     private State state = State.IDLE;
@@ -122,6 +131,9 @@ public final class ProblemsToolWindow implements ToolWindow {
         this.capabilitySummary = registry == null
                 ? CapabilityStateLine.notConfigured(CapabilityType.DIAGNOSTICS)
                 : CapabilityStateLine.checking(CapabilityType.DIAGNOSTICS);
+        if (editor != null) {
+            editor.onSaved(this::documentSaved);
+        }
     }
 
     public ProblemsToolWindow(Provider<ShellThemes> themes) {
@@ -256,6 +268,11 @@ public final class ProblemsToolWindow implements ToolWindow {
         synchronized (this) { navigateHandler = handler; }
     }
 
+    /** Takes the way back to the render loop, so a read that lands in the background reaches the screen at once. */
+    void setDeliver(Consumer<Runnable> deliver) {
+        this.deliver = deliver;
+    }
+
     public synchronized void refresh() {
         long request = refreshSequence.incrementAndGet();
         if (registry == null || editor == null) {
@@ -293,6 +310,55 @@ public final class ProblemsToolWindow implements ToolWindow {
     @PreDestroy
     void close() {
         worker.shutdownNow();
+        saves.shutdownNow();
+    }
+
+    /** Runs apart from the reads, so a read waiting on a server that is still indexing never delays a save. */
+    private void documentSaved(Path file) {
+        if (registry == null) {
+            return;
+        }
+        saves.execute(() -> {
+            if (registry.diagnostics() instanceof CapabilitySelection.Selected<DiagnosticsCapability> selected) {
+                watch(selected.provider());
+                selected.provider().documentSaved(file);
+            }
+        });
+    }
+
+    private void watch(DiagnosticsCapability provider) {
+        if (watched.add(provider)) {
+            provider.onPublication(this::diagnosticsPublished);
+        }
+    }
+
+    /** A server publishes in bursts, so the publications that arrive while a read is queued share it. */
+    private void diagnosticsPublished(Path file) {
+        published.add(file);
+        if (reloadQueued.compareAndSet(false, true)) {
+            worker.execute(this::reloadPublished);
+        }
+    }
+
+    private void reloadPublished() {
+        reloadQueued.set(false);
+        Set<Path> files = new HashSet<>();
+        for (Path file : published) {
+            published.remove(file);
+            files.add(canonical(file));
+        }
+        Path root = editor.project();
+        if (editor.tabs().stream().anyMatch(tab -> files.contains(canonical(root.resolve(tab.file()))))) {
+            load(refreshSequence.incrementAndGet(), true);
+        }
+    }
+
+    private static Path canonical(Path file) {
+        try {
+            return file.toRealPath();
+        } catch (IOException unavailable) {
+            return file.toAbsolutePath().normalize();
+        }
     }
 
     private void load(long request, boolean background) {
@@ -308,6 +374,7 @@ public final class ProblemsToolWindow implements ToolWindow {
         } catch (RuntimeException failure) {
             finishError(request, safeMessage(failure));
         }
+        deliver.accept(() -> { });
     }
 
     private void loadDiagnostics(long request, boolean background) {
@@ -318,6 +385,7 @@ public final class ProblemsToolWindow implements ToolWindow {
             return;
         }
         DiagnosticsCapability provider = ((CapabilitySelection.Selected<DiagnosticsCapability>) chosen).provider();
+        watch(provider);
         List<BuiltinEditor.TabView> tabs = editor.tabs();
         if (tabs.isEmpty()) {
             synchronized (this) {
