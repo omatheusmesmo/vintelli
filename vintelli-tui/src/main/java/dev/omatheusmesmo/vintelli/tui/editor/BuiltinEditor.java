@@ -1679,7 +1679,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         DiffTab tab = new DiffTab(absolute, DiffModel.of(head, working, absolute.getFileName().toString()), base);
         int existing = -1;
         for (int i = 0; i < diffs.size(); i++) {
-            if (diffs.get(i).file().equals(absolute)) { existing = i; break; }
+            if (absolute.equals(diffs.get(i).file())) { existing = i; break; }
         }
         if (existing < 0) {
             diffs.add(tab);
@@ -1693,6 +1693,31 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         int changes = tab.model().hunks().size();
         status = changes == 0 ? "No differences in " + project.relativize(absolute)
                 : project.relativize(absolute) + ": " + changes + (changes == 1 ? " difference" : " differences");
+    }
+
+    /**
+     * Opens, or refreshes when one with the same title is already open, the read-only diff tab of a unified diff
+     * that is not bound to a file of the project.
+     */
+    public synchronized void openPatchDiff(String title, String unifiedDiff) {
+        ensureSession();
+        DiffTab tab = new DiffTab(title, DiffModel.ofPatch(unifiedDiff));
+        int existing = -1;
+        for (int i = 0; i < diffs.size(); i++) {
+            if (diffs.get(i).patch() && diffs.get(i).name().equals(title)) { existing = i; break; }
+        }
+        if (existing < 0) {
+            diffs.add(tab);
+            existing = diffs.size() - 1;
+        } else {
+            diffs.set(existing, tab);
+        }
+        activeDiff = existing;
+        cancelPointer();
+        focusRequest = DIFF_ID;
+        int changes = tab.model().hunks().size();
+        status = changes == 0 ? "No differences in " + title
+                : title + ": " + changes + (changes == 1 ? " difference" : " differences");
     }
 
     synchronized DiffTab activeDiffTab() { return activeDiff < 0 ? null : diffs.get(activeDiff); }
@@ -1727,6 +1752,10 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
             status = "Open a diff first";
             return false;
         }
+        if (tab.patch()) {
+            status = "This diff has only the unified layout";
+            return false;
+        }
         tab.toggleUnified();
         status = tab.unified() ? "Unified diff" : "Side by side diff";
         return true;
@@ -1736,6 +1765,10 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     public synchronized boolean openDiffLine() {
         DiffTab tab = activeDiffTab();
         if (tab == null) {
+            return false;
+        }
+        if (tab.patch()) {
+            status = "This diff is not bound to a project file";
             return false;
         }
         OptionalInt line = tab.workingLine();

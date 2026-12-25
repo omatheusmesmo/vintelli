@@ -22,17 +22,19 @@ based tools) never send an origin and are unaffected.
 The tools read and write the shell through the plain-Java ports in
 `vintelli-api`: the read-only `ShellStateView` plus the write ports
 `ShellHighlightPort` and `ShellDiffViewPort`. The TUI shell implements the
-write ports and paints what was pushed into the editor panel on the next
+write ports and applies what was pushed to the editor on the next
 frame, so no TamboUI type leaks into the MCP tools.
 
 - `vintelli_state`: the selected tool window id, the selected file path and
   the opaque IDs of currently connected ACP agent sessions as JSON
-- `vintelli_highlight`: pushes a `file` and a 1-based `line` to the TUI; the
-  path must be relative to the project root and is rejected when absolute or
-  using `..` segments
-- `vintelli_diff_view`: renders a `title` and unified `diff` text in the
-  editor panel; sizes are capped and control characters are stripped before
-  rendering
+- `vintelli_highlight`: opens `file` in the editor with the caret on the
+  1-based `line`; the path must be relative to the project root and is rejected
+  when absolute or using `..` segments. A file that cannot be opened is
+  reported on the TUI status line, not in the tool result
+- `vintelli_diff_view`: opens the unified `diff` text in a read-only diff tab
+  named `title`, which the user scrolls and closes like any other tab; a second
+  call with the same title replaces that tab. Sizes are capped and control
+  characters are stripped before rendering
 
 ## Finding the instance for a project
 

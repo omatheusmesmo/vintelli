@@ -47,8 +47,8 @@ import java.util.function.Supplier;
  * Owns the editor island: the open tabs and the commands on the active
  * document, the breadcrumb navigation with its document symbols, opening and
  * revealing files, the navigation to a symbol with the popup that lists several
- * targets, the editor actions of the global keymap and the pushed
- * highlight and diff. The shell hands the effects that leave the island
+ * targets, the editor actions of the global keymap, and opening the highlight
+ * and the diff pushed from outside the shell. The shell hands the effects that leave the island
  * (status, focus, project tree, version control refresh) through {@link Host}.
  * It holds no TamboUI type: {@link EditorPanel} draws the state and forwards
  * the events.
@@ -145,8 +145,6 @@ final class EditorController {
     private final BreakpointsModel breakpoints = new BreakpointsModel();
     private final BookmarksModel bookmarks = new BookmarksModel();
     private final NavigationTargetBuilder targetBuilder;
-    private volatile ShellHighlightTarget highlight;
-    private volatile ShellUnifiedDiff diff;
     private boolean navigationBarFocused;
     private int selectedNavigationSegment;
     private List<StatusBar.Breadcrumb> navigationPaths = List.of();
@@ -386,22 +384,31 @@ final class EditorController {
         return new StatusBar.Navigation(navigationPaths, selectedNavigationSegment, navigationBarFocused);
     }
 
-    ShellHighlightTarget pushedHighlight() {
-        return highlight;
+    /**
+     * Opens the file of a highlight pushed from outside the shell with the caret on its line. An open document
+     * keeps its unsaved text, and the editor rejects a path that resolves outside the project.
+     */
+    void showHighlight(ShellHighlightTarget target) {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        Path file = editor.project().resolve(target.file()).normalize();
+        if (!Files.isRegularFile(file)) {
+            host.status("Cannot highlight " + target.file() + ": no such file");
+            return;
+        }
+        openRevealed(file, target.line() - 1);
     }
 
-    ShellUnifiedDiff pushedDiff() {
-        return diff;
-    }
-
-    void pushHighlight(ShellHighlightTarget target) {
-        Objects.requireNonNull(target, "target");
-        highlight = target;
-    }
-
-    void pushDiff(ShellUnifiedDiff unifiedDiff) {
-        Objects.requireNonNull(unifiedDiff, "unifiedDiff");
-        diff = unifiedDiff;
+    /** Shows a diff pushed from outside the shell in a diff tab. */
+    void showPushedDiff(ShellUnifiedDiff pushed) {
+        if (editor == null) {
+            host.status("Built-in editor unavailable");
+            return;
+        }
+        editor.openPatchDiff(pushed.title(), pushed.unifiedDiff());
+        host.status(editor.status());
     }
 
     /**

@@ -13,5 +13,6 @@ import io.quarkus.test.junit.QuarkusIntegrationTest;
 @QuarkusIntegrationTest
 @WithTestResource(value = InspectEnabledResource.class, scope = TestResourceScope.RESTRICTED_TO_CLASS)
 @WithTestResource(value = EchoAcpAgentResource.class, scope = TestResourceScope.RESTRICTED_TO_CLASS)
+@WithTestResource(value = ScratchProjectResource.class, scope = TestResourceScope.RESTRICTED_TO_CLASS)
 public class VintelliMcpShellToolsIT extends VintelliMcpShellToolsTest {
 }

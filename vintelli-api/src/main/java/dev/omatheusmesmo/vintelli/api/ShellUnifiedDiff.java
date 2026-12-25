@@ -3,8 +3,7 @@ package dev.omatheusmesmo.vintelli.api;
 import java.util.Objects;
 
 /**
- * A unified diff the caller wants the TUI shell to render in its editor
- * panel. Plain Java types only, so surfaces such as the MCP server can push
+ * A unified diff the caller wants the TUI shell to show in a diff tab. Plain Java types only, so surfaces such as the MCP server can push
  * it through the {@link ShellDiffViewPort} without a TamboUI dependency.
  *
  * <p>The title and the diff text are capped ({@link #MAX_TITLE_LENGTH} and

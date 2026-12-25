@@ -144,6 +144,44 @@ class DiffModelTest {
                         + "method around it has no name, as in a non Java file");
     }
 
+    @Test
+    void aPatchNumbersItsLinesFromTheRangeHeadersAndCountsEachRunOfChanges() {
+        DiffModel model = DiffModel.ofPatch("""
+                diff --git a/n.txt b/n.txt
+                --- a/n.txt
+                +++ b/n.txt
+                @@ -10,3 +10,3 @@
+                 keep
+                -- comment
+                ++ added
+                 keep
+                @@ -30 +30,2 @@
+                 keep
+                +more
+                """);
+
+        List<UnifiedLine> lines = model.unified();
+        assertEquals(LineKind.HEADER, lines.get(1).kind());
+        assertEquals("- comment", lines.get(5).text());
+        assertEquals(LineKind.REMOVED, lines.get(5).kind());
+        assertEquals(11, lines.get(5).oldLine());
+        assertEquals("+ added", lines.get(6).text());
+        assertEquals(11, lines.get(6).newLine());
+        assertEquals(31, lines.get(10).newLine());
+        assertEquals(List.of(Kind.MODIFIED, Kind.INSERTED), model.hunks().stream().map(DiffModel.Hunk::kind).toList());
+        assertEquals(5, model.unifiedStartOf(0));
+        assertEquals(31, model.maxLine());
+    }
+
+    @Test
+    void aPatchWithoutRangeHeadersKeepsItsTextWithoutLineNumbers() {
+        DiffModel model = DiffModel.ofPatch("loose text\n-a\n+b\n@@ broken");
+
+        assertEquals(List.of("loose text", "a", "b", "@@ broken"),
+                model.unified().stream().map(UnifiedLine::text).toList());
+        assertEquals(0, model.maxLine());
+    }
+
     private static List<Kind> kinds(DiffModel model) {
         return model.rows().stream().map(Row::kind).toList();
     }

@@ -161,7 +161,7 @@ final class EditorElement implements Element {
             }
         }
         for (DiffTab diff : editor.diffTabs()) {
-            String name = diff.file().getFileName().toString();
+            String name = diff.name();
             FileIcon icon = icons.iconFor(name);
             labels.add(new EditorTabBarElement.Label(icon.span(icons.mode()), diff.title(ascii)));
         }

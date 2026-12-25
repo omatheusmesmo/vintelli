@@ -321,11 +321,6 @@ EditorTabBarElement-overflow {
   color: $muted;
 }
 
-.editor-push-highlight {
-  color: $editor-keyword;
-  text-style: bold;
-}
-
 .editor-diff-title {
   color: $editor-keyword;
   text-style: bold;

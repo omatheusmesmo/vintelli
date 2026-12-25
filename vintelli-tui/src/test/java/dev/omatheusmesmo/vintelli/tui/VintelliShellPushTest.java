@@ -31,87 +31,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The write ports of {@code vintelli-api} push a highlight and a diff into the
- * shell; both must land visibly in the editor panel of the next frame, so
- * external surfaces such as the MCP server can show their state to the human.
- * The smoke test pushes from other threads while the TUI event loop drives
- * the very same shell. The serialisation tests park one call inside a gated
- * tool window and prove a second call cannot enter before the first returns,
- * so a dropped frame lock fails them deterministically. Offline frames render
- * through {@link VintelliShell#root()}, the path the runner draws every frame,
- * so they exercise the locked render pass, not the locked paint helper alone.
+ * The write ports of {@code vintelli-api} push from other threads while the TUI event loop drives the very
+ * same shell; {@link PushedTargetShellTest} covers what a push does in the editor. The serialisation tests park
+ * one call inside a gated tool window and prove a second call cannot enter before the first returns, so a
+ * dropped frame lock fails them deterministically. Offline frames render through {@link VintelliShell#root()},
+ * the path the runner draws every frame, so they exercise the locked render pass, not the locked paint helper
+ * alone.
  */
 class VintelliShellPushTest {
 
     private static final Rect VIEWPORT = new Rect(0, 0, 80, 24);
     private static final Size SIZE = new Size(VIEWPORT.width(), VIEWPORT.height());
-    // Editor panel content starts at row 2 (menu bar at 0, editor panel border at 1, content at 2)
-    private static final int FIRST_EDITOR_ROW = 2;
-    private static final int SECOND_EDITOR_ROW = 3;
     private static final Duration STARTUP = Duration.ofMillis(100);
     private static final Duration EVENT_WINDOW = Duration.ofMillis(500);
-
-    @Test
-    void paintsTheHighlightPushedThroughThePort() throws IOException {
-        VintelliShell shell = defaultShell();
-        shell.highlight(new ShellHighlightTarget("src/Main.java", 7));
-        Buffer buffer = offlineFrame(shell);
-
-        assertTrue(rowText(buffer, FIRST_EDITOR_ROW).contains("> highlight: src/Main.java:7"),
-                rowText(buffer, FIRST_EDITOR_ROW));
-    }
-
-    @Test
-    void paintsTheDiffPushedThroughThePort() throws IOException {
-        VintelliShell shell = defaultShell();
-        shell.show(new ShellUnifiedDiff("example.patch", "@@ -1,3 +1,4 @@\n vintelli state\n+state view"));
-        Buffer buffer = offlineFrame(shell);
-
-        assertTrue(rowText(buffer, FIRST_EDITOR_ROW).contains("diff: example.patch"),
-                rowText(buffer, FIRST_EDITOR_ROW));
-        assertTrue(rowText(buffer, SECOND_EDITOR_ROW).contains("@@ -1,3 +1,4 @@"),
-                rowText(buffer, SECOND_EDITOR_ROW));
-    }
-
-    @Test
-    void clipsLongDiffLinesWithAnExplicitMarker() throws IOException {
-        VintelliShell shell = defaultShell();
-        shell.show(new ShellUnifiedDiff("clip.patch", "+" + "x".repeat(260) + "\n y"));
-        Buffer buffer = offlineFrame(shell);
-
-        // Verify the diff was pushed and rendered in the editor panel area
-        // The diff title appears at FIRST_EDITOR_ROW, content at subsequent rows
-        boolean hasDiffTitle = false;
-        for (int row = FIRST_EDITOR_ROW; row <= FIRST_EDITOR_ROW + 3; row++) {
-            String diffRow = rowText(buffer, row);
-            if (diffRow.contains("diff: clip.patch")) {
-                hasDiffTitle = true;
-                break;
-            }
-        }
-        assertTrue(hasDiffTitle, "should contain diff title");
-
-        // Verify the long line is rendered (clipped to panel width)
-        boolean hasLongLine = false;
-        for (int row = FIRST_EDITOR_ROW; row <= FIRST_EDITOR_ROW + 3; row++) {
-            String diffRow = rowText(buffer, row);
-            if (diffRow.contains("xxxxxxxxxx")) {
-                hasLongLine = true;
-                break;
-            }
-        }
-        assertTrue(hasLongLine, "should contain long diff line");
-    }
-
-    @Test
-    void appendsAMarkerWhenTheDiffDoesNotFitThePanel() throws IOException {
-        VintelliShell shell = defaultShell();
-        shell.show(new ShellUnifiedDiff("long.patch", "@@ -1 +1 @@\n" + " ctx\n".repeat(11)));
-        Buffer buffer = offlineFrame(shell);
-
-        String markerRow = rowText(buffer, FIRST_EDITOR_ROW + 7);
-        assertTrue(markerRow.contains("... (6 more lines)"), markerRow);
-    }
 
     @Test
     void showsTheStartScreenWhenNothingWasPushed() throws IOException {
@@ -126,9 +58,8 @@ class VintelliShellPushTest {
 
     /**
      * Renders that run outside the toolkit loop must not touch the element
-     * registry, so the workers push through the volatile ports only; the next
-     * frame the loop draws them both, and the tool window they park in proves
-     * the frame lock spans the whole render pass.
+     * registry, so the workers push through the write ports only, which run
+     * each update under the frame lock.
      */
     @Test
     void rendersFramesWhileTheEventLoopDrivesTheShell() throws Exception {
@@ -155,18 +86,8 @@ class VintelliShellPushTest {
         }
         pool.shutdownNow();
 
-        Buffer buffer = offlineFrame(shell);
-        // Just verify the shell rendered without crashing and the editor panel exists
-        // The exact content depends on timing of concurrent pushes
-        boolean hasEditorContent = false;
-        for (int row = FIRST_EDITOR_ROW; row <= FIRST_EDITOR_ROW + 3; row++) {
-            String content = rowText(buffer, row);
-            if (content.contains("editor") || content.contains("highlight") || content.contains("diff") || content.contains("@@") || content.contains("concurrent")) {
-                hasEditorContent = true;
-                break;
-            }
-        }
-        assertTrue(hasEditorContent, "editor panel should have rendered content");
+        assertTrue(bufferText(offlineFrame(shell)).contains("Built-in editor unavailable"),
+                "a shell without an editor says why the pushed content is not shown");
     }
 
     @Test

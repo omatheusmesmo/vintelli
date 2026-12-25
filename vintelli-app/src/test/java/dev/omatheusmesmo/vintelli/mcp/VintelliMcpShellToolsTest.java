@@ -37,6 +37,7 @@ import java.util.Map;
 @QuarkusTest
 @WithTestResource(value = InspectEnabledResource.class, scope = TestResourceScope.RESTRICTED_TO_CLASS)
 @WithTestResource(value = EchoAcpAgentResource.class, scope = TestResourceScope.RESTRICTED_TO_CLASS)
+@WithTestResource(value = ScratchProjectResource.class, scope = TestResourceScope.RESTRICTED_TO_CLASS)
 public class VintelliMcpShellToolsTest {
 
     @TestHTTPResource
@@ -66,10 +67,10 @@ public class VintelliMcpShellToolsTest {
     }
 
     @Test
-    public void vintelliHighlightPushesFileAndLineToTheShell() {
+    public void vintelliHighlightOpensTheFileInTheShell() {
         mcpClient()
                     .toolsCall("vintelli_highlight")
-                    .withArguments(Map.of("file", "src/M.java", "line", 7))
+                    .withArguments(Map.of("file", ScratchProjectResource.FILE, "line", 1))
                     .withAssert(VintelliMcpShellToolsTest::assertSuccessfulCall)
                     .send()
                 .thenAssertResults();
@@ -78,7 +79,7 @@ public class VintelliMcpShellToolsTest {
                 .when().get(tuiRender)
                 .then()
                 .statusCode(200)
-                .body("editorArea", containsString("> highlight: src/M.java:7"));
+                .body("editorArea", containsString(ScratchProjectResource.TEXT));
     }
 
     @Test
@@ -96,8 +97,9 @@ public class VintelliMcpShellToolsTest {
                 .when().get(tuiRender)
                 .then()
                 .statusCode(200)
-                .body("editorArea", containsString("diff: example.patch"),
-                        "editorArea", containsString("@@ -1,3 +1,4 @@"));
+                .body("editorArea", containsString("example.patch"),
+                        "editorArea", containsString("@@ -1,3 +1,4 @@"),
+                        "editorArea", containsString("state view"));
     }
 
     @Test
@@ -202,13 +204,13 @@ public class VintelliMcpShellToolsTest {
                 .when().get(tuiRender)
                 .then()
                 .statusCode(200)
-                .body("editorArea", containsString("diff: esc patch"),
+                .body("editorArea", containsString("esc patch"),
                         "editorArea", containsString("+injected"),
                         "editorArea", not(containsString("\u001B")));
     }
 
     @Test
-    public void vintelliDiffViewAppendsAMarkerForTruncatedDiffs() {
+    public void vintelliDiffViewDoesNotCutALongDiff() {
         mcpClient()
                     .toolsCall("vintelli_diff_view")
                     .withArguments(Map.of("title", "long.patch", "diff", twelveLineDiff()))
@@ -220,8 +222,8 @@ public class VintelliMcpShellToolsTest {
                 .when().get(tuiRender)
                 .then()
                 .statusCode(200)
-                .body("editorArea", containsString("... (6 more lines)"),
-                        "editorArea", not(containsString("ctx 10")));
+                .body("editorArea", containsString("ctx 0"),
+                        "editorArea", not(containsString("more lines")));
     }
 
     @Test

@@ -58,7 +58,7 @@ public final class VintelliMcpTools {
                 "agentSessionIds", acpSessionIdsView.activeSessionIds()));
     }
 
-    @Tool(description = "Pushes a file and a line to the Vintelli TUI shell so the human sees which source location the calling agent is working on. The file must be a relative path inside the project root and the line a 1-based line number.")
+    @Tool(description = "Opens a file in the Vintelli TUI editor with the caret on a line, so the human sees which source location the calling agent is working on. The file must be a relative path inside the project root and the line a 1-based line number.")
     public String vintelli_highlight(
             @ToolArg(name = "file", description = "Path of the file to highlight, relative to the project root", required = true) String file,
             @ToolArg(name = "line", description = "1-based line number inside the file", required = true) int line) {
@@ -70,10 +70,10 @@ public final class VintelliMcpTools {
                 "line", target.line()));
     }
 
-    @Tool(description = "Renders a unified diff in the Vintelli TUI shell editor panel so the human can review a change an agent proposes. The diff text is capped at 256 KiB and control characters are stripped before rendering.")
+    @Tool(description = "Opens a unified diff in a diff tab of the Vintelli TUI editor so the human can review a change an agent proposes. The diff text is capped at 256 KiB and control characters are stripped before rendering.")
     public String vintelli_diff_view(
             @ToolArg(name = "title", description = "Short label shown above the diff, for example the file or patch name", required = true) String title,
-            @ToolArg(name = "diff", description = "Full unified diff text to render in the shell editor panel", required = true) String diff) {
+            @ToolArg(name = "diff", description = "Full unified diff text to show in the diff tab", required = true) String diff) {
         ShellUnifiedDiff unifiedDiff = toDiffOrToolError(title, diff);
         diffViewPort.show(unifiedDiff);
         return json(Map.of(
