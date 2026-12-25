@@ -231,6 +231,14 @@ EOF
     assert_contains "$installed_ver" "vintelli " "installed vintelli --version after source deletion"
     pass "Clone mode (JVM) installs persistent binary that survives source tree deletion, with the mode line, tuned launcher and AOT cache"
 
+    local options_ver
+    options_ver="$(JAVA_TOOL_OPTIONS=-Xss1m JDK_JAVA_OPTIONS=-Xss1m "${jvm_prefix}/vintelli" --version 2>/dev/null)" \
+        || fail "Installed launcher must start when JAVA_TOOL_OPTIONS or JDK_JAVA_OPTIONS make java -version print a note first"
+    assert_contains "$options_ver" "vintelli " "launcher with Java option variables set"
+    JAVA_TOOL_OPTIONS=-Xss1m "$INSTALL_SCRIPT" --dry-run --source "$mock_src" --prefix "$dry_prefix" >/dev/null 2>&1 \
+        || fail "The installer must accept the JDK when JAVA_TOOL_OPTIONS is set"
+    pass "Installer and launcher read the Java version with Java option variables set"
+
     local old_java_dir="${TEST_TMP}/old-java"
     mkdir -p "$old_java_dir"
     cat > "${old_java_dir}/java" <<'EOF_OLD_JAVA'

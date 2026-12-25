@@ -94,8 +94,9 @@ The JVM launcher starts Vintelli with these flags:
   foreign function API without the JDK's restricted-method warning. Without it,
   that warning lands in the scrollback after the TUI exits.
 - `-XX:AOTCache=<file>` when all of these hold: the cache file is not empty, the
-  selected JDK is 25 or newer, and the file `<file>.key` holds the same first
-  line of `java -version` that the selected JDK prints. The cache is a JDK 25
+  selected JDK is 25 or newer, and the file `<file>.key` holds the same
+  version line that the selected JDK prints for `java -version` (the line
+  with `version "`, so notes about `JAVA_TOOL_OPTIONS` are skipped). The cache is a JDK 25
   AOT cache. The launcher adds `-Xlog:aot=off` with it: a JDK 25 that cannot use
   a cache (changed jar, missing or damaged file) prints `[error][aot]` lines to
   stderr and then starts normally, and those lines would land on the terminal.

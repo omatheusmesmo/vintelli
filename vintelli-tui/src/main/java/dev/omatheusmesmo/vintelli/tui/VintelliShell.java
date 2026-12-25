@@ -178,6 +178,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
 
     static final int PROJECT_PANEL_WIDTH = PaneLayoutController.PROJECT_PANEL_WIDTH;
     static final int TOOL_STRIP_WIDTH = PaneLayoutController.TOOL_STRIP_WIDTH;
+    private static final Duration LIVE_OUTPUT_PERIOD = Duration.ofSeconds(1);
     private static final int PANE_SEPARATOR_WIDTH = PaneLayoutController.PANE_SEPARATOR_WIDTH;
     private static final Logger LOG = Logger.getLogger(VintelliShell.class);
 
@@ -1930,12 +1931,24 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
     }
 
     private boolean animating() {
-        return treeClipVisible() || mavenWindows.stream().anyMatch(this::mavenClipVisible)
-                || runWindow != null && runWindow.motionAnimating();
+        return marqueeVisible() || runWindow != null && runWindow.motionAnimating() || terminalStreaming();
+    }
+
+    private boolean marqueeVisible() {
+        return treeClipVisible() || mavenWindows.stream().anyMatch(this::mavenClipVisible);
+    }
+
+    private boolean terminalStreaming() {
+        return toolWindows.stream().filter(TerminalToolWindow.class::isInstance)
+                .map(TerminalToolWindow.class::cast)
+                .anyMatch(window -> toolWindowHost.activeWindow(window.anchor()) == window && window.streaming());
     }
 
     private Duration animationTickPeriod() {
-        return runWindow != null && runWindow.motionAnimating() ? runWindow.motionTickRate() : Marquee.STEP;
+        if (runWindow != null && runWindow.motionAnimating()) {
+            return runWindow.motionTickRate();
+        }
+        return marqueeVisible() ? Marquee.STEP : LIVE_OUTPUT_PERIOD;
     }
 
     private boolean treeClipVisible() {

@@ -77,6 +77,11 @@ public final class TerminalToolWindow implements ToolWindow {
         this(themes, null);
     }
 
+    /** Whether a live shell session may print at any time: it has no output listener, so frames poll it. */
+    boolean streaming() {
+        return session != null && session.isAlive();
+    }
+
     @Override
     public String id() {
         return "terminal";

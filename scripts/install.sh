@@ -396,7 +396,7 @@ if [ ! -f "$VINTELLI_JAR" ]; then
 fi
 usable_java() {
     [ -x "$1" ] || return 1
-    JAVA_VERSION_LINE="$("$1" -version 2>&1 | head -n 1 || true)"
+    JAVA_VERSION_LINE="$("$1" -version 2>&1 | sed -n '/ version "/p' || true)"
     JAVA_MAJOR="$(printf '%s\n' "$JAVA_VERSION_LINE" | sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p')"
     [ -n "$JAVA_MAJOR" ] && [ "$JAVA_MAJOR" -ge "$VINTELLI_REQUIRED_JAVA_MAJOR" ]
 }
@@ -450,7 +450,7 @@ generate_aot_cache() {
     rm -f "$cache_path" "${cache_path}.key"
 
     local version_line
-    version_line="$("$java_bin" -version 2>&1 | head -n 1 || true)"
+    version_line="$("$java_bin" -version 2>&1 | sed -n '/ version "/p' || true)"
     local major
     major="$(printf '%s\n' "$version_line" | sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p')"
     if [ -z "$major" ] || [ "$major" -lt "$AOT_MIN_JAVA_MAJOR" ]; then
@@ -495,7 +495,7 @@ check_clone_prerequisites() {
     [ -n "$java_bin" ] || die "Prerequisite missing: 'java' (JDK ${REQUIRED_JAVA_MAJOR}+) is not installed or not on PATH."
 
     local version_output
-    version_output="$("$java_bin" -version 2>&1 | head -n 1)"
+    version_output="$("$java_bin" -version 2>&1 | sed -n '/ version "/p')"
     local major_version
     major_version="$(printf '%s' "$version_output" | sed -E 's/.*version "([0-9]+).*/\1/')"
     if [ -z "$major_version" ] || ! [[ "$major_version" =~ ^[0-9]+$ ]]; then
@@ -533,7 +533,7 @@ find_installed_native_toolchain() {
             candidate="${candidate%/}"
             [ "$(basename "$candidate")" != "current" ] || continue
             [ -x "${candidate}/bin/native-image" ] && [ -x "${candidate}/bin/java" ] || continue
-            major="$("${candidate}/bin/java" -version 2>&1 | sed -n '1s/.*version "\([0-9][0-9]*\).*/\1/p' || true)"
+            major="$("${candidate}/bin/java" -version 2>&1 | sed -n 's/.* version "\([0-9][0-9]*\).*/\1/p' || true)"
             [ -n "$major" ] && [ "$major" -ge "$REQUIRED_JAVA_MAJOR" ] || continue
             printf '%s\t%s\n' "$(basename "$candidate")" "$candidate"
         done
