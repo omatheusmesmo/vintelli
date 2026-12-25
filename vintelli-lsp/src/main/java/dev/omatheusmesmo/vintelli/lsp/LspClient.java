@@ -889,11 +889,15 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
             List<CallHierarchyCapability.CallSite> calls = new ArrayList<>();
             if (outgoing) {
                 for (CallHierarchyOutgoingCall call : current.outgoingCalls(items.get(0))) {
-                    calls.add(callSiteOf(call.getTo()));
+                    if (!inLibrary(call.getTo().getUri())) {
+                        calls.add(callSiteOf(call.getTo()));
+                    }
                 }
             } else {
                 for (CallHierarchyIncomingCall call : current.incomingCalls(items.get(0))) {
-                    calls.add(callSiteOf(call.getFrom()));
+                    if (!inLibrary(call.getFrom().getUri())) {
+                        calls.add(callSiteOf(call.getFrom()));
+                    }
                 }
             }
             return CapabilityResult.ok(List.copyOf(calls));
@@ -950,7 +954,9 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
             List<TypeHierarchyCapability.TypeSite> types = new ArrayList<>();
             if (related != null) {
                 for (TypeHierarchyItem item : related) {
-                    types.add(typeSiteOf(item));
+                    if (!inLibrary(item.getUri())) {
+                        types.add(typeSiteOf(item));
+                    }
                 }
             }
             return CapabilityResult.ok(List.copyOf(types));
@@ -1070,7 +1076,13 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
                                 location.getRight().getUri(), null));
             }
         }
+        mapped.sort(Comparator.comparing(entry -> entry.file().isEmpty()));
         return List.copyOf(mapped);
+    }
+
+    /** A class inside a jar or the JDK, which the hierarchy windows have no way to open. */
+    private static boolean inLibrary(String uri) {
+        return uri != null && uri.startsWith("jdt:");
     }
 
     private static WorkspaceSymbolEntry workspaceSymbolOf(String name, SymbolKind kind, String container, String uri,

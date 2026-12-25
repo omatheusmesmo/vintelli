@@ -19,10 +19,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityFailure;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
+import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability.DocumentSymbol;
 import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Rect;
 import dev.tamboui.terminal.Frame;
+import dev.tamboui.tui.event.KeyEvent;
 import org.junit.jupiter.api.Test;
 
 class StructureToolWindowTest {
@@ -104,6 +106,28 @@ class StructureToolWindowTest {
         Buffer frame = Buffer.empty(AREA);
         window.render(Frame.forTesting(frame), AREA);
         assertTrue(text(frame).contains("LSP unavailable: no language server"), text(frame));
+    }
+
+    @Test
+    void filteringKeepsTheEnclosingTypesAndSelectsTheMatch() {
+        StructureToolWindow window = new StructureToolWindow(themes());
+        DocumentSymbol twice = new DocumentSymbol("twice()", 6, 3, 0, 4, 0, 3, 4, 3, 9, List.of());
+        DocumentSymbol inner = new DocumentSymbol("Inner", 5, 2, 0, 5, 0, 2, 6, 2, 11, List.of(twice));
+        DocumentSymbol area = new DocumentSymbol("area()", 6, 1, 0, 1, 9, 1, 4, 1, 8, List.of());
+        window.setSymbols(List.of(
+                new DocumentSymbol("Circle", 5, 0, 0, 9, 0, 0, 6, 0, 12, List.of(area, inner))));
+
+        for (char typed : "tw".toCharArray()) {
+            window.handleKey(KeyEvent.ofChar(typed));
+        }
+        Buffer frame = Buffer.empty(AREA);
+        window.render(Frame.forTesting(frame), AREA);
+
+        assertTrue(text(frame).contains("  Circle"), text(frame));
+        assertTrue(text(frame).contains("    Inner"), text(frame));
+        assertTrue(text(frame).contains(">     twice()"), text(frame));
+        assertFalse(text(frame).contains("area()"), text(frame));
+        assertEquals(twice, window.selectedSymbol());
     }
 
     private static List<String> names(StructureToolWindow window) {

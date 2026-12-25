@@ -25,6 +25,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import dev.omatheusmesmo.vintelli.api.capability.CodeActionCapability;
@@ -56,6 +58,7 @@ import org.eclipse.lsp4j.DefinitionCapabilities;
 import org.eclipse.lsp4j.DefinitionParams;
 import org.eclipse.lsp4j.DocumentHighlight;
 import org.eclipse.lsp4j.DocumentHighlightCapabilities;
+import org.eclipse.lsp4j.DocumentSymbolCapabilities;
 import org.eclipse.lsp4j.DocumentHighlightOptions;
 import org.eclipse.lsp4j.DocumentHighlightParams;
 import org.eclipse.lsp4j.DocumentSymbol;
@@ -160,6 +163,8 @@ final class LspServerSession implements AutoCloseable {
     private static final Duration EXIT_TIMEOUT = Duration.ofSeconds(5);
 
     private static final String CLASS_FILE_CONTENTS = "java/classFileContents";
+    private static final String EXTENDED_CLIENT_CAPABILITIES = "extendedClientCapabilities";
+    private static final String CLASS_FILE_CONTENTS_SUPPORT = "classFileContentsSupport";
 
     private final Launch launch;
     private final Process process;
@@ -713,15 +718,45 @@ final class LspServerSession implements AutoCloseable {
         params.setRootUri(uriFor(launch.workspaceRoot()));
         params.setWorkspaceFolders(List.of(new WorkspaceFolder(uriFor(launch.workspaceRoot()), launch.profile())));
         params.setCapabilities(clientCapabilities());
-        if (launch.initializationOptions() != null && !launch.initializationOptions().isBlank()) {
-            params.setInitializationOptions(JsonParser.parseString(launch.initializationOptions()));
-        }
+        params.setInitializationOptions(initializationOptions(launch.initializationOptions()));
         InitializeResult result = server.initialize(params).get(HANDSHAKE_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
         if (result == null || result.getCapabilities() == null) {
             throw new ExecutionException(new IllegalStateException("the initialize result was empty"));
         }
         server.initialized(new InitializedParams());
         return result;
+    }
+
+    /**
+     * jdt.ls only names declarations inside the JDK and other jars, such as the supertypes of a class, for a client
+     * that says it can read their source through {@code java/classFileContents}. The configured options are kept, a
+     * value they set for the same key wins, and options that are not a JSON object are handed over untouched.
+     */
+    private static JsonElement initializationOptions(String configured) {
+        JsonElement options = configured == null || configured.isBlank() ? new JsonObject()
+                : JsonParser.parseString(configured);
+        if (options.isJsonObject()) {
+            JsonObject root = options.getAsJsonObject();
+            if (!root.has(EXTENDED_CLIENT_CAPABILITIES)) {
+                root.add(EXTENDED_CLIENT_CAPABILITIES, new JsonObject());
+            }
+            JsonElement extended = root.get(EXTENDED_CLIENT_CAPABILITIES);
+            if (extended.isJsonObject() && !extended.getAsJsonObject().has(CLASS_FILE_CONTENTS_SUPPORT)) {
+                extended.getAsJsonObject().addProperty(CLASS_FILE_CONTENTS_SUPPORT, true);
+            }
+        }
+        return options;
+    }
+
+    /**
+     * Without {@code hierarchicalDocumentSymbolSupport} a server answers {@code textDocument/documentSymbol} with a
+     * flat list of {@code SymbolInformation}, which loses the nesting the outline, breadcrumbs, sticky scopes and
+     * gutter markers read.
+     */
+    private static DocumentSymbolCapabilities documentSymbolCapabilities() {
+        DocumentSymbolCapabilities symbols = new DocumentSymbolCapabilities();
+        symbols.setHierarchicalDocumentSymbolSupport(Boolean.TRUE);
+        return symbols;
     }
 
     private static FoldingRangeCapabilities foldingCapabilities() {
@@ -738,6 +773,7 @@ final class LspServerSession implements AutoCloseable {
         hover.setContentFormat(List.of(MarkupKind.MARKDOWN));
         textDocument.setHover(hover);
         textDocument.setDefinition(new DefinitionCapabilities());
+        textDocument.setDocumentSymbol(documentSymbolCapabilities());
         textDocument.setReferences(new ReferencesCapabilities());
         textDocument.setImplementation(new ImplementationCapabilities());
         textDocument.setDocumentHighlight(new DocumentHighlightCapabilities());

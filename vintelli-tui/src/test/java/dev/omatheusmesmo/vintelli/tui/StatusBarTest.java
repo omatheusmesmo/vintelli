@@ -128,6 +128,16 @@ class StatusBarTest {
     }
 
     @Test
+    void symbolBreadcrumbsKeepAnEnclosingEnum() {
+        Path file = ROOT.resolve("Main.java");
+
+        List<StatusBar.Breadcrumb> segments = StatusBar.symbolBreadcrumbs(file,
+                List.of(symbol("Mode", 10, 3), symbol("on()", 6, 6)));
+
+        assertEquals(List.of("Mode", "on()"), segments.stream().map(StatusBar.Breadcrumb::label).toList());
+    }
+
+    @Test
     void providerTextNamesTheProviderAndTheUnavailableReason() {
         CapabilityStatus available = CapabilityStatus.available(CapabilityType.RUN, "local", "config", List.of());
         CapabilityStatus unavailable = CapabilityStatus.unavailable(CapabilityType.TERMINAL, "pty is missing");
