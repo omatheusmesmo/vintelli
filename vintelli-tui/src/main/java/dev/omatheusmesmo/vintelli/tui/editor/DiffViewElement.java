@@ -96,7 +96,8 @@ final class DiffViewElement extends StyledElement<DiffViewElement> {
             Style text = EditorElement.roleStyle(context, TEXT_ROLE);
             buffer.setStyle(area, text);
             if (tab.unified()) {
-                title(buffer, area.x(), area.y(), area.width(), "HEAD → Working (unified)", context);
+                title(buffer, area.x(), area.y(), area.width(),
+                        tab.patch() ? tab.name() : "HEAD → Working (unified)", context);
                 unified(buffer, body, tab, context);
             } else {
                 int leftWidth = (area.width() - 1) / 2;
@@ -157,7 +158,7 @@ final class DiffViewElement extends StyledElement<DiffViewElement> {
         if (tab == highlightedTab && Objects.equals(palette, highlightedPalette)) {
             return;
         }
-        String language = language(tab.file().getFileName().toString());
+        String language = language(tab.name());
         List<String> left = new ArrayList<>();
         List<String> right = new ArrayList<>();
         for (Row row : tab.model().rows()) {
@@ -320,7 +321,7 @@ final class DiffViewElement extends StyledElement<DiffViewElement> {
     private static List<Span> spans(String content, int line, List<Line> highlighted, List<WordRange> words,
             Style row, String wordRole, RenderContext context) {
         List<Span> spans = new ArrayList<>();
-        Line source = line - 1 < highlighted.size() ? highlighted.get(line - 1) : null;
+        Line source = line > 0 && line - 1 < highlighted.size() ? highlighted.get(line - 1) : null;
         if (source == null || !source.rawContent().equals(content)) {
             spans.add(Span.styled(content, row));
         } else {

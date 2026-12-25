@@ -15,7 +15,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The changes between the {@code HEAD} side and the working side of one file. Line hunks come from
+ * The changes between the {@code HEAD} side and the working side of one file, or the changes a unified
+ * diff text lists ({@link #ofPatch}, which has unified lines only). Line hunks come from
  * java-diff-utils and are laid out as aligned row pairs for the side by side view, with a filler side
  * (a {@code null} {@link Side}) where the other side has no line, and as unified lines with
  * {@code @@ ... @@} headers. Word changes inside a modified pair come from the {@link DiffRowGenerator}
@@ -64,6 +65,11 @@ public final class DiffModel {
     private static final Pattern TYPE = Pattern.compile("\\b(?:class|interface|enum|record)\\s+\\w+");
     private static final Set<String> STATEMENTS = Set.of("if", "for", "while", "switch", "catch", "return", "new",
             "else", "do", "try", "throw", "yield", "synchronized");
+
+    private static final Pattern RANGE =
+            Pattern.compile("^@@ -(\\d{1,9})(?:,(\\d{1,9}))? \\+(\\d{1,9})(?:,(\\d{1,9}))? @@");
+    private static final List<String> FILE_HEADERS = List.of("diff ", "index ", "--- ", "+++ ", "new file ",
+            "deleted file ", "similarity ", "rename ");
 
     private final List<Row> rows;
     private final List<Hunk> hunks;
@@ -132,6 +138,76 @@ public final class DiffModel {
                 head.isPresent(), working.isPresent());
     }
 
+    /**
+     * The model of a unified diff text, shown line by line as it was written. It has no rows, so only the unified
+     * layout can draw it. Line numbers come from the {@code @@} headers and are 0 outside them; each run of added
+     * and removed lines is one change.
+     */
+    static DiffModel ofPatch(String patch) {
+        List<UnifiedLine> unified = new ArrayList<>();
+        List<Hunk> hunks = new ArrayList<>();
+        boolean numbered = false;
+        int oldLine = 0;
+        int newLine = 0;
+        int oldLeft = 0;
+        int newLeft = 0;
+        int changeStart = -1;
+        boolean removed = false;
+        boolean added = false;
+        for (String line : lines(patch)) {
+            int index = unified.size();
+            boolean header = line.startsWith("@@")
+                    || oldLeft <= 0 && newLeft <= 0 && FILE_HEADERS.stream().anyMatch(line::startsWith);
+            char marker = header ? '@' : line.isEmpty() ? ' ' : line.charAt(0);
+            if (changeStart >= 0 && marker != '+' && marker != '-') {
+                hunks.add(new Hunk(changeKind(removed, added), changeStart, index));
+                changeStart = -1;
+                removed = false;
+                added = false;
+            }
+            if (header) {
+                Matcher range = RANGE.matcher(line);
+                if (range.lookingAt()) {
+                    numbered = true;
+                    oldLine = Integer.parseInt(range.group(1));
+                    oldLeft = range.group(2) == null ? 1 : Integer.parseInt(range.group(2));
+                    newLine = Integer.parseInt(range.group(3));
+                    newLeft = range.group(4) == null ? 1 : Integer.parseInt(range.group(4));
+                }
+                unified.add(new UnifiedLine(LineKind.HEADER, line, 0, 0, List.of(), -1, index));
+                continue;
+            }
+            boolean prefixed = marker == '+' || marker == '-' || marker == ' ';
+            String text = prefixed && !line.isEmpty() ? line.substring(1) : line;
+            LineKind kind = marker == '+' ? LineKind.ADDED : marker == '-' ? LineKind.REMOVED : LineKind.CONTEXT;
+            int old = 0;
+            int current = 0;
+            if (prefixed && marker != '+') {
+                old = numbered ? oldLine++ : 0;
+                oldLeft--;
+            }
+            if (prefixed && marker != '-') {
+                current = numbered ? newLine++ : 0;
+                newLeft--;
+            }
+            if (kind != LineKind.CONTEXT) {
+                changeStart = changeStart < 0 ? index : changeStart;
+                removed |= kind == LineKind.REMOVED;
+                added |= kind == LineKind.ADDED;
+            }
+            unified.add(new UnifiedLine(kind, text, old, current, List.of(),
+                    kind == LineKind.CONTEXT ? -1 : hunks.size(), index));
+        }
+        if (changeStart >= 0) {
+            hunks.add(new Hunk(changeKind(removed, added), changeStart, unified.size()));
+        }
+        return new DiffModel(List.of(), hunks, unified, false, false);
+    }
+
+    private static Kind changeKind(boolean removed, boolean added) {
+        return removed && added ? Kind.MODIFIED : added ? Kind.INSERTED : Kind.DELETED;
+    }
+
     public List<Row> rows() {
         return rows;
     }
@@ -160,6 +236,9 @@ public final class DiffModel {
         for (Row row : rows) {
             max = Math.max(max, Math.max(row.left() == null ? 0 : row.left().line(),
                     row.right() == null ? 0 : row.right().line()));
+        }
+        for (UnifiedLine line : unified) {
+            max = Math.max(max, Math.max(line.oldLine(), line.newLine()));
         }
         return max;
     }

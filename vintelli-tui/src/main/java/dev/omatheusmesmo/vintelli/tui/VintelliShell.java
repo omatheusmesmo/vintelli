@@ -137,8 +137,8 @@ import java.util.stream.Collectors;
  * it every key the focused panels do not consume first. It also implements
  * the write ports of {@code vintelli-api}: external surfaces such as the MCP
  * server push a {@link ShellHighlightTarget} and a {@link ShellUnifiedDiff}
- * and the editor panel paints them on the next frame, built from stylesheet
- * roles so the pushed content follows the theme too.
+ * and the shell opens them on the next frame: the file at its line, the diff
+ * in a diff tab.
  *
  * <p>Every key is routed through the active {@link Keymap}: the shell matches
  * named actions instead of reading concrete keys, and the overlays (command
@@ -2784,16 +2784,7 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
 
             @Override
             public void runOnUi(Runnable update) {
-                if (uiWorkQueue != null) {
-                    uiWorkQueue.execute(update);
-                } else {
-                    frameLock.lock();
-                    try {
-                        update.run();
-                    } finally {
-                        frameLock.unlock();
-                    }
-                }
+                VintelliShell.this.runOnUi(update);
             }
 
             @Override
@@ -2969,19 +2960,34 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
 
     @Override
     public void highlight(ShellHighlightTarget target) {
-        editorController.pushHighlight(target);
+        Objects.requireNonNull(target, "target");
+        runOnUi(() -> editorController.showHighlight(target));
     }
 
     @Override
     public void show(ShellUnifiedDiff unifiedDiff) {
-        editorController.pushDiff(unifiedDiff);
+        Objects.requireNonNull(unifiedDiff, "unifiedDiff");
+        runOnUi(() -> editorController.showPushedDiff(unifiedDiff));
+    }
+
+    private void runOnUi(Runnable update) {
+        if (uiWorkQueue != null) {
+            uiWorkQueue.execute(update);
+            return;
+        }
+        frameLock.lock();
+        try {
+            update.run();
+        } finally {
+            frameLock.unlock();
+        }
     }
 
     /**
      * Draws one frame of the live shell into the frame buffer, under the same
      * lock that serializes key routing and the render of {@link #root()}.
-     * Used by the inspect endpoint from external threads; it never mutates the
-     * pushed state.
+     * Used by the inspect endpoint from external threads; like any frame, it first
+     * applies the updates still queued for the render thread.
      */
     public void paint(Frame frame) {
         paint(frame, null);

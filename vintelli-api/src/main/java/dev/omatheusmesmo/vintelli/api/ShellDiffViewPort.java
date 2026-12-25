@@ -9,7 +9,7 @@ package dev.omatheusmesmo.vintelli.api;
 public interface ShellDiffViewPort {
 
     /**
-     * Renders a unified diff in the shell editor panel.
+     * Opens a unified diff in a diff tab of the shell editor.
      */
     void show(ShellUnifiedDiff diff);
 }

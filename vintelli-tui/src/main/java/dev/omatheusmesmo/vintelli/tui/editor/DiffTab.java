@@ -6,7 +6,8 @@ import java.util.List;
 import java.util.OptionalInt;
 
 /**
- * One open diff tab: the file, its {@link DiffModel} and the cursor of the view. The layout is side by
+ * One open diff tab: the file, or the title of a unified diff bound to no file, its {@link DiffModel}
+ * and the cursor of the view. A unified diff without a file has only the unified layout. The layout is side by
  * side from {@link #UNIFIED_BELOW_COLUMNS} columns on and unified below until {@link #toggleUnified()}
  * picks the other layout, which then holds at any width. The cursor is a row of the side by side layout or a line of the unified one, and it is
  * carried over to the matching position when the layout changes.
@@ -15,28 +16,52 @@ final class DiffTab {
 
     static final int UNIFIED_BELOW_COLUMNS = 100;
 
+    private static final int MAX_LABEL_LENGTH = 40;
+
     private enum Choice { BY_WIDTH, SIDE_BY_SIDE, UNIFIED }
 
     private final Path file;
     private final DiffModel model;
     private final String base;
+    private final String patchTitle;
     private Choice choice = Choice.BY_WIDTH;
     private boolean unified;
     private int width = UNIFIED_BELOW_COLUMNS;
     private int height = 1;
     private int cursor;
     private int scroll;
+    private boolean laidOut;
 
     DiffTab(Path file, DiffModel model, String base) {
         this.file = file;
         this.model = model;
         this.base = base;
+        this.patchTitle = null;
         this.cursor = model.hunks().isEmpty() ? 0 : model.hunks().getFirst().firstRow();
         this.scroll = Math.max(0, cursor - DiffModel.CONTEXT_LINES);
     }
 
+    DiffTab(String patchTitle, DiffModel model) {
+        this.file = null;
+        this.base = null;
+        this.patchTitle = patchTitle;
+        this.model = model;
+        this.choice = Choice.UNIFIED;
+        this.unified = true;
+    }
+
+    /** The file of the tab, {@code null} for a unified diff bound to no file. */
     Path file() {
         return file;
+    }
+
+    boolean patch() {
+        return patchTitle != null;
+    }
+
+    /** The file name, or the whole title of a unified diff bound to no file. */
+    String name() {
+        return patch() ? patchTitle : file.getFileName().toString();
     }
 
     DiffModel model() {
@@ -44,6 +69,11 @@ final class DiffTab {
     }
 
     String title(boolean ascii) {
+        if (patch()) {
+            String ellipsis = ascii ? "..." : "…";
+            return patchTitle.length() <= MAX_LABEL_LENGTH ? patchTitle
+                    : patchTitle.substring(0, MAX_LABEL_LENGTH - ellipsis.length()) + ellipsis;
+        }
         return file.getFileName() + " (" + base + (ascii ? " <-> Working)" : " ↔ Working)");
     }
 
@@ -61,10 +91,14 @@ final class DiffTab {
 
     /** Fits the view to the body it is drawn in, switching the layout at the column threshold. */
     void layout(int columns, int rows) {
+        boolean resized = !laidOut || columns != width || Math.max(1, rows) != height;
+        laidOut = true;
         width = columns;
         height = Math.max(1, rows);
         applyMode();
-        reveal();
+        if (resized) {
+            reveal();
+        }
     }
 
     void toggleUnified() {

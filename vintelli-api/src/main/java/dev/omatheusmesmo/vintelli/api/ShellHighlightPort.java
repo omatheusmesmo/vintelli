@@ -9,7 +9,7 @@ package dev.omatheusmesmo.vintelli.api;
 public interface ShellHighlightPort {
 
     /**
-     * Marks a file and line as highlighted in the shell editor panel.
+     * Opens the file in the shell editor with the caret on the line.
      */
     void highlight(ShellHighlightTarget target);
 }

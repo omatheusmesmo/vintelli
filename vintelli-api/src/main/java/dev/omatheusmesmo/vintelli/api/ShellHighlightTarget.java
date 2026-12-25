@@ -13,8 +13,9 @@ import java.util.Objects;
  * relative to the project root and without {@code ..} segments; absolute
  * paths are rejected. Every control character (the tab included: it is not a
  * legal path byte on every file system) is replaced with a space, so the
- * value is always safe to paint into a terminal. The line is displayed as
- * given and is not verified against the file length.
+ * value is always safe to paint into a terminal. The line is not verified
+ * against the file length here; the editor puts the caret on the last line
+ * when the file is shorter.
  */
 public record ShellHighlightTarget(String file, int line) {
 

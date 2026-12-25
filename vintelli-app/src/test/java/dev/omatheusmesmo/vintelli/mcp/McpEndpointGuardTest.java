@@ -37,14 +37,14 @@ import java.util.Map;
  */
 @QuarkusTest
 @WithTestResource(value = McpGuardResource.class, scope = TestResourceScope.RESTRICTED_TO_CLASS)
+@WithTestResource(value = ScratchProjectResource.class, scope = TestResourceScope.RESTRICTED_TO_CLASS)
 public class McpEndpointGuardTest {
 
     private static final String ACCEPT = "application/json, text/event-stream";
-    private static final String PROBE_FILE = "guard/probe.java";
-    private static final String PROBE_MARKER = "> highlight: guard/probe.java:9";
+    private static final String PROBE_MARKER = "guard-probe.patch";
     private static final String PROBE_CALL = """
             {"jsonrpc":"2.0","id":1,"method":"tools/call",
-             "params":{"name":"vintelli_highlight","arguments":{"file":"guard/probe.java","line":9}}}""";
+             "params":{"name":"vintelli_diff_view","arguments":{"title":"guard-probe.patch","diff":"+probe"}}}""";
     private static final String STATE_CALL = """
             {"jsonrpc":"2.0","id":1,"method":"tools/call",
              "params":{"name":"vintelli_state"}}""";
@@ -161,7 +161,7 @@ public class McpEndpointGuardTest {
                 .connect()
                 .when()
                     .toolsCall("vintelli_highlight")
-                    .withArguments(Map.of("file", "src/M.java", "line", 7))
+                    .withArguments(Map.of("file", ScratchProjectResource.FILE, "line", 1))
                     .withAssert(McpEndpointGuardTest::assertSuccessfulCall)
                     .send()
                 .thenAssertResults();
@@ -170,7 +170,7 @@ public class McpEndpointGuardTest {
                 .get(tuiRender)
                 .then()
                 .statusCode(200)
-                .body("editorArea", containsString("> highlight: src/M.java:7"));
+                .body("editorArea", containsString(ScratchProjectResource.TEXT));
     }
 
     @Test
