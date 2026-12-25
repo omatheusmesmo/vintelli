@@ -50,6 +50,14 @@ The marker is transient and distinct from a breakpoint in both ASCII and Unicode
 icon modes. It clears when execution resumes, the session disconnects, the
 process exits, or attach fails. The marker never edits source text.
 
+Showing the execution line does not move the keyboard out of a tool window or
+panel. A breakpoint hit, a step or a frame selection opens the line in the
+editor, while the Debug window (or Run, or the project tree) keeps the keys it
+had; when the editor already holds the keyboard, it keeps it and shows the new
+line. When the session stops or ends, the focus stays where it was. Smart Step
+Into is the exception: its choice is made on the source, so it moves the
+keyboard to the editor.
+
 ## Debug tool window
 
 Open **Debug** from the tool-window stripe (shortcut `3`) while a session is

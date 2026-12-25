@@ -132,6 +132,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private boolean menuNavigationActive;
     private BooleanSupplier typedInputOverlayOpen = () -> false;
     private String focusRequest;
+    private boolean executionLineRevealed;
     private Map<String, VersionControlCapability.State> vcsStates = Map.of();
     private final VcsChanges changes = new VcsChanges(Runnable::run);
     private final VcsChanges agentChanges = new VcsChanges(Runnable::run);
@@ -338,6 +339,24 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         focusRequest = null;
         return requested;
     }
+    /**
+     * The element the focus moves to on this frame, or null to leave it where it is. A revealed execution line
+     * only follows the focus from one editor surface to another: a tool window or a panel that holds the keyboard
+     * keeps it, so the keys typed there never reach the source.
+     */
+    synchronized String consumeFocusRequest(String focusedId) {
+        boolean revealed = executionLineRevealed;
+        executionLineRevealed = false;
+        String requested = consumeFocusRequest();
+        if (requested == null && revealed && isEditorSurface(focusedId)) {
+            return activeDiff >= 0 ? DIFF_ID : TEXT_AREA_ID;
+        }
+        return requested;
+    }
+    private static boolean isEditorSurface(String focusedId) {
+        return focusedId == null || DIFF_ID.equals(focusedId) || TEXT_AREA_ID.equals(focusedId)
+                || "editor-panel".equals(focusedId) || "editor-content".equals(focusedId);
+    }
     public synchronized void requestFocus() { focusRequest = activeDiff >= 0 ? DIFF_ID : TEXT_AREA_ID; }
     synchronized EditorDocument document() { return activeDiff >= 0 || active < 0 ? null : documents.get(active); }
 
@@ -427,7 +446,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
             Path source = Path.of(frame.sourcePath()).toAbsolutePath().normalize();
             if (Files.exists(source)) source = source.toRealPath();
             if (project != null && source.startsWith(project.toAbsolutePath().normalize())) {
-                CapabilityResult<EditorBridge.Opened> opened = open(new EditorBridge.OpenRequest(source, frame.line() - 1));
+                CapabilityResult<EditorBridge.Opened> opened = reveal(new EditorBridge.OpenRequest(source, frame.line() - 1));
                 if (opened instanceof CapabilityResult.Failed<EditorBridge.Opened> failed) {
                     status = "Cannot reveal debugger frame: " + failed.failure().reason();
                     return;
@@ -441,6 +460,14 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
             status = "Cannot reveal debugger frame: " + (failure.getMessage() == null
                     ? failure.getClass().getSimpleName() : failure.getMessage());
         }
+    }
+
+    private CapabilityResult<EditorBridge.Opened> reveal(EditorBridge.OpenRequest request) {
+        String pending = focusRequest;
+        CapabilityResult<EditorBridge.Opened> opened = open(request);
+        focusRequest = pending;
+        executionLineRevealed |= !opened.isFailure();
+        return opened;
     }
 
     public synchronized Optional<DebugCapability.SourceBreakpoint> breakpointAtCaret() {

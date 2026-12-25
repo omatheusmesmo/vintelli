@@ -441,6 +441,8 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
             runWindow.bindStopAnnouncement(message -> status = message);
             runWindow.bindSmartStepOpener(opener -> {
                 inputCaptured = false;
+                capturedWindow = null;
+                toolWindowHost.clearFocus();
                 overlays().stack().open(Kind.SMART_STEP_INTO, opener);
                 if (editor != null) {
                     editor.requestFocus();
@@ -957,6 +959,10 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
         stripe.add(rightStrip);
         stripe.fill();
         return stripe;
+    }
+
+    boolean toolWindowFocused(String id) {
+        return toolWindowHost.isFocused(id);
     }
 
     public boolean isToolWindowVisible(String id) {
