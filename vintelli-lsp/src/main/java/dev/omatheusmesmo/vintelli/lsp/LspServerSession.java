@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -24,6 +25,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -73,6 +75,7 @@ import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.DidCloseTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
+import org.eclipse.lsp4j.DidSaveTextDocumentParams;
 import org.eclipse.lsp4j.ExecuteCommandOptions;
 import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.eclipse.lsp4j.Hover;
@@ -104,11 +107,15 @@ import org.eclipse.lsp4j.SelectionRangeCapabilities;
 import org.eclipse.lsp4j.SelectionRangeParams;
 import org.eclipse.lsp4j.SelectionRangeRegistrationOptions;
 import org.eclipse.lsp4j.RenameParams;
+import org.eclipse.lsp4j.SaveOptions;
 import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.SynchronizationCapabilities;
 import org.eclipse.lsp4j.TextDocumentClientCapabilities;
 import org.eclipse.lsp4j.TextDocumentContentChangeEvent;
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.eclipse.lsp4j.TextDocumentItem;
+import org.eclipse.lsp4j.TextDocumentSyncKind;
+import org.eclipse.lsp4j.TextDocumentSyncOptions;
 import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.TypeHierarchyCapabilities;
 import org.eclipse.lsp4j.TypeHierarchyItem;
@@ -213,7 +220,10 @@ final class LspServerSession implements AutoCloseable {
         this.initializeResult = initializeResult;
     }
 
-    static LspServerSession start(Launch launch) throws IOException {
+    /**
+     * @param published receives the URI of every diagnostics publication, on the thread that reads the server
+     */
+    static LspServerSession start(Launch launch, Consumer<String> published) throws IOException {
         if (!Files.isDirectory(launch.workspaceRoot())) {
             throw new IOException("the workspace root " + launch.workspaceRoot() + " of profile '"
                     + launch.profile() + "' does not exist");
@@ -229,7 +239,7 @@ final class LspServerSession implements AutoCloseable {
             return thread;
         });
         drainStderr(launch.profile(), process, executor);
-        VintelliLanguageClient listener = new VintelliLanguageClient();
+        VintelliLanguageClient listener = new VintelliLanguageClient(published);
         try {
             Launcher<LanguageServer> launcher = clientLauncher(listener, process, executor);
             Future<Void> listening = launcher.startListening();
@@ -584,7 +594,37 @@ final class LspServerSession implements AutoCloseable {
         }
     }
 
-    void changeDocument(Path file, String content) {
+    /**
+     * Brings the server to the saved text and, when its sync options ask for it, tells it that the file was saved.
+     */
+    synchronized void saveDocument(Path file, String content) {
+        synchronizeDocument(file, content);
+        savedTextWanted().ifPresent(includeText -> server.getTextDocumentService().didSave(
+                new DidSaveTextDocumentParams(new TextDocumentIdentifier(uriFor(file)),
+                        includeText ? content : null)));
+    }
+
+    /**
+     * @return empty when the server takes no save notification, otherwise whether it wants the text in it; a bare
+     *         sync kind other than none asks for the notification without the text, as the reference client reads it
+     */
+    private Optional<Boolean> savedTextWanted() {
+        Either<TextDocumentSyncKind, TextDocumentSyncOptions> sync = initializeResult.getCapabilities()
+                .getTextDocumentSync();
+        if (sync == null) {
+            return Optional.empty();
+        }
+        if (sync.isLeft()) {
+            return sync.getLeft() == TextDocumentSyncKind.None ? Optional.empty() : Optional.of(false);
+        }
+        Either<Boolean, SaveOptions> save = sync.getRight().getSave();
+        if (save == null || save.isLeft() && !Boolean.TRUE.equals(save.getLeft())) {
+            return Optional.empty();
+        }
+        return Optional.of(save.isRight() && Boolean.TRUE.equals(save.getRight().getIncludeText()));
+    }
+
+    synchronized void changeDocument(Path file, String content) {
         String uri = uriFor(file);
         if (!openDocuments.contains(uri)) {
             throw new IllegalStateException("the document " + uri + " is not open in this session");
@@ -769,6 +809,9 @@ final class LspServerSession implements AutoCloseable {
         WorkspaceClientCapabilities workspace = new WorkspaceClientCapabilities();
         workspace.setWorkspaceFolders(true);
         TextDocumentClientCapabilities textDocument = new TextDocumentClientCapabilities();
+        SynchronizationCapabilities synchronization = new SynchronizationCapabilities();
+        synchronization.setDidSave(Boolean.TRUE);
+        textDocument.setSynchronization(synchronization);
         HoverCapabilities hover = new HoverCapabilities();
         hover.setContentFormat(List.of(MarkupKind.MARKDOWN));
         textDocument.setHover(hover);

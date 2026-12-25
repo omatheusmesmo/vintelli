@@ -323,7 +323,10 @@ public final class VintelliShell implements GlobalEventHandler, ShellHighlightPo
                 });
         this.toolWindows.stream().filter(ProblemsToolWindow.class::isInstance)
                 .map(ProblemsToolWindow.class::cast)
-                .forEach(window -> window.setNavigateHandler(this::openDiagnostic));
+                .forEach(window -> {
+                    window.setNavigateHandler(this::openDiagnostic);
+                    window.setDeliver(this::deliverToRenderThread);
+                });
         this.toolWindows.stream().filter(MavenToolWindow.class::isInstance)
                 .map(MavenToolWindow.class::cast)
                 .forEach(window -> window.setRunHandler(this::runMavenGoal));

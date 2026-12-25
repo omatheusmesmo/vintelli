@@ -5,7 +5,7 @@ The generic LSP client, its profiles, the jdtls integration test and the version
 `vintelli-lsp` hosts the generic LSP client: it launches a language server from
 a profile through the LSP4J launcher (executor configured with daemon threads
 so the process never lingers after a session), runs `initialize`/`shutdown`,
-serves `didOpen`/`didChange`/`didClose`, the pushed diagnostics of
+serves `didOpen`/`didChange`/`didSave`/`didClose`, the pushed diagnostics of
 `textDocument/publishDiagnostics`, hover, definition, references, completion
 the `callHierarchy/*` and `typeHierarchy/*` requests. The diagnostics, call
 hierarchy and type hierarchy ports of `vintelli-api` are implemented by providers
@@ -14,6 +14,12 @@ proxies for the native image from the Jandex index at build time. When the
 optional DAP SDK is present, the same processor also registers the DAP types,
 callback implementation and proxy. An LSP4J upgrade needs no hand edited
 reflection config.
+
+Saving a file in the editor sends its new text to a running server with
+`didChange`, then `didSave` when the sync options of the server ask for it, with
+the text if they set `includeText`. A save never starts a server. The
+diagnostics the server publishes afterwards update the Problems window, the
+editor marks and the counts without reopening the file.
 
 Profiles are configuration only. The `jdtls` profile of issue #20 is the first
 tenant:
@@ -167,8 +173,9 @@ and edits of files other than the open one too.
 `JdtlsFixtureTest` in `vintelli-lsp` runs the `LspClient` against the real jdt.ls
 on the Maven fixture project in `vintelli-lsp/src/test/resources/jdtls-fixture`
 (one clean class and one class with a type mismatch). It checks the initialize
-handshake, the error diagnostic with its range, a hover on a method and a
-shutdown that leaves no server process behind. The test is skipped unless
+handshake, the error diagnostic with its range, a hover on a method, an error
+that appears on save and goes away with the next save, and a shutdown that
+leaves no server process behind. The test is skipped unless
 `VINTELLI_JDTLS_HOME` points to an extracted jdt.ls archive.
 
 Run it locally with a Java 25 runtime (jdt.ls 1.63.0 does not start on Java 21

@@ -16,8 +16,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -101,6 +103,7 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
     private final LanguageServerDiscovery discovery;
     private final Duration commandTimeout;
     private final Object lock = new Object();
+    private final List<Consumer<Path>> publicationListeners = new CopyOnWriteArrayList<>();
     private volatile LspServerSession session;
     private volatile Optional<String> runtimeFailure = Optional.empty();
 
@@ -273,6 +276,37 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
             }
             return CapabilityResult.failed(failureDetail(selection, failure));
         }
+    }
+
+    /**
+     * Sends the saved text of the file to a running server, followed by the save notification its sync options ask
+     * for. A save during the start of the server waits for it; a save never starts one.
+     */
+    public void documentSaved(Path file) {
+        LspServerSession current;
+        synchronized (lock) {
+            current = session;
+        }
+        if (current == null || !current.isLive()) {
+            return;
+        }
+        try {
+            current.saveDocument(file, Files.readString(file));
+        } catch (IOException | RuntimeException failure) {
+            LOG.debug("the didSave notification for '" + file + "': " + LspServerSession.failureDetail(failure),
+                    failure);
+        }
+    }
+
+    /**
+     * @param listener told the file of every diagnostics publication of the running and later sessions
+     */
+    public void onDiagnosticsPublished(Consumer<Path> listener) {
+        publicationListeners.add(listener);
+    }
+
+    private void published(String uri) {
+        fileOf(uri).ifPresent(file -> publicationListeners.forEach(listener -> listener.accept(file)));
     }
 
     /**
@@ -1420,7 +1454,7 @@ public final class LspClient implements AutoCloseable, JavaDebugAdapterPort {
             Map<String, String> environment = javaHome.isBlank() ? Map.of() : Map.of("JAVA_HOME", javaHome.trim());
             LspServerSession.Launch launch = new LspServerSession.Launch(selection.profile(), command,
                     root, selection.settings().initializationOptions().orElse(null), environment);
-            current = LspServerSession.start(launch);
+            current = LspServerSession.start(launch, this::published);
             session = current;
             return current;
         }

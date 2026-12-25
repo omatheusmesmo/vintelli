@@ -153,6 +153,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
     private GutterNavigationController gutterNavigation;
     private FoldingController folding;
     private int stickyLines = DEFAULT_STICKY_LINES;
+    private volatile Consumer<Path> savedListener = file -> { };
     private final NavigationHistory navigationHistory = new NavigationHistory();
 
     @Inject
@@ -1384,6 +1385,11 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
         status = message + (hunk.firstRow() + 1);
     }
 
+    /** Registers who is told about every file this editor writes; the listener returns quickly. */
+    public void onSaved(Consumer<Path> listener) {
+        savedListener = listener;
+    }
+
     public synchronized CapabilityResult<Boolean> save() {
         if (document() == null) { return failed("No file is open", ""); }
         CapabilityResult<Boolean> result = saveDocument(document());
@@ -1403,6 +1409,7 @@ public final class BuiltinEditor implements EditorBridge, ToolWindow {
                 return failed("The file is outside the project", file.toString());
             }
             target.save();
+            savedListener.accept(file);
             return CapabilityResult.ok(true);
         } catch (IOException failure) { return failed("Cannot save file", failure.getMessage()); }
     }

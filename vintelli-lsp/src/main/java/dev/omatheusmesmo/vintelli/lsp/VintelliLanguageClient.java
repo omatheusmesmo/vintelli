@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.eclipse.lsp4j.ApplyWorkspaceEditParams;
@@ -40,6 +41,15 @@ final class VintelliLanguageClient implements LanguageClient {
     private volatile Function<WorkspaceEdit, ApplyWorkspaceEditResponse> editHandler = NO_COMMAND_RUNNING;
     private final Map<String, Integer> publicationCounts = new ConcurrentHashMap<>();
     private final Object publicationMonitor = new Object();
+    private final Consumer<String> published;
+
+    VintelliLanguageClient() {
+        this(uri -> { });
+    }
+
+    VintelliLanguageClient(Consumer<String> published) {
+        this.published = published;
+    }
 
     @Override
     public void publishDiagnostics(PublishDiagnosticsParams params) {
@@ -48,6 +58,7 @@ final class VintelliLanguageClient implements LanguageClient {
             publicationCounts.merge(params.getUri(), 1, Integer::sum);
             publicationMonitor.notifyAll();
         }
+        published.accept(params.getUri());
     }
 
     @Override
