@@ -671,7 +671,7 @@ final class EditorElement implements Element {
             }
             changePopupArea = paintChangePopup(frame.buffer(), document, bodyArea, renderContext);
             if (renderContext instanceof DefaultRenderContext drc) {
-                String focusTarget = editor.consumeFocusRequest();
+                String focusTarget = editor.consumeFocusRequest(drc.focusManager().focusedId());
                 if (focusTarget != null) {
                     drc.focusManager().setFocus(focusTarget);
                 }
