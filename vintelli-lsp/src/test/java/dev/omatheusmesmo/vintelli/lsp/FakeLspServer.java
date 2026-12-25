@@ -53,6 +53,7 @@ import org.eclipse.lsp4j.DiagnosticTag;
 import org.eclipse.lsp4j.DocumentHighlight;
 import org.eclipse.lsp4j.DocumentHighlightKind;
 import org.eclipse.lsp4j.DocumentHighlightParams;
+import org.eclipse.lsp4j.DocumentSymbolCapabilities;
 import org.eclipse.lsp4j.FoldingRange;
 import org.eclipse.lsp4j.FoldingRangeKind;
 import org.eclipse.lsp4j.FoldingRangeRequestParams;
@@ -198,6 +199,8 @@ public final class FakeLspServer {
         private final Optional<Path> trace;
         private final String marker;
         private final List<String> arguments;
+        private volatile boolean hierarchicalSymbols;
+        private volatile boolean classFileContents;
         private final AtomicInteger debugAdapterRequests = new AtomicInteger();
         private volatile LanguageClient remoteClient;
         private volatile String initializationOptions = "";
@@ -215,6 +218,14 @@ public final class FakeLspServer {
             this.arguments = arguments;
         }
 
+        /**
+         * jdt.ls names declarations inside jars only for a client that reads class files; {@code --library-results}
+         * makes this twin add them to its hierarchy and workspace symbol answers under the same condition.
+         */
+        private boolean answersWithLibraries() {
+            return classFileContents && arguments.contains("--library-results");
+        }
+
         @Override
         public void connect(LanguageClient client) {
             remoteClient = client;
@@ -226,6 +237,11 @@ public final class FakeLspServer {
                 initializationOptions = params.getInitializationOptions().toString();
             }
             trace("initialize");
+            DocumentSymbolCapabilities symbols = params.getCapabilities().getTextDocument().getDocumentSymbol();
+            hierarchicalSymbols = symbols != null
+                    && Boolean.TRUE.equals(symbols.getHierarchicalDocumentSymbolSupport());
+            classFileContents = readsClassFiles(params.getInitializationOptions());
+            trace("hierarchicalDocumentSymbolSupport " + hierarchicalSymbols);
             if (initializationOptions != null && !initializationOptions.isBlank()) {
                 trace("initializationOptions " + initializationOptions);
             }
@@ -263,6 +279,15 @@ public final class FakeLspServer {
             capabilities.setExecuteCommandProvider(new ExecuteCommandOptions(advertisedCommands()));
             return CompletableFuture.completedFuture(new InitializeResult(capabilities,
                     new ServerInfo("fake-language-server", "1.0.0")));
+        }
+
+        private static boolean readsClassFiles(Object initializationOptions) {
+            if (!(initializationOptions instanceof JsonObject options)
+                    || !(options.get("extendedClientCapabilities") instanceof JsonObject extended)) {
+                return false;
+            }
+            return extended.has("classFileContentsSupport")
+                    && extended.get("classFileContentsSupport").getAsBoolean();
         }
 
         @Override
@@ -485,6 +510,9 @@ public final class FakeLspServer {
                 DefinitionParams params) {
             server.trace("definition");
             if (params.getPosition().getLine() == LIBRARY_DEFINITION_LINE) {
+                if (!server.classFileContents) {
+                    return CompletableFuture.completedFuture(Either.forLeft(List.of()));
+                }
                 return CompletableFuture.completedFuture(Either.forLeft(List.of(new Location(
                         LIBRARY_TYPE_URI, new Range(new Position(1, 0), new Position(1, 9))))));
             }
@@ -628,7 +656,7 @@ public final class FakeLspServer {
                 org.eclipse.lsp4j.DocumentSymbolParams params) {
             server.trace("documentSymbol");
             if (params.getTextDocument().getUri().endsWith("/SuperType.java")) {
-                return superTypeSymbols();
+                return superTypeSymbols(params.getTextDocument().getUri());
             }
             org.eclipse.lsp4j.Range classRange = new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(0, 0),
                     new org.eclipse.lsp4j.Position(2, 0));
@@ -644,8 +672,32 @@ public final class FakeLspServer {
                     org.eclipse.lsp4j.SymbolKind.Method, methodRange, methodSelection);
             method.setDetail(" : void");
             clazz.setChildren(java.util.List.of(method));
-            return java.util.concurrent.CompletableFuture.completedFuture(
-                    java.util.List.of(org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(clazz)));
+            return outline(params.getTextDocument().getUri(), clazz);
+        }
+
+        /**
+         * A tree only for a client that advertises {@code hierarchicalDocumentSymbolSupport}. Any other client gets
+         * the flat {@code SymbolInformation} list jdt.ls sends, members before the type that contains them.
+         */
+        private CompletableFuture<List<Either<SymbolInformation, org.eclipse.lsp4j.DocumentSymbol>>> outline(
+                String uri, org.eclipse.lsp4j.DocumentSymbol root) {
+            if (server.hierarchicalSymbols) {
+                return CompletableFuture.completedFuture(List.of(Either.forRight(root)));
+            }
+            List<Either<SymbolInformation, org.eclipse.lsp4j.DocumentSymbol>> flat = new ArrayList<>();
+            flatten(uri, root, "", flat);
+            return CompletableFuture.completedFuture(flat);
+        }
+
+        private static void flatten(String uri, org.eclipse.lsp4j.DocumentSymbol symbol, String container,
+                List<Either<SymbolInformation, org.eclipse.lsp4j.DocumentSymbol>> into) {
+            if (symbol.getChildren() != null) {
+                for (org.eclipse.lsp4j.DocumentSymbol child : symbol.getChildren()) {
+                    flatten(uri, child, symbol.getName(), into);
+                }
+            }
+            into.add(Either.forLeft(new SymbolInformation(symbol.getName(), symbol.getKind(),
+                    new Location(uri, symbol.getRange()), container)));
         }
 
         /**
@@ -860,17 +912,25 @@ public final class FakeLspServer {
             CallHierarchyItem callee = new CallHierarchyItem("fakeCallee", SymbolKind.Method, "fake callee",
                     range, range);
             callee.setUri("file:///fake/callee.java");
-            return CompletableFuture.completedFuture(List.of(new CallHierarchyOutgoingCall(callee, List.of(range))));
+            List<CallHierarchyOutgoingCall> calls = new ArrayList<>();
+            calls.add(new CallHierarchyOutgoingCall(callee, List.of(range)));
+            if (server.answersWithLibraries()) {
+                CallHierarchyItem library = new CallHierarchyItem("add", SymbolKind.Method, LIBRARY_TYPE_URI,
+                        range, range);
+                calls.add(new CallHierarchyOutgoingCall(library, List.of(range)));
+            }
+            return CompletableFuture.completedFuture(calls);
         }
 
-        private CompletableFuture<List<Either<org.eclipse.lsp4j.SymbolInformation, org.eclipse.lsp4j.DocumentSymbol>>> superTypeSymbols() {
+        private CompletableFuture<List<Either<org.eclipse.lsp4j.SymbolInformation, org.eclipse.lsp4j.DocumentSymbol>>> superTypeSymbols(
+                String uri) {
             Range typeRange = new Range(new Position(1, 0), new Position(1, 4));
             org.eclipse.lsp4j.DocumentSymbol type = new org.eclipse.lsp4j.DocumentSymbol("fakeSuperType",
                     SymbolKind.Interface, typeRange, typeRange);
             Range methodRange = new Range(new Position(5, 4), new Position(5, 14));
             type.setChildren(List.of(new org.eclipse.lsp4j.DocumentSymbol("fakeMethod()", SymbolKind.Method,
                     methodRange, methodRange)));
-            return CompletableFuture.completedFuture(List.of(Either.forRight(type)));
+            return outline(uri, type);
         }
 
         @Override
@@ -899,7 +959,12 @@ public final class FakeLspServer {
             Range range = new Range(new Position(1, 0), new Position(1, 4));
             TypeHierarchyItem parent = new TypeHierarchyItem("fakeSuperType", SymbolKind.Interface,
                     "file:///fake/SuperType.java", range, range, "fake parent");
-            return CompletableFuture.completedFuture(List.of(parent));
+            List<TypeHierarchyItem> parents = new ArrayList<>(List.of(parent));
+            if (server.answersWithLibraries()) {
+                parents.add(new TypeHierarchyItem("ArrayList", SymbolKind.Class, LIBRARY_TYPE_URI, range, range,
+                        "java.util"));
+            }
+            return CompletableFuture.completedFuture(parents);
         }
 
         @Override
@@ -935,15 +1000,20 @@ public final class FakeLspServer {
             if (!WORKSPACE_SYMBOL_QUERY.equals(params.getQuery())) {
                 return CompletableFuture.completedFuture(Either.forLeft(List.of()));
             }
-            return CompletableFuture.completedFuture(Either.forLeft(List.of(
-                    new SymbolInformation("AbstractController", SymbolKind.Class, new Location(
-                            WORKSPACE_TYPE_URI, new Range(new Position(4, 13), new Position(4, 31))),
-                            "com.example.web"),
-                    new SymbolInformation("abcoRun", SymbolKind.Method, new Location(
-                            WORKSPACE_TYPE_URI, new Range(new Position(9, 4), new Position(9, 10))),
-                            "AbstractController"),
-                    new SymbolInformation("ArrayList", SymbolKind.Class, new Location(
-                            LIBRARY_TYPE_URI, new Range(new Position(0, 0), new Position(0, 9))), "java.util"))));
+            List<SymbolInformation> found = new ArrayList<>();
+            if (server.answersWithLibraries()) {
+                found.add(new SymbolInformation("AbstractList", SymbolKind.Class, new Location(LIBRARY_TYPE_URI,
+                        new Range(new Position(0, 0), new Position(0, 12))), "java.util"));
+            }
+            found.add(new SymbolInformation("AbstractController", SymbolKind.Class, new Location(
+                    WORKSPACE_TYPE_URI, new Range(new Position(4, 13), new Position(4, 31))), "com.example.web"));
+            found.add(new SymbolInformation("abcoRun", SymbolKind.Method, new Location(
+                    WORKSPACE_TYPE_URI, new Range(new Position(9, 4), new Position(9, 10))), "AbstractController"));
+            if (server.classFileContents) {
+                found.add(new SymbolInformation("ArrayList", SymbolKind.Class, new Location(
+                        LIBRARY_TYPE_URI, new Range(new Position(0, 0), new Position(0, 9))), "java.util"));
+            }
+            return CompletableFuture.completedFuture(Either.forLeft(found));
         }
 
         @Override

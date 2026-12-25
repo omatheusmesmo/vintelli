@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,7 @@ import dev.omatheusmesmo.vintelli.api.capability.CapabilityFailure;
 import dev.omatheusmesmo.vintelli.api.capability.CapabilityResult;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Diagnostic;
 import dev.omatheusmesmo.vintelli.api.capability.DiagnosticsCapability.Severity;
+import dev.omatheusmesmo.vintelli.api.capability.NavigationCapability;
 import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
 
 /**
@@ -34,7 +36,8 @@ import dev.omatheusmesmo.vintelli.api.capability.ProviderHealth;
  * profile, on the Maven fixture project under {@code jdtls-fixture}: the
  * initialize handshake, the diagnostics of a class with one deliberate error
  * and of a clean class, a hover on a method and a shutdown that leaves no
- * server process behind.
+ * server process behind. It also reads the nested outline of a class and follows
+ * its overridden and overriding methods, one of them into the JDK.
  *
  * <p>The test needs a real jdtls installation and is enabled only when
  * {@code VINTELLI_JDTLS_HOME} names the extracted archive, so the default build
@@ -48,6 +51,7 @@ class JdtlsFixtureTest {
     private static final String FIXTURE = "/jdtls-fixture";
     private static final String BROKEN = "src/main/java/fixture/Broken.java";
     private static final String GREETER = "src/main/java/fixture/Greeter.java";
+    private static final String NESTED = "src/main/java/fixture/Nested.java";
     private static final Duration READINESS_TIMEOUT = Duration.ofMinutes(5);
     private static final Duration POLL_INTERVAL = Duration.ofSeconds(1);
     private static final Duration PROCESS_EXIT_TIMEOUT = Duration.ofSeconds(30);
@@ -94,6 +98,61 @@ class JdtlsFixtureTest {
         }
 
         awaitNoServerProcess();
+    }
+
+    @Test
+    void realJdtlsNestsTheOutlineAndResolvesOverriddenMethodsIntoTheJdk() throws Exception {
+        copyFixture();
+        Path nested = workspace.resolve(NESTED);
+
+        try (LspClient client = new LspClient(profile())) {
+            LspNavigationProvider provider = new LspNavigationProvider(client);
+            awaitDiagnostics(client, nested, found -> true);
+
+            NavigationCapability.DocumentSymbol outer = ok(provider.documentSymbols(nested)).stream()
+                    .filter(symbol -> symbol.name().equals("Nested"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(List.of("run()", "Inner"), namesOf(outer.children()));
+            NavigationCapability.DocumentSymbol inner = outer.children().get(1);
+            assertEquals(List.of("twice()", "run()"), namesOf(inner.children()));
+            assertEquals(" : int", inner.children().getFirst().detail());
+
+            NavigationCapability.MethodSignature run = NavigationCapability.MethodSignature.of("run()");
+            List<NavigationCapability.Location> overridden = awaitLocations(() -> provider.superMethods(
+                    new NavigationCapability.SourcePosition(nested, outer.selectionStartLine(),
+                            outer.selectionStartColumn()), run));
+            NavigationCapability.Location runnableRun = overridden.getFirst();
+            assertTrue(runnableRun.externalUri().startsWith("jdt:"), runnableRun.toString());
+            assertTrue(ok(provider.externalSource(runnableRun)).contains("interface Runnable"));
+
+            NavigationCapability.DocumentSymbol method = outer.children().getFirst();
+            List<NavigationCapability.Location> overriding = awaitLocations(() -> provider.implementations(
+                    new NavigationCapability.SourcePosition(nested, method.selectionStartLine(),
+                            method.selectionStartColumn())));
+            assertEquals(inner.children().get(1).selectionStartLine(), overriding.getFirst().line());
+        }
+
+        awaitNoServerProcess();
+    }
+
+    private static List<String> namesOf(List<NavigationCapability.DocumentSymbol> symbols) {
+        return symbols.stream().map(NavigationCapability.DocumentSymbol::name).toList();
+    }
+
+    private static List<NavigationCapability.Location> awaitLocations(
+            Supplier<CapabilityResult<List<NavigationCapability.Location>>> request) throws InterruptedException {
+        long deadline = System.nanoTime() + READINESS_TIMEOUT.toNanos();
+        while (true) {
+            CapabilityResult<List<NavigationCapability.Location>> result = request.get();
+            if (!result.isFailure() && !ok(result).isEmpty()) {
+                return ok(result);
+            }
+            if (System.nanoTime() > deadline) {
+                fail("no locations within " + READINESS_TIMEOUT + ": " + result);
+            }
+            Thread.sleep(POLL_INTERVAL.toMillis());
+        }
     }
 
     private LspProfileConfig profile() {

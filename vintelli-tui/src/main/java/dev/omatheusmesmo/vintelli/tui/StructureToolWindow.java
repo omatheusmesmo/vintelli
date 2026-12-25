@@ -140,13 +140,13 @@ public final class StructureToolWindow implements ToolWindow {
     public boolean handleKey(KeyEvent event) {
         if (Keys.is(event, KeyCode.BACKSPACE) && !filter.isEmpty()) {
             filter = filter.substring(0, filter.offsetByCodePoints(filter.length(), -1));
-            selectedIndex = 0;
+            selectedIndex = firstMatch();
             scrollOffset = 0;
             return true;
         }
         if (event.isTyping()) {
             filter += event.string();
-            selectedIndex = 0;
+            selectedIndex = firstMatch();
             scrollOffset = 0;
             return true;
         }
@@ -420,13 +420,7 @@ public final class StructureToolWindow implements ToolWindow {
     }
 
     private List<NavigationCapability.DocumentSymbol> flattened() {
-        List<NavigationCapability.DocumentSymbol> result = new ArrayList<>();
-        for (NavigationCapability.DocumentSymbol symbol : roots) {
-            flatten(symbol, result);
-        }
-        String needle = filter.toLowerCase(Locale.ROOT);
-        return needle.isEmpty() ? result
-                : result.stream().filter(symbol -> symbol.name().toLowerCase(Locale.ROOT).contains(needle)).toList();
+        return visibleSymbols().stream().map(VisibleSymbol::symbol).toList();
     }
 
     private List<VisibleSymbol> visibleSymbols() {
@@ -438,14 +432,34 @@ public final class StructureToolWindow implements ToolWindow {
         return result;
     }
 
-    private static void collectVisible(NavigationCapability.DocumentSymbol symbol, int depth, String needle,
+    private int firstMatch() {
+        List<VisibleSymbol> rows = visibleSymbols();
+        String needle = filter.toLowerCase(Locale.ROOT);
+        for (int index = 0; index < rows.size(); index++) {
+            if (matches(rows.get(index).symbol(), needle)) {
+                return index;
+            }
+        }
+        return 0;
+    }
+
+    private static boolean matches(NavigationCapability.DocumentSymbol symbol, String needle) {
+        return needle.isEmpty() || symbol.name().toLowerCase(Locale.ROOT).contains(needle);
+    }
+
+    /** Keeps the symbols that match and the ones that enclose a match, so a result stays readable. */
+    private static boolean collectVisible(NavigationCapability.DocumentSymbol symbol, int depth, String needle,
             List<VisibleSymbol> result) {
-        if (needle.isEmpty() || symbol.name().toLowerCase(Locale.ROOT).contains(needle)) {
-            result.add(new VisibleSymbol(symbol, depth));
-        }
+        int position = result.size();
+        boolean encloses = false;
         for (NavigationCapability.DocumentSymbol child : symbol.children()) {
-            collectVisible(child, depth + 1, needle, result);
+            encloses |= collectVisible(child, depth + 1, needle, result);
         }
+        boolean kept = encloses || matches(symbol, needle);
+        if (kept) {
+            result.add(position, new VisibleSymbol(symbol, depth));
+        }
+        return kept;
     }
 
     private int symbolViewportHeight() {

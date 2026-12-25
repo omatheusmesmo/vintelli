@@ -323,6 +323,6 @@ final class StatusBar {
     }
 
     private static boolean isTypeOrCallable(int kind) {
-        return kind == 5 || kind == 6 || kind == 9 || kind == 11 || kind == 12 || kind == 23;
+        return kind == 5 || kind == 6 || kind == 9 || kind == 10 || kind == 11 || kind == 12 || kind == 23;
     }
 }

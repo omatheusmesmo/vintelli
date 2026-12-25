@@ -40,6 +40,12 @@ unavailable with the reason, for example
 launcher runs on the installation that was checked. Without
 `java.min-version` the runtime is not checked.
 
+The client adds `extendedClientCapabilities.classFileContentsSupport=true` to
+the initialization options unless they already set it: without it jdt.ls names
+no declaration inside the JDK or a jar, so Go to Definition and the gutter
+markers miss them. It also advertises a hierarchical document outline, without
+which jdt.ls answers with a flat list.
+
 `vintelli.lsp.profile` picks the serving profile when several are configured.
 A missing binary or a server still indexing never breaks a call: the selection
 and the status row carry an explicit unavailable reason instead.
