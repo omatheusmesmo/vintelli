@@ -33,13 +33,14 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 public final class VintelliMain implements QuarkusApplication {
 
     /**
-     * Idle redraw cadence. Every tick forces a full frame, so an idle shell at 4 frames per
-     * second spends a visible share of a core redrawing an unchanged screen. Background work
-     * that bypasses the UI work queue is only picked up on the next frame, so this bounds that
-     * delay while the shell is idle; queued work wakes the loop at once through
+     * Idle redraw cadence. Every tick forces a full frame, and on the JVM build a one second tick kept the idle
+     * shell above 1 percent of a core. Background work that bypasses the UI work queue is only picked up on the next
+     * frame, so this bounds that delay while the shell is idle; queued work wakes the loop at once through
      * {@link VintelliShell#bindRedraw}.
      */
-    static final Duration IDLE_TICK = Duration.ofSeconds(1);
+    static final Duration IDLE_TICK = Duration.ofSeconds(2);
+    /** Every event wakes the loop at once, so this only bounds how long a quit from another thread waits. */
+    static final Duration IDLE_POLL = Duration.ofMillis(250);
     /** The scheduler period is the smaller of the tick and this grace, so resize detection keeps its latency. */
     static final Duration RESIZE_CHECK = Duration.ofMillis(40);
 
@@ -81,6 +82,7 @@ public final class VintelliMain implements QuarkusApplication {
     static TuiConfig shellConfig(KeyboardMode keyboardMode) {
         return TuiConfig.defaults().toBuilder()
                 .tickRate(IDLE_TICK)
+                .pollTimeout(IDLE_POLL)
                 .resizeGracePeriod(RESIZE_CHECK)
                 .keyboardProtocol(keyboardMode.protocol())
                 .mouseCapture(true)

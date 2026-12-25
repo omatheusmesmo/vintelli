@@ -3,6 +3,7 @@ package dev.omatheusmesmo.vintelli.tui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,8 +45,8 @@ class VintelliTuiStartupIT {
 
     private static final long EXIT_TIMEOUT_SECONDS = 120;
     private static final long RECORD_DURATION_MILLIS = 100_000;
-    private static final long FIRST_FRAME_BUDGET_JVM_MILLIS = 5_000;
-    private static final long FIRST_FRAME_BUDGET_NATIVE_MILLIS = 2_000;
+    private static final long FIRST_FRAME_BUDGET_JVM_MILLIS = 2_000;
+    private static final long FIRST_FRAME_BUDGET_NATIVE_MILLIS = 1_000;
     private static final long FIRST_FRAME_TIMEOUT_MILLIS = 60_000;
     private static final String TOOL_WINDOW_MARKER = "Terminal";
     private static final String FIRST_FRAME_MARKER = "First frame drawn";
@@ -100,7 +101,7 @@ class VintelliTuiStartupIT {
                   <version>1</version>
                 </project>
                 """);
-        boolean windows = System.getProperty("os.name", "").toLowerCase().contains("windows");
+        boolean windows = windows();
         Path wrapper = project.resolve(windows ? "mvnw.cmd" : "mvnw");
         if (windows) {
             Files.writeString(wrapper, """
@@ -181,11 +182,16 @@ class VintelliTuiStartupIT {
     }
 
     /**
-     * Records the time from the process start to the first frame the application draws. The budget is 5 s on the JVM
-     * runner and 2 s on the native runner, and the measured value is printed so every run records it.
+     * Records the time from the process start to the first frame the application draws with this repository open. The
+     * budget is 2 s on the JVM and 1 s on the native runner, and the measured value is printed so every run records
+     * it. The JVM is measured through the launcher that {@code scripts/install.sh} writes, with its tuning flags and
+     * AOT cache, because that is how an installed JVM build starts.
      */
     @Test
     void theFirstFrameIsDrawnWithinTheStartupBudget() throws Exception {
+        boolean nativeRunner = nativeRunner();
+        assumeFalse(!nativeRunner && windows(), "The JVM budget is measured through the bash launcher of install.sh");
+        Path repository = Path.of("..").toAbsolutePath().normalize();
         Path tape = Files.writeString(workDir.resolve("budget.tape"), TAPE);
         Path cast = workDir.resolve("budget.cast");
         Path config = Files.createDirectories(workDir.resolve("budget-config"));
@@ -201,10 +207,17 @@ class VintelliTuiStartupIT {
                 "-Dquarkus.log.file.level=INFO",
                 "-Dquarkus.log.file.path=" + log,
                 "-Dvintelli.config.dir=" + config);
-        List<String> command = new ArrayList<>(runner(options));
-        command.add("--tui");
-
-        ProcessBuilder builder = new ProcessBuilder(command);
+        ProcessBuilder builder;
+        if (nativeRunner) {
+            builder = new ProcessBuilder(runner(options));
+        } else {
+            Map<String, String> installation = installEnvironment();
+            builder = new ProcessBuilder(installLauncher(repository, installation).toString());
+            builder.environment().putAll(installation);
+            builder.environment().put("JDK_JAVA_OPTIONS", String.join(" ", options));
+        }
+        builder.command().add("--tui");
+        builder.directory(repository.toFile());
         builder.environment().keySet().removeAll(TERMINAL_ENVIRONMENT);
         long started = System.nanoTime();
         Process process = builder.start();
@@ -216,13 +229,47 @@ class VintelliTuiStartupIT {
             process.destroyForcibly();
             process.waitFor(5, TimeUnit.SECONDS);
         }
-        boolean nativeRunner = nativeRunner();
         long budget = nativeRunner ? FIRST_FRAME_BUDGET_NATIVE_MILLIS : FIRST_FRAME_BUDGET_JVM_MILLIS;
         String measured = "first frame after " + firstFrameMillis + " ms on the "
                 + (nativeRunner ? "native" : "JVM") + " runner, budget " + budget + " ms";
         System.out.println(measured);
         assertTrue(firstFrameMillis >= 0 && firstFrameMillis <= budget,
                 measured + "\n--- stdout ---\n" + output(stdout) + "\n--- stderr ---\n" + output(stderr));
+    }
+
+    private Map<String, String> installEnvironment() {
+        return Map.of(
+                "VINTELLI_BUILD_MODE", "jvm",
+                "VINTELLI_REUSE_EXISTING_BUILD", "true",
+                "VINTELLI_NONINTERACTIVE", "true",
+                "VINTELLI_RUNTIME_DIR", workDir.resolve("install/runtime").toString(),
+                "VINTELLI_SHELL_PROFILE", workDir.resolve("install/profile").toString(),
+                "XDG_CACHE_HOME", workDir.resolve("install/cache").toString(),
+                "JAVA_HOME", System.getProperty("java.home"));
+    }
+
+    private Path installLauncher(Path repository, Map<String, String> environment) throws Exception {
+        Path prefix = workDir.resolve("install/bin");
+        Path output = workDir.resolve("install.log");
+        ProcessBuilder builder = new ProcessBuilder("bash", repository.resolve("scripts/install.sh").toString(),
+                "--source", repository.toString(), "--prefix", prefix.toString(), "--force");
+        builder.environment().putAll(environment);
+        builder.redirectErrorStream(true);
+        builder.redirectOutput(output.toFile());
+        Process install = builder.start();
+        install.getOutputStream().close();
+        boolean finished = install.waitFor(EXIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        if (!finished) {
+            install.destroyForcibly();
+        }
+        String installed = Files.readString(output, StandardCharsets.UTF_8);
+        assertTrue(finished && install.exitValue() == 0, "install.sh failed\n" + installed);
+        assertTrue(installed.contains("JVM AOT cache created"), "install.sh made no AOT cache\n" + installed);
+        return prefix.resolve("vintelli");
+    }
+
+    private static boolean windows() {
+        return System.getProperty("os.name", "").toLowerCase().contains("windows");
     }
 
     /**

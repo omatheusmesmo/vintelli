@@ -75,6 +75,14 @@ jobs:
       - name: Run unit tests and package
         run: ./mvnw -B -ntp -T 1C verify
 
+      - name: Check the startup budget of the installed JVM launcher
+        if: runner.os == 'Linux'
+        run: >-
+          ./mvnw -B -ntp verify -DskipITs=false
+          -Dtest=NoUnitTest -Dsurefire.failIfNoSpecifiedTests=false
+          -Dit.test='VintelliTuiStartupIT#theFirstFrameIsDrawnWithinTheStartupBudget'
+          -Dfailsafe.failIfNoSpecifiedTests=false
+
       - name: Smoke test Unix installer (install.sh)
         if: runner.os != 'Windows'
         run: |

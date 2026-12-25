@@ -48,9 +48,11 @@ class VintelliMainTest {
     }
 
     @Test
-    void anIdleShellTicksAtMostOncePerSecond() {
-        assertTrue(VintelliMain.shellConfig(KeyboardMode.DEFAULT).tickRate().compareTo(Duration.ofSeconds(1)) >= 0,
-                "idle tick was " + VintelliMain.shellConfig(KeyboardMode.DEFAULT).tickRate());
+    void anIdleShellTicksAtMostEveryTwoSecondsAndWakesOnlyForEvents() {
+        var config = VintelliMain.shellConfig(KeyboardMode.DEFAULT);
+        assertTrue(config.tickRate().compareTo(Duration.ofSeconds(2)) >= 0, "idle tick was " + config.tickRate());
+        assertTrue(config.pollTimeout().compareTo(Duration.ofMillis(250)) >= 0,
+                "idle poll was " + config.pollTimeout());
     }
 
     @Test
