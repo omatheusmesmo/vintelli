@@ -142,6 +142,12 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>io.quarkiverse.mutationtesting</groupId>
+            <artifactId>quarkus-mutation-testing</artifactId>
+            <version>${quarkus-mutation-testing.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>dev.tamboui</groupId>
             <artifactId>tamboui-core</artifactId>
             <version>${tamboui.version}</version>
