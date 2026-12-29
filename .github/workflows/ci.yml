@@ -168,6 +168,63 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  mutation:
+    name: Mutants of the changed classes
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE_REF: origin/${{ github.base_ref }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Look for classes that changed against the base branch
+        id: changed
+        run: |
+          if git diff --quiet "$BASE_REF...HEAD" -- vintelli-app/src/main; then
+            echo "classes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "classes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        if: steps.changed.outputs.classes == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Install the modules that vintelli-app depends on
+        if: steps.changed.outputs.classes == 'true'
+        run: ./mvnw -B -ntp -T 1C -pl vintelli-app -am install -DskipTests
+
+      - name: Run the tests with the mutants of the changed classes
+        if: steps.changed.outputs.classes == 'true'
+        run: >-
+          ./mvnw -B -ntp -pl vintelli-app test
+          -Dquarkus.mutation-testing.enabled=true
+          -Dquarkus.mutation-testing.scope=changed
+          -Dquarkus.mutation-testing.changed.base="$BASE_REF"
+
+      - name: Summarize the mutants that no test noticed
+        if: always() && steps.changed.outputs.classes == 'true'
+        run: |
+          report=vintelli-app/target/mutation-testing/mutations.tsv
+          [ -f "$report" ] || exit 0
+          {
+            echo "### Mutants of vintelli-app"
+            echo
+            awk -F '\t' '{ count[$1]++ } END { for (result in count) print "- " result ": " count[result] }' "$report" | sort
+            echo
+            awk -F '\t' '$1 == "SURVIVED" { print "- Survived: `" $2 "#" $3 "` without `" $5 "`, reached by " $7 }
+                         $1 == "NO_COVERAGE" { print "- No test reaches `" $2 "#" $3 "` (`" $5 "`)" }' "$report"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   actionlint:
     name: Lint workflows
     runs-on: ubuntu-latest

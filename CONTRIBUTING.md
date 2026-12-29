@@ -52,6 +52,17 @@ Run one module's tests:
 ./mvnw -pl <module> -am test -Dtest=<Class> -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
+Run the tests of `vintelli-app` with the mutants of its security annotations.
+Each mutant removes one annotation such as `@Authenticated`, and a test has to
+fail without it. CI does this on a pull request for the classes it changes and
+lists the result in the job summary; the report is
+`vintelli-app/target/mutation-testing/mutations.tsv`:
+
+```bash
+./mvnw -pl vintelli-app -am install -DskipTests
+./mvnw -pl vintelli-app test -Dquarkus.mutation-testing.enabled=true
+```
+
 Native verification (run by CI on every pull request):
 
 ```bash
